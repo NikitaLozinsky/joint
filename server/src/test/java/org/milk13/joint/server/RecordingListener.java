@@ -1,0 +1,60 @@
+package org.milk13.joint.server;
+
+import static org.assertj.core.api.Assertions.fail;
+
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.milk13.joint.client.core.ChatListener;
+import org.milk13.joint.protocol.message.AckPayload;
+import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.ErrorPayload;
+
+/** Collects everything a {@link ChatListener} receives, so tests can wait for it. */
+class RecordingListener implements ChatListener {
+
+    private static final long TIMEOUT_SECONDS = 10;
+
+    final BlockingQueue<ChatMessagePayload> messages = new LinkedBlockingQueue<>();
+    final BlockingQueue<AckPayload> acks = new LinkedBlockingQueue<>();
+    final BlockingQueue<ErrorPayload> errors = new LinkedBlockingQueue<>();
+
+    @Override
+    public void onMessage(ChatMessagePayload message) {
+        messages.add(message);
+    }
+
+    @Override
+    public void onAck(AckPayload ack) {
+        acks.add(ack);
+    }
+
+    @Override
+    public void onError(ErrorPayload error) {
+        errors.add(error);
+    }
+
+    @Override
+    public void onDisconnected(String reason) {
+    }
+
+    ChatMessagePayload nextMessage() throws InterruptedException {
+        return next(messages, "chat message");
+    }
+
+    AckPayload nextAck() throws InterruptedException {
+        return next(acks, "ack");
+    }
+
+    ErrorPayload nextError() throws InterruptedException {
+        return next(errors, "error");
+    }
+
+    private static <T> T next(BlockingQueue<T> queue, String what) throws InterruptedException {
+        T item = queue.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        if (item == null) {
+            fail("No " + what + " received within " + TIMEOUT_SECONDS + " seconds");
+        }
+        return item;
+    }
+}

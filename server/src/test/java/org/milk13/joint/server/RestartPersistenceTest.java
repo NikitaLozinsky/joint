@@ -1,0 +1,55 @@
+package org.milk13.joint.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.milk13.joint.client.core.AuthClient;
+import org.milk13.joint.client.core.ChatConnection;
+import org.milk13.joint.client.core.ServerAddress;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/** Users and messages are still there after the server is stopped and started again. */
+class RestartPersistenceTest {
+
+    @TempDir
+    Path dataDir;
+
+    @Test
+    void messagesAndUsersSurviveRestart() throws Exception {
+        try (ConfigurableApplicationContext first = startServer()) {
+            ServerAddress server = addressOf(first);
+            String token = new AuthClient(server).register("alice", "password-1").token();
+            RecordingListener events = new RecordingListener();
+            try (ChatConnection chat = ChatConnection.open(server, token, events)) {
+                chat.sendMessage("Written before the restart");
+                events.nextAck();
+            }
+        }
+
+        try (ConfigurableApplicationContext second = startServer()) {
+            ServerAddress server = addressOf(second);
+            // The user still exists ...
+            String token = new AuthClient(server).login("alice", "password-1").token();
+            RecordingListener events = new RecordingListener();
+            // ... and the message arrives as history.
+            try (ChatConnection chat = ChatConnection.open(server, token, events)) {
+                assertThat(chat.isOpen()).isTrue();
+                assertThat(events.nextMessage().text()).isEqualTo("Written before the restart");
+            }
+        }
+    }
+
+    private ConfigurableApplicationContext startServer() {
+        return new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir);
+    }
+
+    private static ServerAddress addressOf(ConfigurableApplicationContext context) {
+        int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+        return new ServerAddress("test", "localhost", port);
+    }
+}
