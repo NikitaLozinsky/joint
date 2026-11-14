@@ -1,0 +1,45 @@
+# Central list of dependency and plugin versions. All versions are pinned.
+#
+# Libraries that Spring Boot also manages (Jackson 2, JUnit, AssertJ, SLF4J) use exactly the
+# versions from the Spring Boot 4.1.2 BOM, so the server never sees two versions of one library.
+
+[versions]
+spring-boot = "4.1.2"
+# Jackson 2.x on purpose: protocol and client-core will run on Android, and Jackson 3 needs
+# Android API 34+, while Jackson 2.x works from API 26. (Spring Boot itself uses Jackson 3
+# internally for REST; both coexist because they live in different Java packages.)
+jackson = "2.21.7"
+jmdns = "3.6.5"
+slf4j = "2.0.20"
+# JavaFX 21 is the LTS line that runs on JDK 21 (JavaFX 24+ requires a newer JDK).
+javafx = "21.0.13"
+openjfx-plugin = "0.1.0"
+junit = "6.0.3"
+assertj = "3.27.7"
+
+[libraries]
+# Spring Boot (versions come from the BOM below)
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+spring-boot-starter-websocket = { module = "org.springframework.boot:spring-boot-starter-websocket" }
+spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
+spring-boot-starter-jdbc = { module = "org.springframework.boot:spring-boot-starter-jdbc" }
+spring-boot-starter-flyway = { module = "org.springframework.boot:spring-boot-starter-flyway" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+sqlite-jdbc = { module = "org.xerial:sqlite-jdbc" }
+
+# Shared libraries (protocol, client-core)
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
+jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+
+# Testing
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+javafx = { id = "org.openjfx.javafxplugin", version.ref = "openjfx-plugin" }
