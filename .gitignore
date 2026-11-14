@@ -2,6 +2,8 @@
 .gradle/
 build/
 !gradle/wrapper/gradle-wrapper.jar
+!**/src/main/**/build/
+!**/src/test/**/build/
 
 # IntelliJ IDEA
 .idea/
@@ -9,19 +11,27 @@ build/
 *.ipr
 *.iws
 out/
+!**/src/main/**/out/
+!**/src/test/**/out/
+
+# Kotlin (used later by Gradle Kotlin DSL / Android)
+.kotlin/
 
 # Eclipse / VS Code
+.apt_generated/
 .classpath
+.factorypath
 .project
 .settings/
 bin/
+!**/src/main/**/bin/
+!**/src/test/**/bin/
 .vscode/
 
 # Android (future client)
 local.properties
 
-# Server runtime data (SQLite database) when started from the module directory
-server/data/
+# Server runtime data: the SQLite database (data/joint.db, plus -wal and -shm files)
 data/
 *.db
 *.db-shm
