@@ -8,6 +8,11 @@
         <option name="modules">
           <set>
             <option value="$PROJECT_DIR$" />
+            <option value="$PROJECT_DIR$/client-core" />
+            <option value="$PROJECT_DIR$/client-desktop" />
+            <option value="$PROJECT_DIR$/client-tui" />
+            <option value="$PROJECT_DIR$/protocol" />
+            <option value="$PROJECT_DIR$/server" />
           </set>
         </option>
         <option name="myGradleHome" value="" />
