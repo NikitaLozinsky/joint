@@ -33,6 +33,10 @@ public class ClientConnection {
         this.codec = codec;
     }
 
+    public boolean isOpen() {
+        return session.isOpen();
+    }
+
     public boolean isAuthenticated() {
         return user != null;
     }
@@ -45,7 +49,10 @@ public class ClientConnection {
         this.user = user;
     }
 
-    /** Sends a message; a client that cannot receive it is disconnected. */
+    /**
+     * Sends a message; a client that cannot receive it is disconnected. Note that closing the
+     * session makes Tomcat call {@code afterConnectionClosed} immediately, on this thread.
+     */
     public void send(Envelope envelope) {
         if (!session.isOpen()) {
             return;

@@ -3,6 +3,7 @@ package org.milk13.joint.server.chat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -38,7 +39,10 @@ public class ChatService {
         for (ChatMessagePayload message : repository.findRecentMessages(roomId, HISTORY_LIMIT)) {
             client.send(Envelope.of(message));
         }
-        members.add(client);
+        // A send fails (and closes the connection) when the client cannot receive.
+        if (client.isOpen()) {
+            members.add(client);
+        }
     }
 
     public synchronized void leave(ClientConnection client) {
@@ -60,7 +64,9 @@ public class ChatService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         ChatMessagePayload stored = repository.insertMessage(roomId, room, author, text, now);
         Envelope envelope = Envelope.of(stored);
-        for (ClientConnection member : members) {
+        // Iterate over a copy: when a send fails, the connection is closed, and closing calls
+        // leave() on this same thread, which removes the member from the set.
+        for (ClientConnection member : List.copyOf(members)) {
             member.send(envelope);
         }
         return stored;
