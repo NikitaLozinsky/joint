@@ -1,0 +1,22 @@
+package org.milk13.joint.server;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
+
+/**
+ * Entry point of the Joint server.
+ *
+ * <p>{@code UserDetailsServiceAutoConfiguration} is excluded because users live in our own
+ * {@code users} table; without the exclusion Spring Boot would create an unused in-memory
+ * user with a generated password.
+ */
+@SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
+@ConfigurationPropertiesScan
+public class JointServerApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(JointServerApplication.class, args);
+    }
+}

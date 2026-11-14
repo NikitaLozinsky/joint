@@ -1,0 +1,26 @@
+# Joint server configuration. Every value can be overridden on the command line, for example:
+#   java -jar joint-server.jar --server.port=9000 --joint.data-dir=/var/lib/joint
+
+server:
+  # HTTP and WebSocket port.
+  port: 8080
+
+joint:
+  # Name shown to clients that discover the server in the local network.
+  server-name: Joint Server
+  # Directory for the SQLite database (joint.db). A relative path is resolved against the
+  # working directory (with ./gradlew :server:bootRun that is the server/ directory).
+  data-dir: data
+  # Advertise the server in the local network via mDNS (service type _joint._tcp).
+  mdns-enabled: true
+
+spring:
+  application:
+    name: joint-server
+  main:
+    banner-mode: off
+
+logging:
+  level:
+    # JmDNS (package javax.jmdns) is very talkative at INFO level.
+    javax.jmdns: warn
