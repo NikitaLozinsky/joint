@@ -1,0 +1,80 @@
+package org.milk13.joint.client.core;
+
+import java.net.URI;
+import java.net.URISyntaxException;
+import org.milk13.joint.protocol.ProtocolConstants;
+
+/**
+ * Where a Joint server can be reached: found via mDNS discovery or entered by the user.
+ *
+ * @param name display name (the server name for discovered servers, the host for manual entries)
+ * @param host host name or IP address (IPv6 without brackets)
+ * @param port HTTP/WebSocket port
+ */
+public record ServerAddress(String name, String host, int port) {
+
+    public ServerAddress {
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("Host must not be empty");
+        }
+        if (port < 1 || port > 65535) {
+            throw new IllegalArgumentException("Port must be between 1 and 65535, got " + port);
+        }
+        if (name == null || name.isBlank()) {
+            name = host;
+        }
+    }
+
+    /**
+     * Parses an address typed by the user: {@code host}, {@code host:port} or {@code [ipv6]:port}.
+     * Without a port, {@link ProtocolConstants#DEFAULT_PORT} is used.
+     *
+     * @throws IllegalArgumentException if the text is not a valid address
+     */
+    public static ServerAddress parse(String text) {
+        String input = text == null ? "" : text.strip();
+        if (input.isEmpty() || input.contains("/") || input.contains("@") || input.contains(" ")) {
+            throw invalid(text);
+        }
+        URI uri;
+        try {
+            // Let java.net.URI do the parsing of host and port, including IPv6 in brackets.
+            uri = new URI("http://" + input);
+        } catch (URISyntaxException e) {
+            throw invalid(text);
+        }
+        String host = uri.getHost();
+        if (host == null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            throw invalid(text);
+        }
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length() - 1);
+        }
+        int port = uri.getPort() == -1 ? ProtocolConstants.DEFAULT_PORT : uri.getPort();
+        return new ServerAddress(host, host, port);
+    }
+
+    /** For example {@code http://192.0.2.10:8080/api/auth/login}. */
+    public URI httpUri(String path) {
+        return URI.create("http://" + authority() + path);
+    }
+
+    /** For example {@code ws://192.0.2.10:8080/ws}. */
+    public URI webSocketUri() {
+        return URI.create("ws://" + authority() + ProtocolConstants.WEBSOCKET_PATH);
+    }
+
+    /** {@code host:port}, with brackets around IPv6 addresses. */
+    public String authority() {
+        return (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
+    }
+
+    @Override
+    public String toString() {
+        return name.equals(host) ? authority() : name + " (" + authority() + ")";
+    }
+
+    private static IllegalArgumentException invalid(String text) {
+        return new IllegalArgumentException("Expected host or host:port, got '" + text + "'");
+    }
+}
