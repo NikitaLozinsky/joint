@@ -1,0 +1,101 @@
+package org.milk13.joint.server.discovery;
+
+import java.io.IOException;
+import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import javax.jmdns.JmDNS;
+import javax.jmdns.ServiceInfo;
+import org.milk13.joint.protocol.ProtocolConstants;
+import org.milk13.joint.server.config.JointProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.DisposableBean;
+import org.springframework.boot.web.server.context.WebServerInitializedEvent;
+import org.springframework.context.ApplicationListener;
+import org.springframework.stereotype.Component;
+
+/**
+ * Advertises the server in the local network via mDNS (DNS-SD service type {@code _joint._tcp}),
+ * so that clients can find it without typing an address.
+ *
+ * <p>One JmDNS instance is started per local IPv4 address, because a machine can be in several
+ * networks at once (for example Ethernet and Wi-Fi). Advertising starts when the web server is
+ * running, because only then the real port is known.
+ */
+@Component
+public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedEvent>, DisposableBean {
+
+    private static final Logger log = LoggerFactory.getLogger(MdnsAdvertiser.class);
+
+    private final JointProperties properties;
+    /** Guarded by {@code this}. */
+    private final List<JmDNS> instances = new ArrayList<>();
+
+    public MdnsAdvertiser(JointProperties properties) {
+        this.properties = properties;
+    }
+
+    @Override
+    public synchronized void onApplicationEvent(WebServerInitializedEvent event) {
+        if (!properties.mdnsEnabled()) {
+            log.info("mDNS advertising is disabled (joint.mdns-enabled=false)");
+            return;
+        }
+        int port = event.getWebServer().getPort();
+
+        List<InetAddress> addresses;
+        try {
+            addresses = LanAddresses.find();
+        } catch (IOException e) {
+            log.warn("Cannot list network interfaces, mDNS advertising is off: {}", e.toString());
+            return;
+        }
+        if (addresses.isEmpty()) {
+            log.warn("No network interface with multicast found; clients must enter the address manually");
+        }
+        for (InetAddress address : addresses) {
+            try {
+                // Passing a host name avoids a reverse DNS lookup, which can hang in networks without DNS.
+                JmDNS jmdns = JmDNS.create(address, hostName());
+                jmdns.registerService(serviceInfo(port));
+                instances.add(jmdns);
+                log.info("Advertising '{}' via mDNS ({}) on {}:{}", properties.serverName(),
+                        ProtocolConstants.MDNS_SERVICE_TYPE, address.getHostAddress(), port);
+            } catch (IOException e) {
+                log.warn("Cannot advertise via mDNS on {}: {}", address.getHostAddress(), e.toString());
+            }
+        }
+    }
+
+    /** Sends "goodbye" announcements so that clients drop the server from their lists at once. */
+    @Override
+    public synchronized void destroy() {
+        for (JmDNS jmdns : instances) {
+            try {
+                jmdns.unregisterAllServices();
+                jmdns.close();
+            } catch (IOException e) {
+                log.debug("Error while stopping mDNS", e);
+            }
+        }
+        instances.clear();
+    }
+
+    private ServiceInfo serviceInfo(int port) {
+        Map<String, String> txt = Map.of(
+                ProtocolConstants.TXT_PROTOCOL_VERSION, String.valueOf(ProtocolConstants.PROTOCOL_VERSION),
+                ProtocolConstants.TXT_WEBSOCKET_PATH, ProtocolConstants.WEBSOCKET_PATH);
+        // weight and priority (0, 0) only matter when several servers offer the same service.
+        return ServiceInfo.create(ProtocolConstants.MDNS_SERVICE_TYPE, properties.serverName(), port, 0, 0, txt);
+    }
+
+    /** mDNS host name derived from the server name, for example "Joint Server" -> "joint-server". */
+    private String hostName() {
+        String name = properties.serverName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("^-|-$", "");
+        return name.isEmpty() ? "joint-server" : name;
+    }
+}
