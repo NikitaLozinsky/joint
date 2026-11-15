@@ -2,8 +2,8 @@ package org.milk13.joint.client.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.net.InetAddress;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,34 +14,57 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.milk13.joint.protocol.ProtocolConstants;
 
 /**
- * Advertises a fake server with JmDNS and discovers it with {@link ServerDiscovery}.
+ * Advertises a fake server with JmDNS (like the real server: on every usable interface) and
+ * discovers it with {@link ServerDiscovery}.
  *
  * <p>Needs a network interface with working multicast, which CI machines do not always have,
  * so it only runs when the environment variable {@code JOINT_MDNS_TEST=1} is set:
- * <pre>JOINT_MDNS_TEST=1 ./gradlew :client-core:test --tests '*ServerDiscoveryTest'</pre>
+ * <pre>JOINT_MDNS_TEST=1 ./gradlew :client-core:test --tests '*ServerDiscoveryTest' --rerun</pre>
+ * If it fails, the message contains what happened on each interface (see ServerDiscovery.Result).
  */
 @EnabledIfEnvironmentVariable(named = "JOINT_MDNS_TEST", matches = "1")
 class ServerDiscoveryTest {
 
+    /** JmDNS answers only after probing the network (about 1-2 s); allow a few searches. */
+    private static final Duration GIVE_UP_AFTER = Duration.ofSeconds(15);
+
     @Test
     void findsAdvertisedServer() throws Exception {
-        List<InetAddress> addresses = LanAddresses.find();
-        assertThat(addresses).as("local network interfaces with multicast").isNotEmpty();
+        LanAddresses.Scan scan = LanAddresses.scan();
+        assertThat(scan.usable()).as("usable network interfaces (skipped: %s)", scan.skipped()).isNotEmpty();
         String name = "Test Server " + UUID.randomUUID().toString().substring(0, 8);
 
-        try (JmDNS advertiser = JmDNS.create(addresses.get(0), "joint-test-server")) {
-            advertiser.registerService(ServiceInfo.create(ProtocolConstants.MDNS_SERVICE_TYPE, name, 18080, 0, 0,
-                    Map.of(ProtocolConstants.TXT_WEBSOCKET_PATH, ProtocolConstants.WEBSOCKET_PATH)));
-            // registerService returns before JmDNS has finished probing the network (about 1 s);
-            // until then the service is not announced.
-            Thread.sleep(2_000);
+        List<JmDNS> advertisers = new ArrayList<>();
+        try {
+            for (LanAddresses.LanAddress address : scan.usable()) {
+                JmDNS advertiser = JmDNS.create(address.address(), "joint-test-server");
+                advertisers.add(advertiser);
+                advertiser.registerService(ServiceInfo.create(ProtocolConstants.MDNS_SERVICE_TYPE, name, 18080, 0, 0,
+                        Map.of(ProtocolConstants.TXT_WEBSOCKET_PATH, ProtocolConstants.WEBSOCKET_PATH)));
+            }
 
-            List<ServerAddress> found = new ServerDiscovery().discover(Duration.ofSeconds(3));
+            ServerDiscovery.Result result;
+            long deadline = System.nanoTime() + GIVE_UP_AFTER.toNanos();
+            do {
+                result = new ServerDiscovery().search(Duration.ofSeconds(3));
+            } while (!containsServer(result, name) && System.nanoTime() < deadline);
 
-            assertThat(found).anySatisfy(server -> {
-                assertThat(server.name()).isEqualTo(name);
-                assertThat(server.port()).isEqualTo(18080);
-            });
+            assertThat(containsServer(result, name))
+                    .as("'%s' advertised on %s, but not discovered within %s.%n%s",
+                            name, scan.usable(), GIVE_UP_AFTER, result.describe())
+                    .isTrue();
+        } finally {
+            for (JmDNS advertiser : advertisers) {
+                advertiser.close();
+            }
         }
+    }
+
+    /**
+     * Several JmDNS instances on one machine may rename the service on a name conflict
+     * ("Name (2)"), so only the start of the name is compared.
+     */
+    private static boolean containsServer(ServerDiscovery.Result result, String name) {
+        return result.servers().stream().anyMatch(server -> server.name().startsWith(name) && server.port() == 18080);
     }
 }

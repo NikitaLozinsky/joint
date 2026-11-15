@@ -22,6 +22,8 @@ dependencies {
     signature(libs.android.api.signature) { artifact { type = "signature" } }
     api(project(":protocol"))
     implementation(libs.jmdns)
+    // JmDNS logs through SLF4J; client-core uses the same API for its own debug output.
+    implementation(libs.slf4j.api)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
