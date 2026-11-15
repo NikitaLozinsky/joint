@@ -9,7 +9,8 @@ local network automatically (mDNS), or the user enters its address.
 Current state: **messenger slice with roles**. A server with a general chat, direct chats and
 groups, registration and login, roles (owner, administrator, member, guest) and permission
 checks on the server, unread counters and message history; a JavaFX desktop client and a
-terminal client, both in English and Russian, both installable on Linux with one command. A
+terminal client (full screen: chat list, chat, input field; or line by line), both in English
+and Russian, both installable on Linux with one command. A
 session is remembered between starts, and a lost connection is re-established automatically.
 Messages are stored in SQLite and survive a server restart and a server update. Task boards,
 Git integration, the Android client, TLS and end-to-end encryption are not implemented yet:
@@ -20,7 +21,7 @@ see [`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
 
 The original icon and logo are in [`branding/`](branding/), together with the two prepared
 sizes the programs use (`joint-icon-256.png`, `joint-logo-512.png`, transparent background).
-The terminal client shows an ASCII logo on startup.
+The terminal client shows an ASCII logo on its start screens.
 
 ## Requirements
 
@@ -37,7 +38,7 @@ The terminal client shows an ASCII logo on startup.
 | `client-core`     | 17   | `org.milk13.joint.client.core`    | `Messenger` (chat list, messages, unread counters, reconnect), `JointApi`, `AuthClient`, `ChatConnection`, discovery (JmDNS), `Transport` interface |
 | `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | For desktop JVMs: `Transport` on `java.net.http` with a heartbeat, saved settings and session, English/Russian texts |
 | `server`          | 21   | `org.milk13.joint.server`         | Spring Boot: REST, WebSocket, chats, roles and permissions, SQLite (Flyway, WAL), mDNS |
-| `client-tui`      | 21   | `org.milk13.joint.client.tui`     | Terminal client (`joint-tui`)                                           |
+| `client-tui`      | 21   | `org.milk13.joint.client.tui`     | Terminal client (`joint-tui`): full screen (`screen`, Lanterna) or line mode |
 | `client-desktop`  | 21   | `org.milk13.joint.client.desktop` | JavaFX desktop client (`joint`)                                          |
 | `packaging-linux` | -    | (`packaging/linux`)               | `buildAndInstall` / `uninstallJoint` for the current Linux user          |
 
@@ -68,15 +69,22 @@ levels (unit, integration, multi-process, simulated LAN, UI) and their commands:
 client-tui/build/install/joint-tui/bin/joint-tui        # continue the saved session, or search the network
 client-tui/build/install/joint-tui/bin/joint-tui localhost:8080
 client-tui/build/install/joint-tui/bin/joint-tui --lang ru localhost:8080   # Russian (remembered)
+client-tui/build/install/joint-tui/bin/joint-tui --plain localhost:8080     # line mode
 client-tui/build/install/joint-tui/bin/joint-tui --discover   # mDNS diagnostics per interface
 ./gradlew :client-desktop:run                           # desktop client
 ```
 
-In the terminal client, `/help` lists the commands: `/chats`, `/open`, `/dm USER`,
+In a terminal, `joint-tui` uses the whole window: the chat list with unread counters on the
+left, the open chat on the right (your messages at the right, the others' at the left), the
+input field below it and the keys in the bottom line: Tab moves between the panels, Enter opens
+a chat or sends, Ctrl+N new direct chat, Ctrl+G new group, Ctrl+A add a member, Ctrl+P people
+and roles, Ctrl+L log out, F2 language, F1 all keys, Esc quit (the session is kept). Without a
+terminal (a pipe, a script), on Windows, with `TERM=dumb` or with `--plain` it works line by
+line; there `/help` lists the commands: `/chats`, `/open`, `/dm USER`,
 `/group TITLE USER ...`, `/add USER`, `/users`, `/whoami`, `/role USER admin|member|guest`,
-`/older`, `/reconnect`, `/lang en|ru`, `/logout`, `/quit`. In the desktop client the same
-functions are behind **New chat**, **New group**, **Add member**, **People and roles** and the
-settings button next to your name.
+`/older`, `/reconnect`, `/lang en|ru`, `/logout`, `/quit` (they work in the full-screen input
+field too). In the desktop client the same functions are behind **New chat**, **New group**,
+**Add member**, **People and roles** and the settings button next to your name.
 
 The first user who registers on a server is its owner; what each role may do is described in
 [`docs/quickstart-linux.md`](docs/quickstart-linux.md), section 5, and exactly in
@@ -136,6 +144,8 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
   unencrypted. Use this version only in a trusted network and only with test accounts; the
   login screen says so. TLS (transport encryption) and end-to-end encryption are separate next
   stages, see [`docs/roadmap.md`](docs/roadmap.md).
+* Texts of other users (messages, names, chat titles) are cleaned before the terminal client
+  prints them: they cannot send escape sequences to the terminal.
 * A client saves its session token (never the password) in `~/.config/joint/session.json`,
   readable by the user's account only. Other programs of the same user can read it, as with SSH
   keys. **Log out** deletes the file and revokes the token on the server.

@@ -13,7 +13,8 @@ client-core       Java 17   shared client logic: Messenger (chats, messages, unr
                             Transport interface (no HTTP/WebSocket implementation)
 client-jvm        Java 17   for desktop JVMs: Transport on java.net.http + heartbeat,     (Linux, Windows, macOS)
                             saved settings and session (files), English/Russian texts
-client-tui        Java 21   terminal client                                           (desktop)
+client-tui        Java 21   terminal client: full screen on Unix terminals,           (desktop)
+                            line mode everywhere (Windows: line mode only)
 client-desktop    Java 21   JavaFX client                                             (desktop: Linux, Windows)
 server            Java 21   Spring Boot server                                        (any JVM)
 packaging/linux             per-user installation (XDG)                               (Linux only)
@@ -48,6 +49,10 @@ Everything except `packaging-linux` and `lanSimulation` (both skip themselves on
 systems) builds the same way: `gradlew.bat build`. The JavaFX plugin picks the Windows
 JavaFX jars automatically. The CI workflow builds on `windows-latest`. **Not verified yet**:
 no Windows machine or CI run was available; the first CI run after a push is the check.
+
+The terminal client starts in line mode on Windows: its full-screen mode uses Lanterna's Unix
+terminal (`stty`), which a Windows console does not have. (WSL, being Linux, gets the full
+screen.) Not run on Windows yet.
 
 ## What an Android client gets from the shared code (stages 4 and 5)
 

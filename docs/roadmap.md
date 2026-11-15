@@ -4,7 +4,7 @@ The thesis plan (`План_ВКР_v2_...md`) lists the mandatory part (P0). This
 exists, and orders the rest. Each stage ends with a **verifiable result**: an automated test
 or a measurement, not a description.
 
-## Where P0 stands (after stage 5)
+## Where P0 stands (after stage 6)
 
 | P0 item of the plan | State |
 |---------------------|-------|
@@ -14,7 +14,7 @@ or a measurement, not a description.
 | Direct chats, group chats, history | **done in stage 4** (general chat, direct chats, groups; unread counters; history in pages) |
 | Desktop client on JavaFX (Linux; Windows not run yet) | done for chats; boards and Git missing |
 | Shared client library `client-core` | done (`Messenger`, `JointApi`); ready for Android |
-| TUI, minimal | done (line mode); a full-screen mode is optional |
+| TUI, minimal | **done in stage 6 as a full-screen client** (chat list, chat, input field, dialogs, key hints); line mode kept for scripts and Windows |
 | Roles and permissions: owner, administrator, member, guest | **done in stage 5** for chats and groups: roles of the server, checked on the server with negative tests, shown and changed in both clients. Boards will use the same roles. Not done: closed registration, passing on ownership, leaving a group and removing members |
 | Executable JAR and first-run wizard; Docker image | JAR: done. Wizard and image: missing |
 | TLS | missing |
@@ -124,7 +124,8 @@ Automate the experiments from the plan: deployment time from scratch, clients pe
 * Contacts and profiles: display name and avatar, a contact list per user (all users of a
   server can be found already; identities stay per server).
 * Presence, typing indicator, desktop notifications; read marks pushed to other devices.
-* Full-screen terminal client (chat list, scrolling, key hints).
+* Terminal client: task boards (with the boards of stage 1 above), mouse support, profiles of
+  several accounts to choose from on the login screen.
 * Files in chats; search in the history; comments on cards.
 * Offline queue: messages written without a connection are sent later (needs an idempotency
   key per message, which also removes the "sent twice after a lost ack" case).

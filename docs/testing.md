@@ -8,9 +8,9 @@ namespaces (virtual machines on one computer, sharing a virtual switch).
 
 | Level | Command | What it covers | Needs | Time |
 |-------|---------|----------------|-------|------|
-| 1. Unit | `./gradlew test` | JSON format of every message and REST body, the rules of the roles (`RolesTest`), addresses, `ChatConnection` against a fake server that misbehaves or is newer, saved settings and session (`ClientStoreTest`), English/Russian texts (`MessagesTest`) | JDK 21 | ~10 s |
+| 1. Unit | `./gradlew test` | JSON format of every message and REST body, the rules of the roles (`RolesTest`), addresses, `ChatConnection` against a fake server that misbehaves or is newer, saved settings and session (`ClientStoreTest`), English/Russian texts (`MessagesTest`); terminal client: cell widths, word wrap and cleaning of hostile texts (`CellsTest`, `TerminalTest`), the input field (`LineEditorTest`), the message layout (`BubblesTest`), the key hints (`HintsTest`) | JDK 21 | ~10 s |
 | 2. Static | (part of `check`) | `protocol` and `client-core` use only Android API 26 (animal-sniffer) | - | ~2 s |
-| 3. Integration | `./gradlew integrationTest` | real server (temporary DB, random port) with several clients: accounts, chats, groups, history, unread counters (`ChatApiTest`); **what the server refuses** (`ChatPermissionTest`, `RolePermissionTest`); the server setting for the role of new users (`RoleConfigurationTest`); the client state with reconnect and catching up (`MessengerIntegrationTest`); update of an old database (`MigrationTest`); persistence, slow client, heartbeat; **multi-process**: server JAR + terminal clients as separate processes (`TuiProcessTest`) | JDK 21 | ~60 s |
+| 3. Integration | `./gradlew integrationTest` | real server (temporary DB, random port) with several clients: accounts, chats, groups, history, unread counters (`ChatApiTest`); **what the server refuses** (`ChatPermissionTest`, `RolePermissionTest`); the server setting for the role of new users (`RoleConfigurationTest`); the client state with reconnect and catching up (`MessengerIntegrationTest`); update of an old database (`MigrationTest`); persistence, slow client, heartbeat; **multi-process**: server JAR + terminal clients in line mode as separate processes (`TuiProcessTest`); the **full-screen terminal client** on a virtual terminal against the server JAR (`ScreenClientTest`) | JDK 21 | ~75 s |
 | — | `./gradlew build` | 1 + 2 + 3; what CI runs on Linux and Windows | | ~75 s |
 | 4. Network: mDNS | `./gradlew :client-core:mdnsTest` | advertise and discover via real multicast on this machine's interfaces; on failure prints what happened per interface and a multicast self-test (where packets are lost). **Currently fails on the developer's machine** (host problem under investigation, see `status.md`) | multicast on a real interface | ~15 s |
 | 5. Network: simulated LAN | `./gradlew lanSimulation` | 3 machines (server, alice, bob) in network namespaces on a virtual switch: mDNS discovery, general and direct chat, server restart with automatic reconnect, pulled cable (heartbeat) | Linux, user namespaces, `ip`, `unshare`, `nsenter`; **no root** | ~85 s |
@@ -89,6 +89,34 @@ own role" was not switched off: `Roles.canAssign` refuses every such case as wel
 the owner is never changed, and an administrator never changes an administrator), so removing
 it changes nothing a test could see. It stays for its clearer error text.
 
+## The full-screen terminal client
+
+`ScreenClientTest` runs `ScreenClient` on Lanterna's virtual terminal (110 x 32): the test presses
+keys and reads the characters on the screen, with the same cell widths a real terminal uses.
+The other users act through the client library against the server JAR. Two scenarios:
+
+* English: register on the login screen; a message of another user at the left with the name
+  in its frame, the user's own at the right with a check mark; a long text wrapped without
+  cutting a word; **a direct message does not appear in the open chat**, only as `[+1]` in the
+  chat list; Tab, arrow, Enter opens it and the counter goes away; the new group and new chat
+  dialogs; 40 messages scroll with PgUp/PgDn up to "Start of the chat"; Esc keeps the session,
+  the next start shows the chats without the login; Ctrl+L asks, logs out and deletes the saved
+  session.
+* Russian: the server choice with a server used before; a user made a guest by the owner is
+  told at once, the input field becomes read-only, new chats are refused; a narrow terminal
+  shows one panel, Tab switches; a too small terminal shows a note; the help.
+
+The screens are saved as text to `client-tui/build/reports/tui-screens/`.
+
+What the virtual terminal cannot show: how a real terminal emulator draws it (fonts, colours,
+emoji widths), and the terminal settings (`stty`). That was checked by hand in a real
+terminal: tmux 3.x with two clients and a test server, keys sent with `tmux send-keys`,
+screens read with `tmux capture-pane`: login and registration, messages of two users, emoji and
+CJK in a frame, a direct chat with `[+1]`, the help, people and roles (owner makes bob a guest
+and a member again), a new group, a narrow window, the server stopped and started (red line,
+the text stays in the field, Ctrl+R), log out, Esc and the saved session. Not checked: other
+terminal emulators than tmux, a real keyboard with the Russian layout.
+
 ## Cleanup and isolation
 
 * Temporary servers use `@TempDir` databases and random ports; the Spring contexts are closed
@@ -145,6 +173,8 @@ it changes nothing a test could see. It stays for its clearer error text.
 * Windows and Android: nothing has been run there yet.
 * The desktop client in a real window after the stage 4 rewrite: the UI test passed without
   a display; run it with `-Pjoint.gui.display`, or simply start `joint`, to see real windows.
+* The full-screen terminal client in terminal emulators other than tmux (Ghostty, Alacritty,
+  kitty, GNOME Terminal, Windows Terminal with WSL), and with a real keyboard.
 * The installed programs of stages 4 and 5 (`buildAndInstall`, then the quickstart by hand),
   including the update of a real server database from stage 3 or 4: the migration is covered
   by `MigrationTest` with databases made by the test, not with a user's own.

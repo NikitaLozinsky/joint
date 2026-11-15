@@ -1,4 +1,4 @@
-# Status (November 2026, after stage 5 "roles")
+# Status (November 2026, after stage 6 "full-screen terminal client")
 
 What exists, how it was verified, which defects were found and fixed, and what is technical
 debt. The thesis features that do not exist yet are listed in `roadmap.md`.
@@ -32,7 +32,9 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | mDNS discovery between machines on one link | LAN simulation S1 (network namespaces). **Fails on the developer's Arch machine** (see below) |
 | Manual address when discovery fails | all integration tests, quickstart |
 | Desktop client (JavaFX): server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 2 scenarios, 15 screenshots) |
-| Terminal client: commands for chats, direct chats, groups, users, history; quiet retries; `/whoami`, `/role USER ROLE`, roles in `/users`, a note when the own role changes | `TuiProcessTest` (5 scenarios, separate processes), LAN simulation |
+| Terminal client, **full screen**: chat list with unread counters, open chat with header, history (own messages right, others left, wrapped at spaces), input field; only the open chat is drawn; dialogs for new chat, group, member, people and roles, log out, help; start screens; Russian and English; narrow terminals | `ScreenClientTest` (2 scenarios, virtual terminal, server JAR), unit tests; by hand in tmux |
+| Terminal client, **line mode** (`--plain`, pipes, Windows): commands for chats, direct chats, groups, users, history; quiet retries; `/whoami`, `/role USER ROLE`, roles in `/users`, a note when the own role changes | `TuiProcessTest` (5 scenarios, separate processes), LAN simulation |
+| Texts of other users cannot control the terminal (escape sequences, bidi overrides) | `CellsTest`, `TerminalTest` |
 | A client skips WebSocket messages of a type it does not know (a newer server), instead of reporting an error | `JsonCodecTest`, `ChatConnectionTest` |
 | Per-user installation, update, uninstall, no files outside `$HOME` | stage 3 (sandbox run with a test `HOME`); the scripts did not change in stages 4 and 5 |
 | Shared modules use only Android API 26 | animal-sniffer check in `build` |
@@ -50,6 +52,14 @@ profiles (display name, avatar), an offline queue, E2EE, CRDT. Of the permission
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
 only limit), passing on the ownership of the server, leaving a group and removing members.
 See `roadmap.md`.
+
+## Defects found and fixed in stage 6
+
+| Defect | Evidence before the fix | Fix |
+|--------|-------------------------|-----|
+| The line mode printed messages, names and titles as they came: a message could send escape sequences to the terminal (clear it, set the title) | reading `PlainClient` while writing the full-screen mode | `Terminal.safe()` for everything printed; `TerminalTest` |
+| Emoji were shown as `??` in a real terminal | tmux run: `Привет, alice! ?? Как дела?` | Lanterna writes strings one `char` at a time and breaks surrogate pairs; the client's terminal writes whole strings in UTF-8 |
+| The tool that wrote the source files turned some `\uXXXX` escapes into the characters themselves (an invisible U+202E in a test) | scan of the sources for invisible characters | escapes restored; the scan is part of the stage 6 checks |
 
 ## Defects found and fixed in stage 5
 
@@ -105,8 +115,14 @@ was not examined again in stages 4 and 5.
   server log only, there is no journal the owner can read in a client.
 * A role change is announced only to the user it concerns: an open **People and roles** list of
   someone else shows it after being opened again.
-* The terminal client is line-based: an incoming message can interrupt the line being typed;
-  a full-screen mode (chat list, scrolling, key hints) is not built yet.
+* Full-screen terminal client: no mouse (Lanterna 3.1.5 knows only the old mouse encoding,
+  which breaks beyond 94 columns); the touchpad scrolls because terminals send arrow keys in
+  the full screen. A pasted text is recognized by its speed (Enter in the middle of a burst of
+  keys is a line break), not by bracketed paste. Emoji that a terminal draws with another width
+  than Lanterna counts shift the rest of their line; `Cells.clean` fixes the common case of
+  emoji in the Basic Multilingual Plane. Lanterna 3.1.5 broke emoji when writing them (one
+  Java char at a time); the client writes whole strings instead. Windows: line mode only.
+* The line mode prints an incoming message in the middle of the line being typed.
 * "System" theme means light: JavaFX 21 cannot ask the system for its dark mode.
 * The server does not close WebSocket sessions with status 1001 when it shuts down (clients
   see 1006 "connection lost"); a `SmartLifecycle` that closes sessions before Tomcat stops

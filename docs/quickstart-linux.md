@@ -3,7 +3,8 @@
 The installation steps were tested in a Linux sandbox (Ubuntu 24.04 container, OpenJDK 21)
 with a separate test `HOME` in stage 3; the chat steps of stage 4 and the role steps of stage 5
 are covered by the automated tests (`docs/testing.md`), not yet by a manual run of the
-installed programs. Written for Arch Linux. Needs **JDK 21** (`sudo pacman -S jdk21-openjdk`
+installed programs. The full-screen terminal client of stage 6 was also run by hand in a real
+terminal (tmux, two users, a test server), from the build directory, not installed. Written for Arch Linux. Needs **JDK 21** (`sudo pacman -S jdk21-openjdk`
 if it is missing; that is the only step that needs root, and you probably have it already).
 Joint itself is installed for your user only: no sudo, nothing in `/usr` or `/etc`.
 
@@ -104,30 +105,73 @@ JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:8080
 (On another computer, or for your own account, plain `joint-tui` is enough: it continues the
 saved session, or searches the network and lets you choose a server.)
 
-Type `r` to register a second user (e.g. `bob`), then try:
+The terminal client uses the whole terminal window: the chat list on the left, the open chat
+on the right, the input field at the bottom, and a line with the keys at the very bottom.
+(Line by line instead: `joint-tui --plain`; that is also what happens automatically in a pipe,
+in a script, with `TERM=dumb` and on Windows.) A real screen, alice with the chat list in focus
+(Russian interface, a terminal of 120 columns; empty rows of the history left out):
 
-| Type | What happens |
+```
+┌─ Joint ───────────────────────┐┌─────────────────────────────────────────────────────────────────────────────────────┐
+│ ● alice                       ││ # general  2 участника                                                              │
+│   владелец · в сети           │├─────────────────────────────────────────────────────────────────────────────────────┤
+│   Lab 3 (localhost:18081)     ││                                                                                     │
+├─ Чаты ────────────────────────┤│                                                                                     │
+│▌# general                     ││                                                                                     │
+│   Вы: Ссылку пришлю по… 20:50 ││                                                                                     │
+│ ◆ Бэкенд                      ││                                                                                     │
+│   Вы: Повестка: 1) рол… 20:50 ││                                                                                     │
+│ @ bob                         ││                                                                                     │
+│   bob: Скинь, пожалуйс… 20:50 ││                                                                                     │
+│                               ││                                                                                     │
+│                               ││                                     Начало чата                                     │
+│                               ││                                    ── Сегодня ──                                    │
+│                               ││                      ┌────────────────────────────────────────────────────────────┐ │
+│                               ││                      │ Всем привет! Сегодня в 15:00 созвон по спринту, повестка в │ │
+│                               ││                      │ группе «Бэкенд».                                           │ │
+│                               ││                      └────────────────────────────────────────────────── 20:50 ✓ ─┘ │
+│                               ││ ┌─ bob ───────────┐                                                                 │
+│                               ││ │ Привет! Буду 👍 │                                                                 │
+│                               ││ └───────── 20:50 ─┘                                                                 │
+│                               ││                     ┌─────────────────────────────────────────────────────────────┐ │
+│                               ││                     │ Ссылку пришлю после созвона. Длинное сообщение, чтобы       │ │
+│                               ││                     │ показать перенос строк по словам внутри рамки в общем чате. │ │
+│                               ││                     └─────────────────────────────────────────────────── 20:50 ✓ ─┘ │
+│                               │└─────────────────────────────────────────────────────────────────────────────────────┘
+│                               │┌─ Сообщение ─────────────────────────────────────────────────────────────────────────┐
+│                               ││ Напишите сообщение. Enter отправляет, Alt+Enter переносит строку.                   │
+└───────────────────────────────┘└─────────────────────────────────────────────────────────────────────────────────────┘
+ Tab панель  ↑/↓ выбор  Enter открыть  Ctrl+N новый чат  Ctrl+L выйти из аккаунта  Ctrl+G группа  F1 справка  Esc выход
+```
+
+Register a second user: type `bob`, Tab, a password, Tab Tab (to **Register**), Enter. Then try:
+
+| Keys | What happens |
 |------|--------------|
-| `Hello from the terminal` | the message appears in `#general` in the desktop client at once |
-| `/dm alice` | opens the direct chat with alice; what you type now goes only to her. In the desktop client the chat appears in alice's list with an unread counter |
-| `/group "Team A" alice` | creates a group with alice; `/add USER` adds someone later (owner only) |
-| `/chats`, then `/open 2` | lists your chats with unread counters; switches to one of them |
-| `/users` | the other users of the server, with their role if it is not "member" |
-| `/whoami` | your name, your role and the server |
-| `/older` | earlier messages of the open chat |
-| `/lang ru` | Russian (remembered); `/lang en` switches back |
-| `/help` | all commands |
+| type `Hello from the terminal`, Enter | the message appears in `#general` in the desktop client at once; in the terminal your own messages stand at the right, the others' at the left with the sender's name |
+| Ctrl+N, choose `alice`, Enter | opens the direct chat with alice. What she writes in another chat does not appear here: the list shows `[+1]` next to that chat |
+| Tab, ↑/↓, Enter | Tab moves between the chat list, the history and the input field; in the list ↑/↓ choose and Enter opens a chat. Ctrl+↑/↓ (or Alt+↑/↓) switch chats from anywhere |
+| PgUp / PgDn (↑/↓ in the input field, or the touchpad) | scroll the history; at its top earlier messages are loaded |
+| Ctrl+G | new group: a name, Tab to the list, Space marks members, Enter creates it. Ctrl+A adds a member to the open group (its owner, or an administrator in it) |
+| Ctrl+P | the people of the server and their roles; the owner and administrators change a role with Enter |
+| F2 | English / Russian at once (remembered) |
+| F1 | all keys and commands |
+| Ctrl+L | log out (asks first), here and on the server |
+| Esc | leave; the next `joint-tui` continues the session without a password |
+
+The commands of the line mode also work in the input field: `/dm alice`,
+`/group "Team A" alice`, `/add USER`, `/role USER guest`, `/whoami`, `/lang ru`, `/reconnect`.
 
 In the desktop client, **New chat** and **New group** do the same; in a group you own, the
 **Add member** button is next to its name.
 
-Try a connection loss: `joint-server stop` shows "no connection" in the desktop client and
-`[disconnected]` in the terminal; `joint-server start`, and both reconnect by themselves within
-half a minute (**Reconnect now** / `/reconnect` do it at once). Messages are not shown twice,
+Try a connection loss: `joint-server stop` shows "no connection" in the desktop client and a
+red line "no connection · next attempt in N s · Ctrl+R now" in the terminal; a message typed
+meanwhile stays in the input field. `joint-server start`, and both reconnect by themselves
+within half a minute (**Reconnect now** / Ctrl+R do it at once). Messages are not shown twice,
 and what was written meanwhile arrives.
 
-Useful: `/quit` leaves and keeps the session, `/logout` ends it here and on the server;
-`joint-tui --discover` shows what mDNS finds on each network interface.
+Useful: `joint-tui --discover` shows what mDNS finds on each network interface.
 
 ## 5. Roles: owner, administrator, member, guest
 
@@ -147,17 +191,17 @@ Try it with the two users from above (alice is the owner in the window, bob in t
 
 1. In the desktop client, press the **People and roles** button next to your name. The list
    shows bob with a choice of roles; choose **guest**.
-2. The terminal prints `[role] Your role on this server is now: guest.` at once. A line typed
-   in `#general` answers `Not sent: guests can read this chat, but not write to it.`; `/users`
-   and `/group` are refused; alice's messages still arrive. In a direct chat that exists
-   (`/dm alice`, if you opened it in step 4) bob can still write.
-3. Choose **administrator** for bob. Now `/users` in the terminal ends with a hint about
-   `/role`, and bob can run `/role USER guest` and `/role USER member` for other members and
-   guests, but not `/role alice member` (the owner's role is never changed) and not
-   `/role USER admin` (only the owner makes administrators).
+2. The terminal shows `Your role on this server is now: guest` at once and the role under
+   bob's name changes. In `#general` the input field becomes **Read only**; Ctrl+N and Ctrl+G
+   are refused with an explanation; alice's messages still arrive. In a direct chat that exists
+   (the one with alice from step 4) bob can still write.
+3. Choose **administrator** for bob. Now Ctrl+P in the terminal lets bob change roles too:
+   members to guests and back, but not alice's role (the owner's role is never changed) and
+   nobody to administrator (only the owner makes administrators).
 
-The same from a terminal client of the owner: `/role bob guest`, `/role bob admin`,
-`/role bob member`.
+The same from a terminal client of the owner: Ctrl+P, or the commands `/role bob guest`,
+`/role bob admin`, `/role bob member`. (In the line mode, `joint-tui --plain`, `/users` lists
+the roles and the role change is printed as `[role] ...`.)
 
 To make **new users guests** until someone lets them in, start the server with
 `joint-server start --joint.default-role=guest` (only `member` and `guest` are accepted; the
@@ -188,7 +232,9 @@ To remove everything including the data, run this **instead of** the normal unin
 |---------|-------|
 | `joint-tui: command not found` | `~/.local/bin` is not in `PATH` (see step 1), or use `~/.local/bin/joint-tui` |
 | "answered, but not as a Joint server of this version" | the server is still the program of an earlier stage (it was started before the update): `joint-server stop`, `joint-server start`, or stop the server you started by hand and start the new one |
-| The client logs in as the wrong user | it continued the saved session: **Log out** (desktop) or `/logout` (terminal), or use another settings directory with `JOINT_CONFIG_DIR` |
+| The client logs in as the wrong user | it continued the saved session: **Log out** (desktop) or Ctrl+L (terminal), or use another settings directory with `JOINT_CONFIG_DIR` |
+| The terminal client looks broken (lines out of place, boxes as other characters) | the terminal must use UTF-8 and a font with box-drawing characters; `joint-tui --plain` works everywhere. Some emoji are drawn one cell wide by some terminals and shift the rest of their line until the next redraw |
+| Ctrl+N and the other Ctrl keys do nothing with the Russian layout | most terminals send the Latin key anyway; if yours does not, switch the layout or use the commands (`/dm`, `/group`, ...), F1 lists them |
 | "I am not the owner of my own server" | the owner is the first account that was registered there (after an update: the oldest one). `/whoami` shows your role; log in with that account and give yourself `admin`. The ownership itself cannot be passed on yet |
 | No **People and roles** button, no **New chat** | your role is guest: the owner or an administrator can make you a member |
 | No server in the list | use the manual address. To find the cause: `joint-tui --discover` (the multicast self-test at the end says where packets are lost) and `scripts/mdns-host-check.sh` (read-only report); see `docs/mdns-docker-check.md`, section 5 |
