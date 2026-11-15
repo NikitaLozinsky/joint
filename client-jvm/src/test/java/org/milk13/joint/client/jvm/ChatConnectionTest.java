@@ -119,6 +119,32 @@ class ChatConnectionTest {
         }
     }
 
+    /**
+     * The server process dies right after sending a message: its TCP close (FIN) arrives
+     * together with the last frame. java.net.http does not report this case (JDK 21), so only the
+     * heartbeat (ping without pong) notices it.
+     */
+    @Test
+    void heartbeatDetectsServerThatVanishesRightAfterAMessage() throws Exception {
+        JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(300), Duration.ofMillis(700));
+        BlockingQueue<String> disconnects = new LinkedBlockingQueue<>();
+        try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
+            Envelope auth = codec.decode(connection.readText());
+            connection.sendText(codec.encode(Envelope.of(new AckPayload(auth.id()))));
+            connection.closeSocket(); // the server "crashes"
+        })) {
+            try (ChatConnection chat = ChatConnection.open(fastHeartbeat, server.address(), "token", new IgnoringListener() {
+                @Override
+                public void onDisconnected(String reason) {
+                    disconnects.add(reason);
+                }
+            })) {
+                assertThat(disconnects.poll(3, TimeUnit.SECONDS)).isNotNull();
+                assertThat(chat.isOpen()).isFalse();
+            }
+        }
+    }
+
     private static class IgnoringListener implements ChatListener {
         @Override
         public void onMessage(ChatMessagePayload message) {
