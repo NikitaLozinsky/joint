@@ -1,6 +1,7 @@
 package org.milk13.joint.client.desktop;
 
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
@@ -26,8 +27,16 @@ public class JointDesktopApp extends Application {
         scene = new Scene(new StackPane(), 760, 540);
         stage.setTitle("Joint");
         stage.setScene(scene);
+        stage.setMinWidth(520);
+        stage.setMinHeight(400);
         showServerSelection();
         stage.show();
+        // Some window managers (seen with openbox) ignore the size requested before the window
+        // is shown and open it at its minimum size; setting the size again afterwards works.
+        Platform.runLater(() -> {
+            stage.setWidth(780);
+            stage.setHeight(580);
+        });
     }
 
     /** Called by JavaFX when the window is closed: close the connection properly. */
