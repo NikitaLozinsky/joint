@@ -56,7 +56,7 @@ class ChatConnectionTest {
             assertTimeoutPreemptively(FAST, () ->
                     assertThatThrownBy(() -> ChatConnection.open(transport, server.address(), "token", new IgnoringListener()))
                             .isInstanceOf(IOException.class)
-                            .hasMessageContaining("closed"));
+                            .hasMessageContaining("Server error").hasMessageContaining("1011"));
         }
     }
 
@@ -113,7 +113,7 @@ class ChatConnectionTest {
                     disconnects.add(reason);
                 }
             })) {
-                assertThat(disconnects.poll(3, TimeUnit.SECONDS)).contains("1001");
+                assertThat(disconnects.poll(3, TimeUnit.SECONDS)).contains("shutting down").contains("1001");
                 assertThat(chat.isOpen()).isFalse();
             }
         }

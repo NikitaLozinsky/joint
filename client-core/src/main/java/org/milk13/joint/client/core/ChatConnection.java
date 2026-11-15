@@ -110,6 +110,18 @@ public final class ChatConnection implements AutoCloseable {
         }
     }
 
+    /** A short explanation of the common WebSocket close status codes (RFC 6455, section 7.4.1). */
+    static String describeClose(int statusCode) {
+        switch (statusCode) {
+            case 1000: return "Connection closed";
+            case 1001: return "The server is shutting down";
+            case 1006: return "Connection lost";
+            case 1008: return "Rejected by the server";
+            case 1011: return "Server error";
+            default: return "Connection closed";
+        }
+    }
+
     /** Turns WebSocket events into protocol events for the {@link ChatListener}. */
     private static final class Receiver implements WebSocketChannel.Listener {
 
@@ -170,7 +182,8 @@ public final class ChatConnection implements AutoCloseable {
 
         @Override
         public void onClosed(int statusCode, String reason) {
-            String text = "Connection closed (" + statusCode + (reason.isEmpty() ? "" : ": " + reason) + ")";
+            String text = describeClose(statusCode) + " (WebSocket status " + statusCode
+                    + (reason.isEmpty() ? "" : ": " + reason) + ")";
             authResult.completeExceptionally(new IOException(text));
             if (authenticated) {
                 listener.onDisconnected(text);
