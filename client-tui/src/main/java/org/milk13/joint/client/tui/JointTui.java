@@ -10,28 +10,39 @@ import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.core.ServerDiscovery;
+import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ErrorPayload;
 
 /**
- * Minimal terminal client, mainly for debugging: find a server (or enter its address),
- * register or log in, then chat in the room {@code general}.
+ * Terminal client: find a server (or enter its address), register or log in, then chat in the
+ * room {@code general}. After a lost connection, {@code /reconnect} connects again with the same
+ * session.
  *
- * <p>Usage: {@code joint-tui [host[:port]]}. Without an argument the client searches the local
- * network via mDNS first.
+ * <pre>
+ * joint-tui                 search the local network, then choose a server
+ * joint-tui host[:port]     connect to this server directly
+ * joint-tui --discover      only search and print what happened on each network interface
+ * </pre>
  */
 public final class JointTui {
 
     private static final Duration DISCOVERY_TIMEOUT = Duration.ofSeconds(3);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
+    private static final String USAGE = """
+            Usage: joint-tui [host[:port]]   chat (without an address: search the local network first)
+                   joint-tui --discover      search for servers and show details per network interface
+                   joint-tui --help
+            In the chat: /reconnect connects again after a lost connection, /quit leaves.""";
 
     private final Terminal terminal;
     private final JdkTransport transport = new JdkTransport();
     /** Set when the user leaves, so that the closed connection is not reported as an error. */
     private volatile boolean quitting;
+    /** Highest message id shown, so that the history is not repeated after a reconnect. */
+    private volatile long lastShownMessageId;
 
     private JointTui(Terminal terminal) {
         this.terminal = terminal;
@@ -39,19 +50,28 @@ public final class JointTui {
 
     public static void main(String[] args) throws IOException, InterruptedException {
         Terminal terminal = Terminal.create();
-        ServerAddress server;
-        if (args.length > 0) {
+        if (args.length > 1 || (args.length == 1 && (args[0].equals("--help") || args[0].equals("-h")))) {
+            terminal.println(USAGE);
+            System.exit(args.length > 1 ? 2 : 0);
+        }
+        if (args.length == 1 && args[0].equals("--discover")) {
+            ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT);
+            terminal.println(result.describe().stripTrailing());
+            System.exit(result.servers().isEmpty() ? 1 : 0);
+        }
+        ServerAddress server = null;
+        if (args.length == 1) {
             try {
                 server = ServerAddress.parse(args[0]);
             } catch (IllegalArgumentException e) {
                 terminal.println(e.getMessage());
+                terminal.println(USAGE);
                 System.exit(2);
-                return;
             }
-        } else {
-            server = null;
         }
         new JointTui(terminal).run(server);
+        // HTTP client threads may still be alive; the user has left, so end the program now.
+        System.exit(0);
     }
 
     private void run(ServerAddress givenServer) throws IOException, InterruptedException {
@@ -61,10 +81,10 @@ public final class JointTui {
             return;
         }
         AuthResponse session = logIn(server);
-        if (session == null) {
-            return;
+        while (session != null) {
+            boolean sessionRejected = chat(server, session);
+            session = sessionRejected ? logIn(server) : null;
         }
-        chat(server, session);
     }
 
     /** Lets the user pick a discovered server or type an address; {@code null} at end of input. */
@@ -73,19 +93,21 @@ public final class JointTui {
             terminal.println("Searching for Joint servers in the local network (" + DISCOVERY_TIMEOUT.toSeconds() + " s) ...");
             List<ServerAddress> servers;
             try {
-                servers = new ServerDiscovery().discover(DISCOVERY_TIMEOUT);
+                ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT);
+                servers = result.servers();
+                if (servers.isEmpty()) {
+                    terminal.println("No server found. Details:");
+                    terminal.println(result.describe().stripTrailing().indent(2).stripTrailing());
+                }
             } catch (IOException e) {
                 terminal.println("! Discovery failed: " + describe(e));
                 servers = List.of();
-            }
-            if (servers.isEmpty()) {
-                terminal.println("No server found.");
             }
             for (int i = 0; i < servers.size(); i++) {
                 terminal.println("  " + (i + 1) + ") " + servers.get(i));
             }
             terminal.println("  s) search again");
-            terminal.println("  m) enter the address manually");
+            terminal.println("  m) enter the address manually (host or host:port, e.g. localhost:8080)");
 
             String choice = terminal.readLine("Choice: ");
             if (choice == null) {
@@ -96,7 +118,7 @@ public final class JointTui {
                 continue;
             }
             if (choice.equalsIgnoreCase("m")) {
-                String address = terminal.readLine("Server address (host or host:port): ");
+                String address = terminal.readLine("Server address: ");
                 if (address == null) {
                     return null;
                 }
@@ -149,24 +171,75 @@ public final class JointTui {
         }
     }
 
-    private void chat(ServerAddress server, AuthResponse session) throws IOException, InterruptedException {
-        terminal.println("Connecting to " + server + " ...");
-        try (ChatConnection chat = ChatConnection.open(transport, server, session.token(), new PrintingListener())) {
-            terminal.println("You are in #general as " + session.username() + ". Type a message and press Enter; /quit to leave.");
+    /**
+     * The chat loop. Returns {@code true} if the server rejected the session token (log in
+     * again), {@code false} when the user left.
+     */
+    private boolean chat(ServerAddress server, AuthResponse session) throws IOException, InterruptedException {
+        terminal.println("Commands: /reconnect (after a lost connection), /quit");
+        quitting = false;
+        ChatConnection chat;
+        try {
+            chat = connect(server, session);
+        } catch (ApiException e) {
+            terminal.println("! The server rejected the session: " + e.getMessage());
+            return true;
+        }
+        try {
             String line;
-            while ((line = terminal.readLine("")) != null && chat.isOpen()) {
-                if (line.strip().equals("/quit")) {
+            while ((line = terminal.readLine("")) != null) {
+                String command = line.strip();
+                if (command.equals("/quit")) {
                     break;
                 }
-                if (!line.isBlank()) {
+                if (command.equals("/reconnect")) {
+                    closeQuietly(chat);
+                    try {
+                        chat = connect(server, session);
+                    } catch (ApiException e) {
+                        terminal.println("! The server rejected the session: " + e.getMessage());
+                        return true;
+                    }
+                    continue;
+                }
+                if (line.isBlank()) {
+                    continue;
+                }
+                if (chat == null || !chat.isOpen()) {
+                    terminal.println("! Not connected. Type /reconnect to connect again or /quit to leave.");
+                    continue;
+                }
+                try {
                     chat.sendMessage(line);
+                } catch (IOException e) {
+                    terminal.println("! Could not send: " + describe(e));
                 }
             }
+            return false;
+        } finally {
             quitting = true;
-        } catch (ApiException e) {
-            terminal.println("! The server rejected the connection: " + e.getMessage());
+            closeQuietly(chat);
+        }
+    }
+
+    /** Opens the chat connection; returns {@code null} (after printing why) if the server is unreachable. */
+    private ChatConnection connect(ServerAddress server, AuthResponse session)
+            throws ApiException, InterruptedException {
+        terminal.println("Connecting to " + server + " ...");
+        try {
+            ChatConnection chat = ChatConnection.open(transport, server, session.token(), new PrintingListener());
+            terminal.println("[connected] You are in #general as " + session.username()
+                    + ". Type a message and press Enter.");
+            return chat;
         } catch (IOException e) {
-            terminal.println("! " + describe(e));
+            terminal.println("! Cannot connect: " + describe(e) + ". Type /reconnect to try again or /quit to leave.");
+            return null;
+        }
+    }
+
+    private static void closeQuietly(ChatConnection chat) {
+        if (chat != null) {
+            chat.close();
         }
     }
 
@@ -175,6 +248,13 @@ public final class JointTui {
 
         @Override
         public void onMessage(ChatMessagePayload message) {
+            // After a reconnect the server sends the history again; skip what was already shown.
+            if (message.messageId() != null) {
+                if (message.messageId() <= lastShownMessageId) {
+                    return;
+                }
+                lastShownMessageId = message.messageId();
+            }
             terminal.println("[" + TIME.format(message.sentAt()) + "] " + message.author() + ": " + message.text());
         }
 
@@ -186,7 +266,8 @@ public final class JointTui {
         @Override
         public void onDisconnected(String reason) {
             if (!quitting) {
-                terminal.println("! " + reason + ". Press Enter to exit.");
+                terminal.println("! [disconnected] " + reason
+                        + ". Type /reconnect to connect again or /quit to leave.");
             }
         }
     }
