@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import javax.jmdns.JmDNS;
 import javax.jmdns.ServiceInfo;
+import javax.jmdns.impl.ServiceInfoImpl;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.server.config.JointProperties;
 import org.slf4j.Logger;
@@ -60,14 +61,37 @@ public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedE
             try {
                 // Passing a host name avoids a reverse DNS lookup, which can hang in networks without DNS.
                 JmDNS jmdns = JmDNS.create(address, hostName());
-                jmdns.registerService(serviceInfo(port));
+                ServiceInfo info = serviceInfo(port);
+                jmdns.registerService(info);
                 instances.add(jmdns);
                 log.info("Advertising '{}' via mDNS ({}) on {}:{}", properties.serverName(),
                         ProtocolConstants.MDNS_SERVICE_TYPE, address.getHostAddress(), port);
+                logWhenAnnounced(info, address, port);
             } catch (IOException e) {
                 log.warn("Cannot advertise via mDNS on {}: {}", address.getHostAddress(), e.toString());
             }
         }
+    }
+
+    /**
+     * registerService returns at once, but JmDNS first probes the network and only announces
+     * the service about 4 s later (measured); until then clients cannot find it. This logs the
+     * moment it really is discoverable ("joint-server start" waits for this line). The wait
+     * method is on JmDNS's implementation class, which ServiceInfo.create returns.
+     */
+    private void logWhenAnnounced(ServiceInfo info, InetAddress address, int port) {
+        if (!(info instanceof ServiceInfoImpl impl)) {
+            return;
+        }
+        long start = System.nanoTime();
+        Thread.ofVirtual().name("mdns-announce-wait").start(() -> {
+            if (impl.waitForAnnounced(30_000)) {
+                log.info("'{}' is now discoverable via mDNS on {}:{} (announced after {} ms)", properties.serverName(),
+                        address.getHostAddress(), port, (System.nanoTime() - start) / 1_000_000);
+            } else {
+                log.warn("mDNS announcement on {} did not complete within 30 s", address.getHostAddress());
+            }
+        });
     }
 
     /** Sends "goodbye" announcements so that clients drop the server from their lists at once. */
