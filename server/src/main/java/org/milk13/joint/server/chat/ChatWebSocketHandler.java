@@ -75,6 +75,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         ClientConnection client = connections.remove(session.getId());
         if (client != null) {
+            client.stopSending();
             chat.leave(client);
             log.debug("{} closed: {}", client, status);
         }

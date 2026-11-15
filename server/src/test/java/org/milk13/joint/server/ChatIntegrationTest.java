@@ -142,6 +142,52 @@ class ChatIntegrationTest {
         }
     }
 
+    /**
+     * A client connects while another one is posting quickly. It must receive every message
+     * exactly once and in order: the end of the history and the start of the live messages must
+     * fit together without gap or duplicate.
+     */
+    @Test
+    void clientJoiningDuringPostsGetsEveryMessageExactlyOnce() throws Exception {
+        String writerToken = new AuthClient(transport, server).register("writer", "password-1").token();
+        String joinerToken = new AuthClient(transport, server).register("joiner", "password-1").token();
+        RecordingListener writerEvents = new RecordingListener();
+        int total = 300;
+
+        try (ChatConnection writer = ChatConnection.open(transport, server, writerToken, writerEvents)) {
+            Thread posting = new Thread(() -> {
+                try {
+                    for (int i = 0; i < total; i++) {
+                        writer.sendMessage("burst " + i);
+                    }
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            posting.start();
+            // Join in the middle of the burst.
+            while (writerEvents.messages.size() < total / 3) {
+                Thread.sleep(1);
+            }
+            RecordingListener joinerEvents = new RecordingListener();
+            try (ChatConnection joiner = ChatConnection.open(transport, server, joinerToken, joinerEvents)) {
+                posting.join();
+                java.util.List<Long> ids = new java.util.ArrayList<>();
+                String lastText = "burst " + (total - 1);
+                ChatMessagePayload message;
+                do {
+                    message = joinerEvents.nextMessage();
+                    ids.add(message.messageId());
+                } while (!message.text().equals(lastText));
+
+                assertThat(joiner.isOpen()).isTrue();
+                for (int i = 1; i < ids.size(); i++) {
+                    assertThat(ids.get(i)).as("message id after %d", ids.get(i - 1)).isEqualTo(ids.get(i - 1) + 1);
+                }
+            }
+        }
+    }
+
     @Test
     void databaseUsesWalModeAndForeignKeys() {
         assertThat(jdbc.sql("PRAGMA journal_mode").query(String.class).single()).isEqualToIgnoringCase("wal");
