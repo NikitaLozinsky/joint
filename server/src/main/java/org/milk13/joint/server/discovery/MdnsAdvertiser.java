@@ -75,9 +75,11 @@ public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedE
 
     /**
      * registerService returns at once, but JmDNS first probes the network and only announces
-     * the service about 4 s later (measured); until then clients cannot find it. This logs the
-     * moment it really is discoverable ("joint-server start" waits for this line). The wait
-     * method is on JmDNS's implementation class, which ServiceInfo.create returns.
+     * the service about 4-5 s later (measured); clients searching earlier find nothing. This logs
+     * when the announcement has been sent ("joint-server start" waits for this line). It does
+     * not prove that clients receive it: a packet filter on this computer or in the network
+     * can still drop it (on one developer machine nothing arrived although this line appeared).
+     * The wait method is on JmDNS's implementation class, which ServiceInfo.create returns.
      */
     private void logWhenAnnounced(ServiceInfo info, InetAddress address, int port) {
         if (!(info instanceof ServiceInfoImpl impl)) {
@@ -86,7 +88,8 @@ public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedE
         long start = System.nanoTime();
         Thread.ofVirtual().name("mdns-announce-wait").start(() -> {
             if (impl.waitForAnnounced(30_000)) {
-                log.info("'{}' is now discoverable via mDNS on {}:{} (announced after {} ms)", properties.serverName(),
+                log.info("mDNS announcement of '{}' sent on {}:{} (after {} ms); whether clients receive it depends "
+                        + "on the network, see 'joint-tui --discover'", properties.serverName(),
                         address.getHostAddress(), port, (System.nanoTime() - start) / 1_000_000);
             } else {
                 log.warn("mDNS announcement on {} did not complete within 30 s", address.getHostAddress());

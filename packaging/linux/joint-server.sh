@@ -24,6 +24,16 @@ PID_FILE="${XDG_RUNTIME_DIR:-$STATE_DIR}/joint-server.pid"
 
 server_args() { echo "--joint.data-dir=$DATA_DIR"; }
 
+# Discovery is convenient but not guaranteed (packet filters, Wi-Fi), so always show the
+# addresses that clients can enter by hand.
+print_addresses() { # port
+    echo "Clients can always connect with an address:"
+    echo "  localhost:$1   (on this computer)"
+    ip -4 -o addr show scope global 2> /dev/null | while read -r _ dev _ cidr _; do
+        echo "  ${cidr%/*}:$1   (from other devices, interface $dev)"
+    done
+}
+
 # Prints the PID of the background server if it is running. The PID must really be a Joint
 # server: after a reboot the same number can belong to another program.
 running_pid() {
@@ -38,12 +48,35 @@ running_pid() {
     return 1
 }
 
+# Waits for the mDNS announcement, then checks what a client on this computer really finds.
+# The announcement alone proves nothing: a packet filter can still drop it.
+check_discovery() {
+    local announced=false
+    for _ in $(seq 1 30); do
+        grep -q "mDNS announcement of" "$LOG" && { announced=true; break; }
+        sleep 0.5
+    done
+    if ! $announced; then
+        echo "mDNS: the announcement was not sent within 15 s (see $LOG)."
+        return
+    fi
+    local report="$STATE_DIR/discovery-check.txt"
+    if JAVA_HOME="$JAVA_HOME" "@JOINT_HOME@/app/tui/bin/joint-tui" --discover > "$report" 2>&1; then
+        echo "mDNS check: a client on this computer found the server."
+    else
+        echo "mDNS check: a client on this computer did NOT find the server via mDNS."
+        echo "  Details per interface, with a multicast self-test: $report"
+    fi
+}
+
 command="${1:-run}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
     run)
         mkdir -p "$DATA_DIR"
         echo "Joint server: Ctrl+C or closing this window stops it. Data: $DATA_DIR"
+        echo "Clients: localhost:<port> on this computer, or this computer's IP address and the port"
+        echo "(default port 8080; 'ip -4 addr' shows the IP addresses)."
         exec "$JAVA" -jar "$JAR" "$(server_args)" "$@"
         ;;
     start)
@@ -59,17 +92,10 @@ case "$command" in
             if grep -q "Started JointServerApplication" "$LOG" 2> /dev/null; then
                 port="$(grep -oE 'Tomcat started on port [0-9]+' "$LOG" | grep -oE '[0-9]+$' | head -n 1)"
                 echo "Joint server started (PID $(cat "$PID_FILE"), port ${port:-?}). Log: $LOG"
-                # mDNS needs a few more seconds before clients can discover the server.
                 if ! grep -q "mDNS advertising is disabled" "$LOG"; then
-                    for _ in $(seq 1 20); do
-                        if grep -q "is now discoverable via mDNS" "$LOG"; then
-                            echo "Discoverable in the local network via mDNS."
-                            exit 0
-                        fi
-                        sleep 0.5
-                    done
-                    echo "Not (yet) announced via mDNS; clients can connect with the address instead."
+                    check_discovery
                 fi
+                print_addresses "${port:-8080}"
                 exit 0
             fi
             if ! running_pid > /dev/null; then
