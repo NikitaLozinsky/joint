@@ -119,7 +119,7 @@ start_server() {
     SERVER_JOB=$!
     wait_for "$WORK/server$1.log" "Started JointServerApplication" 60
     # JmDNS announces the service only after probing the network (about 5 s).
-    wait_for "$WORK/server$1.log" "is now discoverable via mDNS" 30
+    wait_for "$WORK/server$1.log" "mDNS announcement of 'Sim Server' sent" 30
 }
 
 # Clients read their input from a FIFO (fd 7 = alice, fd 8 = bob), so we can type step by step.
