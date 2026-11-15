@@ -46,7 +46,7 @@ class ServerAddressTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"", "   ", "http://host", "host/path", "user@host", "host:abc", "host:0", "host:70000",
-            "two words", "host?x=1"})
+            "two words", "host?x=1", "host:", "[::1]:", "host:#"})
     void rejectsInvalidInput(String input) {
         assertThatThrownBy(() -> ServerAddress.parse(input)).isInstanceOf(IllegalArgumentException.class);
     }
