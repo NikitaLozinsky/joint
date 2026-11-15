@@ -38,6 +38,14 @@ class TuiProcessTest {
             bob.type("Hi alice, bob here");
             alice.waitFor("bob: Hi alice, bob here");
 
+            // Reconnecting while still online closes the old socket intentionally.
+            alice.type("/reconnect");
+            alice.waitForCount("[connected]", 2);
+            bob.type("Still here");
+            alice.waitFor("bob: Still here");
+            assertThat(alice.output()).as("intentional reconnect should not look like a lost connection")
+                    .doesNotContain("[disconnected]");
+
             // The server stops: both clients notice it and keep running.
             server.stop();
             alice.waitFor("[disconnected]");
@@ -48,7 +56,7 @@ class TuiProcessTest {
             // The server is back: /reconnect with the same session, history not shown twice.
             server = ServerProcess.start(port, dataDir);
             alice.type("/reconnect");
-            alice.waitForCount("[connected]", 2);
+            alice.waitForCount("[connected]", 3);
             alice.type("After the restart");
             bob.type("/reconnect");
             bob.waitFor("alice: After the restart");
