@@ -31,16 +31,26 @@ public final class JointTui {
 
     private static final Duration DISCOVERY_TIMEOUT = Duration.ofSeconds(3);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
+    private static final String LOGO = """
+               o----[::]----o
+                \\   [::]   /
+                 \\  (  )  /
+                  .------.
+                  |      |)
+                  '------'
+             _  ___ ___ _  _ _____
+            | |/ _ \\_ _| \\| |_   _|
+            | | (_) | || .` | | |
+            |___\\___/___|_|\\_| |_|
+            """;
     private static final String USAGE = """
             Usage: joint-tui [host[:port]]   chat (without an address: search the local network first)
                    joint-tui --discover      search for servers and show details per network interface
                    joint-tui --help
-            In the chat: /reconnect connects again after a lost connection, /quit leaves.""";
+            In the chat: /reconnect reopens the connection, /quit leaves.""";
 
     private final Terminal terminal;
     private final JdkTransport transport = new JdkTransport();
-    /** Set when the user leaves, so that the closed connection is not reported as an error. */
-    private volatile boolean quitting;
     /** Highest message id shown, so that the history is not repeated after a reconnect. */
     private volatile long lastShownMessageId;
 
@@ -75,6 +85,7 @@ public final class JointTui {
     }
 
     private void run(ServerAddress givenServer) throws IOException, InterruptedException {
+        terminal.println(LOGO);
         terminal.println("Joint terminal client");
         ServerAddress server = givenServer != null ? givenServer : chooseServer();
         if (server == null) {
@@ -176,9 +187,8 @@ public final class JointTui {
      * again), {@code false} when the user left.
      */
     private boolean chat(ServerAddress server, AuthResponse session) throws IOException, InterruptedException {
-        terminal.println("Commands: /reconnect (after a lost connection), /quit");
-        quitting = false;
-        ChatConnection chat;
+        terminal.println("Commands: /reconnect (reopen the connection), /quit");
+        ConnectedChat chat;
         try {
             chat = connect(server, session);
         } catch (ApiException e) {
@@ -205,46 +215,52 @@ public final class JointTui {
                 if (line.isBlank()) {
                     continue;
                 }
-                if (chat == null || !chat.isOpen()) {
+                if (chat == null || !chat.connection().isOpen()) {
                     terminal.println("! Not connected. Type /reconnect to connect again or /quit to leave.");
                     continue;
                 }
                 try {
-                    chat.sendMessage(line);
+                    chat.connection().sendMessage(line);
                 } catch (IOException e) {
                     terminal.println("! Could not send: " + describe(e));
                 }
             }
             return false;
         } finally {
-            quitting = true;
             closeQuietly(chat);
         }
     }
 
     /** Opens the chat connection; returns {@code null} (after printing why) if the server is unreachable. */
-    private ChatConnection connect(ServerAddress server, AuthResponse session)
+    private ConnectedChat connect(ServerAddress server, AuthResponse session)
             throws ApiException, InterruptedException {
         terminal.println("Connecting to " + server + " ...");
         try {
-            ChatConnection chat = ChatConnection.open(transport, server, session.token(), new PrintingListener());
+            PrintingListener listener = new PrintingListener();
+            ChatConnection chat = ChatConnection.open(transport, server, session.token(), listener);
             terminal.println("[connected] You are in #general as " + session.username()
                     + ". Type a message and press Enter.");
-            return chat;
+            return new ConnectedChat(chat, listener);
         } catch (IOException e) {
             terminal.println("! Cannot connect: " + describe(e) + ". Type /reconnect to try again or /quit to leave.");
             return null;
         }
     }
 
-    private static void closeQuietly(ChatConnection chat) {
+    private record ConnectedChat(ChatConnection connection, PrintingListener listener) { }
+
+    private static void closeQuietly(ConnectedChat chat) {
         if (chat != null) {
-            chat.close();
+            chat.listener().intentionalClose = true;
+            chat.connection().close();
         }
     }
 
     /** Prints what arrives from the server. */
     private final class PrintingListener implements ChatListener {
+
+        /** A local /reconnect or /quit may deliver onDisconnected after the next connection opens. */
+        private volatile boolean intentionalClose;
 
         @Override
         public void onMessage(ChatMessagePayload message) {
@@ -265,7 +281,7 @@ public final class JointTui {
 
         @Override
         public void onDisconnected(String reason) {
-            if (!quitting) {
+            if (!intentionalClose) {
                 terminal.println("! [disconnected] " + reason
                         + ". Type /reconnect to connect again or /quit to leave.");
             }
