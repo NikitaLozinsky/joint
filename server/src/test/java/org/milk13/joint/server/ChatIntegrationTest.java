@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -123,6 +124,21 @@ class ChatIntegrationTest {
             chat.sendMessage("Still here");
             assertThat(events.nextAck()).isNotNull();
             assertThat(chat.isOpen()).isTrue();
+        }
+    }
+
+    @Test
+    void serverAnswersHeartbeatPingsSoTheConnectionStaysOpen() throws Exception {
+        // Ping every 200 ms, give up after 1 s without pong: over 3 s that is about 15 pings.
+        JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(200), Duration.ofSeconds(1));
+        String token = new AuthClient(fastHeartbeat, server).register("erin", "password-1").token();
+        RecordingListener events = new RecordingListener();
+
+        try (ChatConnection chat = ChatConnection.open(fastHeartbeat, server, token, events)) {
+            Thread.sleep(3_000);
+            assertThat(chat.isOpen()).isTrue();
+            chat.sendMessage("still connected");
+            assertThat(events.nextAck()).isNotNull();
         }
     }
 
