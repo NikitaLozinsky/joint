@@ -32,6 +32,7 @@ import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.ServerProcess;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ErrorPayload;
 

@@ -23,6 +23,27 @@ subprojects {
         tasks.withType<Test>().configureEach {
             useJUnitPlatform()
         }
+
+        // Test levels (see docs/testing.md):
+        //   test             fast unit tests, no server (tests NOT tagged "integration")
+        //   integrationTest  tests tagged "integration": temporary server and database,
+        //                    several clients (in this JVM or as separate processes)
+        // `check` and `build` run both.
+        tasks.named<Test>("test") {
+            useJUnitPlatform { excludeTags("integration") }
+        }
+        val testSources = extensions.getByType<SourceSetContainer>().named("test")
+        val integrationTest = tasks.register<Test>("integrationTest") {
+            group = "verification"
+            description = "Runs the tests tagged 'integration' (temporary server, several clients)."
+            testClassesDirs = testSources.get().output.classesDirs
+            classpath = testSources.get().runtimeClasspath
+            useJUnitPlatform { includeTags("integration") }
+            shouldRunAfter(tasks.named("test"))
+        }
+        tasks.named("check") {
+            dependsOn(integrationTest)
+        }
     }
 }
 

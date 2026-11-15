@@ -1,4 +1,4 @@
-package org.milk13.joint.client.desktop;
+package org.milk13.joint.client.jvm;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -11,8 +11,12 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** The real Joint server JAR, started as a separate process for end-to-end tests. */
-final class ServerProcess {
+/**
+ * The real Joint server JAR, started as a separate process for end-to-end tests (TUI and
+ * desktop). The JAR path comes from the system property {@code joint.serverJar}, which the
+ * Gradle test tasks set.
+ */
+public final class ServerProcess {
 
     private final Process process;
     private final List<String> output = new ArrayList<>();
@@ -21,17 +25,17 @@ final class ServerProcess {
         this.process = process;
     }
 
-    static int freePort() throws IOException {
+    public static int freePort() throws IOException {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
     }
 
     /** Starts {@code java -jar <joint.serverJar>} and waits until it accepts connections. */
-    static ServerProcess start(int port, Path dataDir) throws IOException, InterruptedException {
+    public static ServerProcess start(int port, Path dataDir) throws IOException, InterruptedException {
         String jar = System.getProperty("joint.serverJar");
         if (jar == null) {
-            throw new IllegalStateException("System property joint.serverJar is not set (run ./gradlew :client-desktop:guiTest)");
+            throw new IllegalStateException("System property joint.serverJar is not set (run the test through Gradle)");
         }
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         Process process = new ProcessBuilder(java, "-jar", jar, "--server.port=" + port,
@@ -65,14 +69,14 @@ final class ServerProcess {
         return server;
     }
 
-    String output() {
+    public String output() {
         synchronized (output) {
             return String.join("\n", output);
         }
     }
 
     /** Stops the server like Ctrl+C (SIGTERM on Linux) and waits until it has exited. */
-    void stop() throws InterruptedException {
+    public void stop() throws InterruptedException {
         process.destroy();
         if (!process.waitFor(20, TimeUnit.SECONDS)) {
             process.destroyForcibly().waitFor();

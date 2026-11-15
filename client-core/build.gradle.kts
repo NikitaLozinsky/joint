@@ -30,3 +30,16 @@ dependencies {
     testImplementation(libs.assertj.core)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+// Network check: real mDNS on this machine's interfaces (needs multicast; not part of build).
+//     ./gradlew :client-core:mdnsTest
+tasks.register<Test>("mdnsTest") {
+    group = "verification"
+    description = "Advertises and discovers a fake server via mDNS on this machine's network interfaces."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform()
+    filter { includeTestsMatching("*ServerDiscoveryTest") }
+    environment("JOINT_MDNS_TEST", "1")
+    outputs.upToDateWhen { false } // the network can change between runs
+}

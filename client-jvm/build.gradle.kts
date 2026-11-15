@@ -1,5 +1,7 @@
 plugins {
     `java-library`
+    // Test helpers shared with other modules' tests (ServerProcess).
+    `java-test-fixtures`
 }
 
 // Network transport for desktop JVMs (TUI, JavaFX, server tests), based on java.net.http.

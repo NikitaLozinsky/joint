@@ -19,7 +19,7 @@ import org.milk13.joint.protocol.ProtocolConstants;
  *
  * <p>Needs a network interface with working multicast, which CI machines do not always have,
  * so it only runs when the environment variable {@code JOINT_MDNS_TEST=1} is set:
- * <pre>JOINT_MDNS_TEST=1 ./gradlew :client-core:test --tests '*ServerDiscoveryTest' --rerun</pre>
+ * <pre>./gradlew :client-core:mdnsTest</pre>
  * If it fails, the message contains what happened on each interface (see ServerDiscovery.Result).
  */
 @EnabledIfEnvironmentVariable(named = "JOINT_MDNS_TEST", matches = "1")
