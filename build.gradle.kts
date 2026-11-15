@@ -25,3 +25,16 @@ subprojects {
         }
     }
 }
+
+// Simulated LAN test on Linux: server and two terminal clients on three network namespaces
+// connected by a virtual switch (mDNS discovery, chat, server restart, pulled cable).
+// Needs no root; see scripts/lan-sim.sh. Not part of `build`, because it needs Linux and takes
+// about a minute.
+tasks.register<Exec>("lanSimulation") {
+    group = "verification"
+    description = "Runs scripts/lan-sim.sh: server and two TUI clients on simulated machines (Linux only)."
+    dependsOn(":server:bootJar", ":client-tui:installDist")
+    commandLine("bash", "scripts/lan-sim.sh")
+    val isLinux = System.getProperty("os.name").lowercase().contains("linux")
+    onlyIf("runs on Linux only") { isLinux }
+}
