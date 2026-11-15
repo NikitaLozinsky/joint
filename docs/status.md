@@ -1,4 +1,4 @@
-# Status (November 2026)
+# Status (November 2026, after stage 5 "roles")
 
 What exists, how it was verified, which defects were found and fixed, and what is technical
 debt. The thesis features that do not exist yet are listed in `roadmap.md`.
@@ -8,70 +8,118 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Feature | Verified by |
 |---------|-------------|
 | Registration, login (BCrypt, hashed session tokens) | `AuthApiTest` |
-| Chat in `#general`: delivery, storage, history, order | `ChatIntegrationTest`, `TuiProcessTest`, `DesktopUiTest` |
-| Messages and users survive a server restart | `RestartPersistenceTest`, `TuiProcessTest`, manual install test |
+| Logout: the token is revoked, its WebSocket connections are closed | `ChatPermissionTest`, `MessengerIntegrationTest`, `DesktopUiTest`, `TuiProcessTest` |
+| General chat, direct chats (one per pair), groups (owner adds members) | `ChatApiTest`, `ChatIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S2 |
+| Chat list ordered by activity, last message, unread counters, read marks | `ChatApiTest`, `MessengerIntegrationTest`, `DesktopUiTest` |
+| History in pages (older on request, catching up forward) | `ChatApiTest`, `MessengerIntegrationTest` |
+| **Permissions checked on the server**: no token, not a member, not the owner: refused, and nothing is changed | `ChatPermissionTest` (also run with the check removed: it fails, as it must) |
+| **Roles** owner / administrator / member / guest for every user of a server; the first user is the owner; new users are members, or guests with `joint.default-role=guest` | `RolePermissionTest`, `RoleConfigurationTest`, `MigrationTest` |
+| **Who may give which role**: every combination of the role of the one who asks, the present role and the new role (64) through the API, with the stored role checked afterwards | `RolePermissionTest.whoMayGiveWhichRole`, `RolesTest` |
+| **Guests** read the general chat without writing, do not see the users, start no chats, but take part in the chats others bring them into | `RolePermissionTest`, `TuiProcessTest`, `DesktopUiTest` |
+| A role opens no chat: the owner and the administrators cannot read or change a chat they are not a member of | `RolePermissionTest` |
+| A new role applies at once, also on open connections and for existing tokens; the user is told (`user.updated`), also after having been offline | `RolePermissionTest`, `MessengerIntegrationTest` |
+| Each of the seven role checks of the server, switched off one at a time, makes at least one test fail | mutation run, see `testing.md` |
+| Messages and chat changes reach members only | `ChatPermissionTest` |
+| A client that connects while others write misses nothing (history + live) | `ChatIntegrationTest` |
+| Messages, users and chats survive a server restart | `RestartPersistenceTest`, `TuiProcessTest`, `DesktopUiTest` |
+| **Update keeps the data**: a database of an earlier version (schema 1 or 2) is migrated; a copy is saved in `<data-dir>/backups` first; the oldest account becomes the owner | `MigrationTest` |
 | A client that stops reading does not slow down the others | `SlowReceiverTest` |
-| Client notices a lost connection and can reconnect without repeated history | `ChatConnectionTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
-| mDNS discovery between machines on one link | LAN simulation S1 (network namespaces); `mdnsTest` in the sandbox. **Fails on the developer's Arch machine** (see below) |
+| Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
+| Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |
+| **Saved session**: the next start needs no password; the token file is readable by its owner only; an expired or revoked session leads to the login screen | `ClientStoreTest`, `TuiProcessTest`, `DesktopUiTest` |
+| Recently used servers are remembered; an address is checked (`GET /api/server`) before the login | `ClientStoreTest`, `TuiProcessTest`, `DesktopUiTest` |
+| **English and Russian** in the desktop and terminal clients: system language or saved choice, errors included | `MessagesTest` (same keys and placeholders in both files), `TuiProcessTest`, `DesktopUiTest` |
+| mDNS discovery between machines on one link | LAN simulation S1 (network namespaces). **Fails on the developer's Arch machine** (see below) |
 | Manual address when discovery fails | all integration tests, quickstart |
-| Desktop client (JavaFX): server choice, login, chat, states, reconnect, log out | `DesktopUiTest` (Xvfb, screenshots); installed app operated with real mouse/keyboard events in Xvfb with a window manager |
-| Terminal client: hidden password input in a real terminal, connection loss, `/reconnect` | run in a pseudo-terminal (`script`), `TuiProcessTest` |
-| Per-user installation, update, uninstall, no files outside `$HOME` | sandbox run with a test `HOME` (install, 3 updates, uninstall keeping data, reinstall, purge) |
+| Desktop client (JavaFX): server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 2 scenarios, 15 screenshots) |
+| Terminal client: commands for chats, direct chats, groups, users, history; quiet retries; `/whoami`, `/role USER ROLE`, roles in `/users`, a note when the own role changes | `TuiProcessTest` (5 scenarios, separate processes), LAN simulation |
+| A client skips WebSocket messages of a type it does not know (a newer server), instead of reporting an error | `JsonCodecTest`, `ChatConnectionTest` |
+| Per-user installation, update, uninstall, no files outside `$HOME` | stage 3 (sandbox run with a test `HOME`); the scripts did not change in stages 4 and 5 |
 | Shared modules use only Android API 26 | animal-sniffer check in `build` |
 
-Not verified anywhere yet: Windows, Android, two physical machines, the GitHub Actions run.
+Not verified anywhere yet: Windows, Android, two physical machines, the GitHub Actions run,
+the installed programs of stages 4 and 5 (`buildAndInstall` and a manual run), the desktop
+client in a real window after the stage 4 rewrite (the UI test ran without a display;
+`./gradlew :client-desktop:guiTest -Pjoint.gui.display` runs it in real windows).
 
-## Defects found and fixed in this stage
+## Does not exist yet
 
-Each was reproduced first (test failing or measured), then fixed; the test now passes.
+TLS (everything is unencrypted: test mode only), task boards, Git functions, the Android
+client, the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
+profiles (display name, avatar), an offline queue, E2EE, CRDT. Of the permissions: closed
+registration (anyone who reaches the server can register; `joint.default-role=guest` is the
+only limit), passing on the ownership of the server, leaving a group and removing members.
+See `roadmap.md`.
+
+## Defects found and fixed in stage 5
 
 | Defect | Evidence before the fix | Fix |
 |--------|-------------------------|-----|
-| `ServerAddress.parse("host:")` accepted as `host:8080` | test failed for `host:` and `[::1]:` | colon without port is rejected |
-| Invalid JSON as answer to `auth`: client waited 10 s | test hit its 3 s limit | fails at once |
-| One client that stops reading stopped the whole room for 20 s | message 3 of 40 arrived after 20 088 ms | per-connection outbox and sender thread; overflow disconnects the slow client |
-| `client-core` not usable on Android (`java.net.http`, `String.isBlank`) | Android API check: undefined references | `Transport` interface, JDK code in `client-jvm` |
-| Dead connection not noticed (server crashed right after a message, or cable pulled) | JDK 21 `java.net.http` did not report the TCP close in that case (reproduced) | heartbeat: ping every 15 s, pong timeout 10 s |
-| Discovery errors were swallowed (empty list, no reason) | review finding, code | per-interface report, `joint-tui --discover`, details in the desktop client |
-| mDNS test advertised only on the first interface (JDK lists newest first, e.g. a veth) | experiment | advertises on all interfaces, retries, prints diagnostics |
-| Server looked discoverable before it was (announced ~5 s after "Advertising") | measured: 4-5 s | waits for the announcement before checking |
-| "Discoverable" message although no client could find the server | developer machine: message shown, `--discover` found nothing | log says "announcement sent"; `joint-server start` runs a real discovery check and prints manual addresses |
-| `this-escape` warning: sender thread started in the constructor | `javac -Xlint` | `ClientConnection.open()` starts it after construction |
-| Gradle 10 deprecation (`ReportingExtension.file`) | `--warning-mode all` (from the animal-sniffer plugin's default) | `reportsDir` set explicitly; build passes with `--warning-mode fail` |
-| TUI printed a false `[disconnected] ... 1000: bye` on `/reconnect` | found on the developer machine | fixed there (local commit, not in the sandbox history) |
-| Desktop window opened at 200x200 under openbox | screenshot | explicit window size after showing |
+| A client treated a WebSocket message of an unknown type as a broken message, although `protocol.md` promised that new message types keep the protocol version | reading `ChatConnection` while adding `user.updated`; new tests `JsonCodecTest.unknownTypeIsToldApartFromAMalformedMessage`, `ChatConnectionTest.skipsMessageTypesOfANewerServer` | `JsonCodec` reports an unknown type as `UnknownMessageTypeException`; clients skip such a message. Roles still raised the version to 3, because stage 4 clients do not skip |
+| First draft of the role rules let a user who had created a group go on adding members after becoming a guest | review of `Roles.canManageGroup` before the tests were written | a guest manages no group; covered by `RolesTest` and, through the API, by the last part of `RolePermissionTest.aRoleOnTheServerOpensNoChatAndStaffManagesAGroupOnlyAsItsMember` |
+| Defect of a test, not of the program: the new UI scenario failed on its first run although the window was right, because a button inside a hidden container still reports itself as visible | `DesktopUiTest`: "[nothing a guest may not do is offered] Expecting value to be false but was true" | the test checks the node and all its parents |
+
+## Defects found and fixed in stage 4
+
+| Defect | Evidence before the fix | Fix |
+|--------|-------------------------|-----|
+| Member count of the general chat was stale in connected clients after someone registered | UI test: "1 member" with two users | the server announces the general chat (`chat.updated`) after a registration |
+| A style class named `sheet` put a shadow under every row of every list | screenshots of the UI test | renamed (JavaFX uses `.sheet` inside list views) |
+| The logo (JPEG, white background) was a white square on the cream and dark backgrounds | screenshot | `branding/joint-logo-512.png` with a transparent background; light tile behind it in the dark theme |
+| Terminal client announced a chat the user had just created as "New chat" | manual run | announced only for chats created by others |
+| Test processes had no heap limit (default: a quarter of the RAM each) | one of three repeated runs failed while the machine had 65 MB free | `-Xmx96m` for test clients, `-Xmx256m` for the test server; longer wait for the reconnect |
+
+Defects of the earlier stages are in the Git history of this file.
 
 ## mDNS on the developer machine: open, cause not yet determined
 
-Confirmed there (stage-2 verification): `mdnsTest` and `joint-tui --discover` see `0 seen` on
-`veth_host` and `wlan0`, also with the installed server running; the LAN simulation passes on
-the same machine. Because publisher and searcher run on the same computer, Wi-Fi and router
-are not involved (the kernel loops multicast back locally): the cause is on that computer.
-Candidates whose symptom matches (from sandbox experiments): an outgoing or incoming packet
-filter rule (also loaded by VPN or container software without a firewall service), or a
-rule for UDP 5353. A program that shares UDP 5353 (like `adb`) did not break discovery in the
-sandbox. None of this is proven for that machine. The multicast self-test (now part of the
-discovery report and of the `mdnsTest` failure message) and `scripts/mdns-host-check.sh`
-distinguish these cases; see `mdns-docker-check.md`, section 5. Until then: manual address.
+Unchanged from stage 3, and not examined in stage 5: `mdnsTest` and `joint-tui --discover` see
+`0 seen` on `veth_host` and
+`wlan0`; the multicast self-test does not receive its own packets on any interface; the LAN
+simulation passes on the same machine. The cause is on that computer and is not proven
+(`mdns-docker-check.md`, section 5). Manual address works, and the clients now remember it.
+
+One new observation, not a diagnosis: the interface `veth_host` of the host report is the host
+end of the network namespace in which the coding agent's commands run on that machine. The
+report lists it as interface 9 with peer 2 and address 198.51.100.1/24; inside the namespace the
+only interface is number 2 with peer 9 (`enp3s0@if9`), address 198.51.100.2/24, default route via
+198.51.100.1. It is not part of Joint, and it says nothing about why multicast is lost there.
+
+A second observation: `./gradlew :client-core:mdnsTest` **passes when it runs inside that
+namespace** (advertise and discover on its single interface, same kernel, same JDK, same
+JmDNS), while it failed in the host's own network namespace in stage 3. So the loss is specific
+to the host's network namespace (its interfaces, routes or packet filter rules), not to the
+kernel, Java or JmDNS in general. Which rule or route it is remains unproven; the host itself
+was not examined again in stages 4 and 5.
 
 ## Technical debt
 
-* No TLS; unauthenticated WebSocket connections are not closed by a timeout; no login rate
-  limit; no logout/token revocation.
+* No TLS; unauthenticated WebSocket connections are not closed by a timeout; no login rate limit.
+* The saved session token is a plain file (`rw-------`), not in an operating system keyring.
+* A message whose `ack` was lost can be stored twice when the user retries it (no idempotency key).
+* The read mark is not pushed to the user's other devices (they see it after the next chat list).
+* No presence (who is online), no typing indicator, no desktop notifications.
+* Groups: no leaving, no removing members, no renaming, no transfer of ownership.
+* Roles: the ownership of the server cannot be passed on (if the owner's account is lost, only
+  editing the database helps); registration cannot be closed; a role change is written to the
+  server log only, there is no journal the owner can read in a client.
+* A role change is announced only to the user it concerns: an open **People and roles** list of
+  someone else shows it after being opened again.
+* The terminal client is line-based: an incoming message can interrupt the line being typed;
+  a full-screen mode (chat list, scrolling, key hints) is not built yet.
+* "System" theme means light: JavaFX 21 cannot ask the system for its dark mode.
 * The server does not close WebSocket sessions with status 1001 when it shuts down (clients
   see 1006 "connection lost"); a `SmartLifecycle` that closes sessions before Tomcat stops
   would fix that.
-* The server does not ping clients: a client that vanishes without closing stays in the room
+* The server does not ping clients: a client that vanishes without closing stays registered
   until TCP gives up (its outbox limit protects the others).
 * mDNS: IPv4 only; virtual interfaces (Docker, Hyper-V) are advertised too.
 * `LanAddresses` exists twice (server and client-core) to keep the server independent of
   client code.
 * `MdnsAdvertiser` uses `javax.jmdns.impl.ServiceInfoImpl.waitForAnnounced` (public method of
   JmDNS's implementation class) to log when the announcement was sent.
-* JmDNS reports send failures only as log warnings (its discovery then just finds nothing);
-  the multicast self-test makes them visible to users.
-* The installed commands need JDK 21 on the machine (the JDK that built Joint is recorded);
-  a bundled runtime (`jlink`/`jpackage` app image) would remove that dependency.
+* The installed commands need JDK 21 on the machine; a bundled runtime (`jlink`/`jpackage`)
+  would remove that dependency.
 * JavaFX runs from the class path ("Unsupported JavaFX configuration" warning in the
   terminal); harmless, would disappear with a module path launch.
 * No load/latency measurements yet (needed for the thesis experiments).

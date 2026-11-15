@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
+import org.milk13.joint.client.core.ConnectionProblem;
+import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -75,8 +77,38 @@ class ChatConnectionTest {
     }
 
     @Test
+    void skipsMessageTypesOfANewerServer() throws Exception {
+        BlockingQueue<Object> received = new LinkedBlockingQueue<>();
+        try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
+            Envelope auth = codec.decode(connection.readText());
+            // Also before the answer to auth: the client keeps waiting for that answer.
+            connection.sendText("{\"type\":\"board.updated\",\"id\":\"n1\",\"timestamp\":\"2026-11-14T10:15:30Z\",\"payload\":{}}");
+            connection.sendText(codec.encode(Envelope.of(new AckPayload(auth.id()))));
+            connection.sendText("{\"type\":\"board.updated\",\"id\":\"n2\",\"timestamp\":\"2026-11-14T10:15:30Z\",\"payload\":{\"board\":7}}");
+            connection.sendText(codec.encode(Envelope.of(new ChatMessagePayload(1L, 1L, "alice", "after it", Instant.now()))));
+            connection.waitForClientToClose();
+        })) {
+            try (ChatConnection chat = ChatConnection.open(transport, server.address(), "token", new IgnoringListener() {
+                @Override
+                public void onMessage(ChatMessagePayload payload) {
+                    received.add(payload.text());
+                }
+
+                @Override
+                public void onError(ErrorPayload error) {
+                    received.add(error);
+                }
+            })) {
+                assertThat(chat.isOpen()).isTrue();
+                assertThat(received.poll(3, TimeUnit.SECONDS)).as("no error, and the next message arrives")
+                        .isEqualTo("after it");
+            }
+        }
+    }
+
+    @Test
     void reassemblesMessagesSplitIntoSeveralFrames() throws Exception {
-        String message = codec.encode(Envelope.of(new ChatMessagePayload(1L, "general", "alice", "Hello", Instant.now())));
+        String message = codec.encode(Envelope.of(new ChatMessagePayload(1L, 1L, "alice", "Hello", Instant.now())));
         int middle = message.length() / 2;
         BlockingQueue<ChatMessagePayload> received = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
@@ -99,7 +131,7 @@ class ChatConnectionTest {
 
     @Test
     void reportsServerThatClosesTheConnectionNormally() throws Exception {
-        BlockingQueue<String> disconnects = new LinkedBlockingQueue<>();
+        BlockingQueue<Disconnect> disconnects = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
             connection.sendText(codec.encode(Envelope.of(new AckPayload(auth.id()))));
@@ -109,11 +141,14 @@ class ChatConnectionTest {
         })) {
             try (ChatConnection chat = ChatConnection.open(transport, server.address(), "token", new IgnoringListener() {
                 @Override
-                public void onDisconnected(String reason) {
-                    disconnects.add(reason);
+                public void onDisconnected(Disconnect disconnect) {
+                    disconnects.add(disconnect);
                 }
             })) {
-                assertThat(disconnects.poll(3, TimeUnit.SECONDS)).contains("shutting down").contains("1001");
+                Disconnect disconnect = disconnects.poll(3, TimeUnit.SECONDS);
+                assertThat(disconnect).isNotNull();
+                assertThat(disconnect.problem()).isEqualTo(ConnectionProblem.SERVER_STOPPED);
+                assertThat(disconnect.describe()).contains("shutting down").contains("1001");
                 assertThat(chat.isOpen()).isFalse();
             }
         }
@@ -127,7 +162,7 @@ class ChatConnectionTest {
     @Test
     void heartbeatDetectsServerThatVanishesRightAfterAMessage() throws Exception {
         JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(300), Duration.ofMillis(700));
-        BlockingQueue<String> disconnects = new LinkedBlockingQueue<>();
+        BlockingQueue<Disconnect> disconnects = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
             connection.sendText(codec.encode(Envelope.of(new AckPayload(auth.id()))));
@@ -135,11 +170,14 @@ class ChatConnectionTest {
         })) {
             try (ChatConnection chat = ChatConnection.open(fastHeartbeat, server.address(), "token", new IgnoringListener() {
                 @Override
-                public void onDisconnected(String reason) {
-                    disconnects.add(reason);
+                public void onDisconnected(Disconnect disconnect) {
+                    disconnects.add(disconnect);
                 }
             })) {
-                assertThat(disconnects.poll(3, TimeUnit.SECONDS)).isNotNull();
+                Disconnect disconnect = disconnects.poll(3, TimeUnit.SECONDS);
+                assertThat(disconnect).isNotNull();
+                // Either the network reports the broken connection, or the heartbeat notices it.
+                assertThat(disconnect.problem()).isIn(ConnectionProblem.NO_ANSWER, ConnectionProblem.CONNECTION_LOST);
                 assertThat(chat.isOpen()).isFalse();
             }
         }
@@ -155,7 +193,7 @@ class ChatConnectionTest {
         }
 
         @Override
-        public void onDisconnected(String reason) {
+        public void onDisconnected(Disconnect disconnect) {
         }
     }
 }

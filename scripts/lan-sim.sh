@@ -8,8 +8,8 @@
 #
 # The Joint server runs on "server"; two terminal clients run on "alice" and "bob". Checked:
 #   S1  both clients discover the server via mDNS (multicast over the bridge)
-#   S2  alice (discovered) and bob (manual address) chat with each other
-#   S3  server restart: both clients notice it, /reconnect works, history is not repeated
+#   S2  alice (discovered) and bob (manual address) chat in the general chat and in a direct chat
+#   S3  server restart: both clients notice it and reconnect on their own, history is not repeated
 #   S4  "pulled cable" (link down, no packets at all): the heartbeat notices it, /reconnect works
 #
 # No root or sudo needed and the real network is not touched: everything runs inside a new user
@@ -123,9 +123,12 @@ start_server() {
 }
 
 # Clients read their input from a FIFO (fd 7 = alice, fd 8 = bob), so we can type step by step.
+# Each client has its own settings directory (like each user on their own computer) and
+# speaks English, whatever the language of this computer is.
 start_client() { # name fd [address]
     mkfifo "$WORK/$1.in"
-    start_on "$1" "$TUI" ${3:+"$3"} < "$WORK/$1.in" > "$WORK/$1.out" 2>&1 &
+    JOINT_CONFIG_DIR="$WORK/$1-config" start_on "$1" "$TUI" --lang en ${3:+"$3"} \
+        < "$WORK/$1.in" > "$WORK/$1.out" 2>&1 &
     eval "exec $2>\"$WORK/$1.in\""
 }
 type_line() { printf '%s\n' "$2" >&"$1"; } # fd text
@@ -151,16 +154,26 @@ type_line 7 "1"
 wait_for "$WORK/alice.out" "(l)og in or (r)egister?" 10
 type_line 7 "r"; type_line 7 "alice"; type_line 7 "password1"
 wait_for "$WORK/alice.out" "[connected]" 15
+wait_for "$WORK/alice.out" "--- #general" 15
 start_client bob 8 "10.77.0.1:8080"
 wait_for "$WORK/bob.out" "(l)og in or (r)egister?" 10
 type_line 8 "r"; type_line 8 "bob"; type_line 8 "password1"
 wait_for "$WORK/bob.out" "[connected]" 15
+wait_for "$WORK/bob.out" "--- #general" 15
 type_line 7 "Hello from alice"
 wait_for "$WORK/bob.out" "alice: Hello from alice" 10
 ok "bob received alice's message"
 type_line 8 "Hi alice, bob here"
 wait_for "$WORK/alice.out" "bob: Hi alice, bob here" 10
 ok "alice received bob's message"
+# A direct chat between the two machines, then back to the general chat.
+type_line 7 "/dm bob"
+wait_for "$WORK/alice.out" "--- @bob" 10
+type_line 7 "only for bob"
+wait_for "$WORK/bob.out" "(@alice) alice: only for bob" 10
+ok "bob received alice's direct message"
+type_line 7 "/open #general"
+wait_count "$WORK/alice.out" "--- #general" 2 10
 
 step "S3: server restart"
 kill "$SERVER_JOB"
@@ -169,28 +182,31 @@ wait_for "$WORK/alice.out" "[disconnected]" 15
 wait_for "$WORK/bob.out" "[disconnected]" 15
 ok "both clients noticed that the server stopped"
 start_server 2
-type_line 7 "/reconnect"
-wait_count "$WORK/alice.out" "[connected]" 2 15
+# No command is typed: the clients try again by themselves (after 1, 2, 5, 10, then every 30 s).
+wait_count "$WORK/alice.out" "[connected]" 2 75
+wait_count "$WORK/bob.out" "[connected]" 2 75
+ok "both clients reconnected on their own"
 type_line 7 "After the restart"
 wait_for "$WORK/alice.out" "alice: After the restart" 15
-[[ "$(count "$WORK/alice.out" "alice: Hello from alice")" == 1 ]] || fail "history was repeated after /reconnect"
-ok "alice reconnected; old messages were not shown twice"
-type_line 8 "/reconnect"
-wait_count "$WORK/bob.out" "[connected]" 2 15
 wait_for "$WORK/bob.out" "alice: After the restart" 15
-ok "bob reconnected and got the message written while he was offline"
+[[ "$(count "$WORK/alice.out" "] alice: Hello from alice")" == 2 ]] || fail "history was repeated after reconnecting"
+[[ "$(count "$WORK/bob.out" "] alice: Hello from alice")" == 1 ]] || fail "history was repeated after reconnecting"
+ok "old messages were not shown again after reconnecting"
 
 step "S4: pulled cable between bob and the switch (nothing is sent: no close, no reset)"
 ip link set bob-sw down
 wait_for "$WORK/bob.out" "No answer from the server" 40
 ok "bob's heartbeat noticed the dead connection"
 ip link set bob-sw up
-sleep 1
+# Bob's client finds the server again by itself ...
+wait_count "$WORK/bob.out" "[connected]" 3 60
+ok "bob reconnected on his own after the cable was back"
+# ... and /reconnect opens a fresh connection on request.
 type_line 8 "/reconnect"
-wait_count "$WORK/bob.out" "[connected]" 3 15
+wait_count "$WORK/bob.out" "[connected]" 4 30
 type_line 8 "Back online"
 wait_for "$WORK/alice.out" "bob: Back online" 20
-ok "bob reconnected after the cable was back"
+ok "/reconnect works, and alice received bob's next message"
 
 type_line 7 "/quit"
 type_line 8 "/quit"

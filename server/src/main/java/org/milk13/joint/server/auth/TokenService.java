@@ -69,7 +69,13 @@ public class TokenService {
                 .optional();
     }
 
-    static String hash(String token) {
+    /** Makes a token unusable at once (log out). Unknown tokens are ignored. */
+    public void revoke(String token) {
+        jdbc.sql("DELETE FROM auth_tokens WHERE token_hash = ?").param(hash(token)).update();
+    }
+
+    /** What the database stores instead of the token: its SHA-256 hash as hexadecimal text. */
+    public static String hash(String token) {
         try {
             MessageDigest sha256 = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(sha256.digest(token.getBytes(StandardCharsets.UTF_8)));

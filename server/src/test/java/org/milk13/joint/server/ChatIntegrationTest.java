@@ -5,17 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ApiException;
-import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
+import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ErrorPayload;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +30,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
-/** Two real WebSocket clients chatting through a running server. */
+/** Real WebSocket clients chatting through a running server. */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
 // Close the server after this class, so that the SQLite files can be deleted (needed on Windows).
@@ -58,22 +62,23 @@ class ChatIntegrationTest {
 
     @Test
     void messageFromOneClientReachesTheOtherAndIsStored() throws Exception {
-        String aliceToken = new AuthClient(transport, server).register("alice", "password-1").token();
-        String bobToken = new AuthClient(transport, server).register("bob", "password-1").token();
+        TestUser alice = TestUser.register(transport, server, "alice");
+        TestUser bob = TestUser.register(transport, server, "bob");
+        long general = alice.generalChat();
         RecordingListener aliceEvents = new RecordingListener();
         RecordingListener bobEvents = new RecordingListener();
 
-        try (ChatConnection alice = ChatConnection.open(transport, server, aliceToken, aliceEvents);
-             ChatConnection bob = ChatConnection.open(transport, server, bobToken, bobEvents)) {
-            assertThat(bob.isOpen()).isTrue();
+        try (ChatConnection aliceChat = alice.connect(aliceEvents);
+             ChatConnection bobChat = bob.connect(bobEvents)) {
+            assertThat(bobChat.isOpen()).isTrue();
 
-            String envelopeId = alice.sendMessage("Hello, Bob! Привет!");
+            String envelopeId = aliceChat.sendMessage(general, "Hello, Bob! Привет!");
 
             // Bob receives the message live, with the fields the server assigns.
             ChatMessagePayload received = bobEvents.nextMessage();
             assertThat(received.text()).isEqualTo("Hello, Bob! Привет!");
             assertThat(received.author()).isEqualTo("alice");
-            assertThat(received.room()).isEqualTo(ProtocolConstants.DEFAULT_ROOM);
+            assertThat(received.chatId()).isEqualTo(general);
             assertThat(received.messageId()).isNotNull();
             assertThat(received.sentAt()).isNotNull();
 
@@ -87,14 +92,33 @@ class ChatIntegrationTest {
                     .query(String.class)
                     .single();
             assertThat(storedText).isEqualTo("Hello, Bob! Привет!");
-        }
 
-        // A client that connects later receives the message as history.
-        String carolToken = new AuthClient(transport, server).register("carol", "password-1").token();
-        RecordingListener carolEvents = new RecordingListener();
-        try (ChatConnection carol = ChatConnection.open(transport, server, carolToken, carolEvents)) {
-            assertThat(carol.isOpen()).isTrue();
-            assertThat(carolEvents.nextMessage().text()).isEqualTo("Hello, Bob! Привет!");
+            // A user who registers later reads the message as history; nothing is pushed on connect.
+            TestUser carol = TestUser.register(transport, server, "carol");
+            RecordingListener carolEvents = new RecordingListener();
+            try (ChatConnection carolChat = carol.connect(carolEvents)) {
+                assertThat(carolChat.isOpen()).isTrue();
+                assertThat(carol.api().messages(general, null, null, ProtocolConstants.DEFAULT_HISTORY_PAGE))
+                        .contains(received);
+                assertThat(carolEvents.messages).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void connectedUsersLearnThatSomeoneJoinedTheGeneralChat() throws Exception {
+        TestUser early = TestUser.register(transport, server, "early");
+        RecordingListener events = new RecordingListener();
+
+        try (ChatConnection connection = early.connect(events)) {
+            assertThat(connection.isOpen()).isTrue();
+            int before = early.api().chats().get(0).memberCount();
+
+            TestUser.register(transport, server, "late");
+
+            ChatSummary general = events.nextChat();
+            assertThat(general.kind()).isEqualTo(ChatKinds.GENERAL);
+            assertThat(general.memberCount()).isEqualTo(before + 1);
         }
     }
 
@@ -107,23 +131,24 @@ class ChatIntegrationTest {
 
     @Test
     void rejectsInvalidMessagesButKeepsTheConnection() throws Exception {
-        String token = new AuthClient(transport, server).register("dave", "password-1").token();
+        TestUser dave = TestUser.register(transport, server, "dave");
+        long general = dave.generalChat();
         RecordingListener events = new RecordingListener();
 
-        try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
-            String blankId = chat.sendMessage("   ");
+        try (ChatConnection chat = dave.connect(events)) {
+            String blankId = chat.sendMessage(general, "   ");
             ErrorPayload blank = events.nextError();
             assertThat(blank.ref()).isEqualTo(blankId);
             assertThat(blank.code()).isEqualTo(ErrorCodes.BAD_REQUEST);
 
-            chat.sendMessage("x".repeat(ProtocolConstants.MAX_MESSAGE_LENGTH + 1));
+            chat.sendMessage(general, "x".repeat(ProtocolConstants.MAX_MESSAGE_LENGTH + 1));
             assertThat(events.nextError().code()).isEqualTo(ErrorCodes.BAD_REQUEST);
 
-            chat.sendMessage("random", "Hello");
-            assertThat(events.nextError().code()).isEqualTo(ErrorCodes.UNKNOWN_ROOM);
+            chat.sendMessage(987_654, "Hello");
+            assertThat(events.nextError().code()).isEqualTo(ErrorCodes.NOT_FOUND);
 
             // Still connected and able to chat.
-            chat.sendMessage("Still here");
+            chat.sendMessage(general, "Still here");
             assertThat(events.nextAck()).isNotNull();
             assertThat(chat.isOpen()).isTrue();
         }
@@ -133,59 +158,74 @@ class ChatIntegrationTest {
     void serverAnswersHeartbeatPingsSoTheConnectionStaysOpen() throws Exception {
         // Ping every 200 ms, give up after 1 s without pong: over 3 s that is about 15 pings.
         JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(200), Duration.ofSeconds(1));
-        String token = new AuthClient(fastHeartbeat, server).register("erin", "password-1").token();
+        TestUser erin = TestUser.register(fastHeartbeat, server, "erin");
         RecordingListener events = new RecordingListener();
 
-        try (ChatConnection chat = ChatConnection.open(fastHeartbeat, server, token, events)) {
+        try (ChatConnection chat = erin.connect(events)) {
             Thread.sleep(3_000);
             assertThat(chat.isOpen()).isTrue();
-            chat.sendMessage("still connected");
+            chat.sendMessage(erin.generalChat(), "still connected");
             assertThat(events.nextAck()).isNotNull();
         }
     }
 
     /**
-     * A client connects while another one is posting quickly. It must receive every message
-     * exactly once and in order: the end of the history and the start of the live messages must
-     * fit together without gap or duplicate.
+     * A client connects while another one is posting quickly, and reads the history after
+     * connecting, as the protocol prescribes. Live messages and history together must contain
+     * every message: nothing may fall between the two. (A message that arrives both ways has
+     * the same id, so the client keeps it once.)
      */
     @Test
-    void clientJoiningDuringPostsGetsEveryMessageExactlyOnce() throws Exception {
-        String writerToken = new AuthClient(transport, server).register("writer", "password-1").token();
-        String joinerToken = new AuthClient(transport, server).register("joiner", "password-1").token();
+    void clientConnectingDuringPostsMissesNothing() throws Exception {
+        TestUser writer = TestUser.register(transport, server, "writer");
+        TestUser joiner = TestUser.register(transport, server, "joiner");
+        long chat = writer.api().createGroup("Burst", List.of("joiner")).id();
         RecordingListener writerEvents = new RecordingListener();
         int total = 300;
 
-        try (ChatConnection writer = ChatConnection.open(transport, server, writerToken, writerEvents)) {
+        try (ChatConnection writerChat = writer.connect(writerEvents)) {
             Thread posting = new Thread(() -> {
                 try {
                     for (int i = 0; i < total; i++) {
-                        writer.sendMessage("burst " + i);
+                        writerChat.sendMessage(chat, "burst " + i);
                     }
                 } catch (Exception e) {
                     throw new IllegalStateException(e);
                 }
             });
             posting.start();
-            // Join in the middle of the burst.
+            // Connect in the middle of the burst.
             while (writerEvents.messages.size() < total / 3) {
                 Thread.sleep(1);
             }
             RecordingListener joinerEvents = new RecordingListener();
-            try (ChatConnection joiner = ChatConnection.open(transport, server, joinerToken, joinerEvents)) {
-                posting.join();
-                java.util.List<Long> ids = new java.util.ArrayList<>();
-                String lastText = "burst " + (total - 1);
-                ChatMessagePayload message;
+            try (ChatConnection joinerChat = joiner.connect(joinerEvents)) {
+                // History, page by page, read while the writer is still posting.
+                TreeMap<Long, String> seen = new TreeMap<>();
+                long after = 0;
+                List<ChatMessagePayload> page;
                 do {
-                    message = joinerEvents.nextMessage();
-                    ids.add(message.messageId());
-                } while (!message.text().equals(lastText));
+                    page = joiner.api().messages(chat, null, after, ProtocolConstants.MAX_HISTORY_PAGE);
+                    for (ChatMessagePayload message : page) {
+                        seen.put(message.messageId(), message.text());
+                        after = message.messageId();
+                    }
+                } while (page.size() == ProtocolConstants.MAX_HISTORY_PAGE);
+                // Live messages, up to the last one of the burst.
+                posting.join();
+                String lastText = "burst " + (total - 1);
+                ChatMessagePayload live;
+                do {
+                    live = joinerEvents.nextMessage();
+                    seen.put(live.messageId(), live.text());
+                } while (!live.text().equals(lastText));
 
-                assertThat(joiner.isOpen()).isTrue();
-                for (int i = 1; i < ids.size(); i++) {
-                    assertThat(ids.get(i)).as("message id after %d", ids.get(i - 1)).isEqualTo(ids.get(i - 1) + 1);
+                assertThat(joinerChat.isOpen()).isTrue();
+                List<String> expected = new ArrayList<>();
+                for (int i = 0; i < total; i++) {
+                    expected.add("burst " + i);
                 }
+                assertThat(seen.values()).as("all messages, in the order of their ids").containsExactlyElementsOf(expected);
             }
         }
     }

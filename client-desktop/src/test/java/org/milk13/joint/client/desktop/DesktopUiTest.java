@@ -1,25 +1,30 @@
 package org.milk13.joint.client.desktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ChoiceBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
-import javafx.scene.control.TextField;
-import javafx.scene.image.PixelReader;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
 import javax.imageio.ImageIO;
@@ -28,34 +33,51 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
+import org.milk13.joint.client.core.Disconnect;
+import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.protocol.ChatKinds;
+import org.milk13.joint.protocol.Roles;
+import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ErrorPayload;
 
 /**
  * End-to-end test of the desktop client: the real JavaFX views against the real server JAR
- * (separate process), driven through the controls' ids. Saves a screenshot of each step.
+ * (separate process), driven through the controls' ids. A second user takes part through the
+ * client library. Saves a screenshot of each step. The second test does the same for the roles:
+ * what the window offers a member, a guest and an administrator.
  *
- * <p>Needs a display; on a Linux machine without one: {@code xvfb-run ./gradlew :client-desktop:guiTest}.
- * Only runs with {@code JOINT_GUI_TEST=1}, which the guiTest task sets.
+ * <p>Runs without a display ({@code ./gradlew :client-desktop:guiTest}) or in real windows
+ * ({@code -Pjoint.gui.display}). Only runs with {@code JOINT_GUI_TEST=1}, which the guiTest task sets.
  */
 @EnabledIfEnvironmentVariable(named = "JOINT_GUI_TEST", matches = "1")
 class DesktopUiTest {
 
-    private static final Duration WAIT = Duration.ofSeconds(20);
+    private static final Duration WAIT = Duration.ofSeconds(30);
 
     @TempDir
     static Path dataDir;
 
+    /** Settings and session of the client under test: never the developer's real ones. */
+    @TempDir
+    static Path configDir;
+
     private static Path screenshots;
+    private static Locale systemLocale;
 
     @BeforeAll
     static void startJavaFx() throws Exception {
+        // "System language" must mean English here, whatever the developer's computer uses.
+        systemLocale = Locale.getDefault();
+        Locale.setDefault(Locale.ENGLISH);
         screenshots = Path.of(System.getProperty("joint.screenshotDir", "build/reports/gui-screenshots"));
         Files.createDirectories(screenshots);
         CompletableFuture<Void> started = new CompletableFuture<>();
@@ -67,105 +89,423 @@ class DesktopUiTest {
     @AfterAll
     static void stopJavaFx() {
         Platform.exit();
+        Locale.setDefault(systemLocale);
     }
 
     @Test
-    void registerChatSurviveServerRestartAndLogOut() throws Exception {
+    void registerChatInDirectChatsAndGroupsReconnectAndLogOut() throws Exception {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, dataDir);
-        JointDesktopApp app = new JointDesktopApp();
-        Stage stage = onFx(() -> {
-            Stage window = new Stage();
-            app.start(window);
-            return window;
-        });
+        ClientStore store = new ClientStore(configDir);
+        JointDesktopApp app = new JointDesktopApp(store);
+        Stage stage = open(app);
+        JointDesktopApp secondRun = null;
+        Stage secondStage = null;
         try {
             // 1. Server selection: mDNS is off for this server, so the search finds nothing.
-            waitUntil("search finished", () -> !button(app, "searchAgain").isDisabled());
+            waitUntil(app, "search finished", () -> !button(app, "searchAgain").isDisabled());
             assertThat(onFx(() -> stage.getIcons().getFirst().getWidth())).isEqualTo(256);
             assertThat(onFx(() -> ((ImageView) node(app, "jointLogo")).getImage().isError())).isFalse();
-            screenshot(app, "1-server-selection");
+            screenshot(app, "01-server-selection");
             onFx(() -> {
-                ((TextField) node(app, "address")).setText("localhost:" + port);
+                text(app, "address").setText("not an address!");
+                button(app, "connectManual").fire();
+                return null;
+            });
+            waitUntil(app, "bad address explained", () -> label(app, "serverError").getText().startsWith("Expected host"));
+            onFx(() -> {
+                text(app, "address").setText("localhost:" + port);
                 button(app, "connectManual").fire();
                 return null;
             });
 
-            // 2. Login screen: register a new user.
-            waitUntil("login screen", () -> node(app, "username") != null);
-            assertThat(onFx(() -> ((ImageView) node(app, "jointLogo")).getImage().isError())).isFalse();
+            // 2. Login screen (the server was asked for its name): register a new user.
+            waitUntil(app, "login screen", () -> node(app, "username") != null);
+            assertThat(onFx(() -> label(app, "loginServer").getText())).isEqualTo("Joint Server (localhost:" + port + ")");
             onFx(() -> {
-                ((TextField) node(app, "username")).setText("desktop-user");
-                ((TextField) node(app, "password")).setText("password-1");
+                text(app, "username").setText("x");
+                text(app, "password").setText("password-1");
+                button(app, "register").fire();
                 return null;
             });
-            screenshot(app, "2-login");
+            waitUntil(app, "name rule explained", () -> label(app, "loginError").getText().startsWith("User name: 3 to 32"));
+            onFx(() -> {
+                text(app, "username").setText("desktop-user");
+                return null;
+            });
+            screenshot(app, "02-login");
             onFx(() -> {
                 button(app, "register").fire();
                 return null;
             });
-            waitUntil("connected", () -> statusText(app).startsWith("Connected as desktop-user"));
+            waitUntil(app, "online", () -> statusText(app).equals("online"));
+            assertThat(store.session()).as("the session is saved").isPresent();
+            assertThat(Files.readString(configDir.resolve("session.json"))).doesNotContain("password-1");
+            assertThat(onFx(() -> label(app, "nothingSelected").isVisible())).isTrue();
+            screenshot(app, "03-main-no-chat-selected");
 
-            // 3. Chat with a second client (the client library, as the TUI uses it).
+            // 3. The general chat, with a second user (the client library, as the TUI uses it).
             ServerAddress address = new ServerAddress("test", "localhost", port);
             JdkTransport transport = new JdkTransport();
             String otherToken = new AuthClient(transport, address).register("other-user", "password-1").token();
+            JointApi otherApi = new JointApi(transport, address, otherToken);
+            long general = otherApi.chats().get(0).id();
             BlockingQueue<ChatMessagePayload> otherReceived = new LinkedBlockingQueue<>();
             try (ChatConnection other = ChatConnection.open(transport, address, otherToken, new Collecting(otherReceived))) {
-                other.sendMessage("Hello from another client");
-                waitUntil("message from the other client shown", () -> shownTexts(app).contains("Hello from another client"));
-
+                waitUntil(app, "general chat listed", () -> chats(app).size() == 1);
                 onFx(() -> {
-                    ((TextField) node(app, "messageInput")).setText("Hello from the desktop client");
-                    button(app, "send").fire();
+                    chatList(app).getSelectionModel().select(0);
                     return null;
                 });
-                waitUntil("own message shown", () -> shownTexts(app).contains("Hello from the desktop client"));
-                assertThat(textsOf(otherReceived)).contains("Hello from the desktop client");
+                waitUntil(app, "general chat open", () -> label(app, "chatTitle").getText().equals("#general"));
+                other.sendMessage(general, "Hello from another client");
+                waitUntil(app, "message of the other user shown", () -> shownTexts(app).contains("Hello from another client"));
+                send(app, "Hello from the desktop client");
+                waitUntil(app, "own message shown", () -> shownTexts(app).contains("Hello from the desktop client"));
+                waitFor(otherReceived, "Hello from the desktop client");
+                // The other user registered after this client had loaded its chat list.
+                waitUntil(app, "member count follows", () -> label(app, "chatSubtitle").getText().equals("2 members"));
+
+                // 4. The other user opens a direct chat: it appears with an unread counter.
+                long direct = otherApi.openDirect("desktop-user").id();
+                other.sendMessage(direct, "A private hello");
+                waitUntil(app, "direct chat with one unread message", () -> chats(app).stream()
+                        .anyMatch(chat -> chat.id() == direct && chat.unreadCount() == 1));
+                assertThat(onFx(() -> chats(app).get(0).title())).as("newest chat first").isEqualTo("other-user");
+                assertThat(onFx(stage::getTitle)).isEqualTo("Joint (1)");
+                screenshot(app, "04-general-chat-and-unread-direct-chat");
+                onFx(() -> {
+                    chatList(app).getSelectionModel().select(0);
+                    return null;
+                });
+                waitUntil(app, "direct chat read", () -> shownTexts(app).equals(List.of("A private hello"))
+                        && chats(app).get(0).unreadCount() == 0);
+                assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("direct chat");
+                assertThat(onFx(stage::getTitle)).isEqualTo("Joint");
+                send(app, "A private answer");
+                waitFor(otherReceived, "A private answer");
+                screenshot(app, "05-direct-chat");
+
+                // 5. A new group with the other user, created in the sheet over the window.
+                onFx(() -> {
+                    button(app, "newGroup").fire();
+                    return null;
+                });
+                waitUntil(app, "user list loaded", () -> userList(app).getItems().contains("other-user"));
+                onFx(() -> {
+                    button(app, "createGroup").fire(); // no name yet
+                    return null;
+                });
+                waitUntil(app, "group name required", () -> label(app, "sheetError").getText().startsWith("Enter a group name"));
+                onFx(() -> {
+                    text(app, "groupTitle").setText("Team A");
+                    ((UserSheet) node(app, "userSheet")).choose("other-user");
+                    return null;
+                });
+                screenshot(app, "06-new-group-sheet");
+                onFx(() -> {
+                    button(app, "createGroup").fire();
+                    return null;
+                });
+                waitUntil(app, "group open", () -> node(app, "userSheet") == null
+                        && label(app, "chatTitle").getText().equals("Team A"));
+                assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("2 members: desktop-user, other-user");
+                assertThat(onFx(() -> button(app, "addMember").isVisible())).as("the owner may add members").isTrue();
+                send(app, "Hello team");
+                waitFor(otherReceived, "Hello team");
+                assertThat(otherApi.chats()).extracting(ChatSummary::title).contains("Team A");
+
+                // The sheet for a new direct chat lists the users; choosing one opens the existing dialog.
+                onFx(() -> {
+                    button(app, "newChat").fire();
+                    return null;
+                });
+                waitUntil(app, "user list loaded", () -> userList(app).getItems().contains("other-user"));
+                onFx(() -> {
+                    ((UserSheet) node(app, "userSheet")).choose("other-user");
+                    return null;
+                });
+                waitUntil(app, "direct chat open again", () -> node(app, "userSheet") == null
+                        && label(app, "chatTitle").getText().equals("other-user"));
+                assertThat(onFx(() -> chats(app).size())).as("no second dialog was created").isEqualTo(3);
             }
-            screenshot(app, "3-chat");
 
-            // 4. The server stops: the client shows it and offers Reconnect.
+            // 6. Russian and the dark theme, chosen in the settings and saved.
+            onFx(() -> {
+                button(app, "settings").fire();
+                return null;
+            });
+            waitUntil(app, "settings shown", () -> node(app, "settingsSheet") != null);
+            screenshot(app, "07-settings");
+            onFx(() -> {
+                languageChoice(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "Russian texts", () -> text(app, "chatFilter").getPromptText().equals("Поиск по чатам"));
+            assertThat(statusText(app)).isEqualTo("в сети");
+            assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("личный чат");
+            assertThat(store.settings().language()).isEqualTo("ru");
+            onFx(() -> {
+                button(app, "settings").fire();
+                ((CheckBox) node(app, "darkTheme")).setSelected(true);
+                button(app, "closeSettings").fire();
+                return null;
+            });
+            assertThat(onFx(() -> app.scene().getRoot().getStyleClass().contains("dark"))).isTrue();
+            assertThat(store.settings().theme()).isEqualTo("dark");
+            onFx(() -> {
+                chatList(app).getSelectionModel().select(0); // the group has the newest message
+                return null;
+            });
+            waitUntil(app, "group open", () -> label(app, "chatTitle").getText().equals("Team A"));
+            assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("2 участника: desktop-user, other-user");
+            screenshot(app, "08-russian-dark");
+            onFx(() -> {
+                button(app, "settings").fire();
+                ((CheckBox) node(app, "darkTheme")).setSelected(false);
+                languageChoice(app).setValue("en");
+                return null;
+            });
+            waitUntil(app, "English again", () -> statusText(app).equals("online"));
+
+            // 7. The server stops: the client says so and offers to reconnect.
+            onFx(() -> {
+                chatList(app).getSelectionModel().select(2);
+                return null;
+            });
+            waitUntil(app, "general chat open", () -> label(app, "chatTitle").getText().equals("#general"));
             server.stop();
-            waitUntil("disconnected", () -> statusText(app).startsWith("Disconnected"));
+            waitUntil(app, "offline", () -> statusText(app).equals("no connection"));
             assertThat(onFx(() -> button(app, "send").isDisabled())).as("send disabled while disconnected").isTrue();
-            screenshot(app, "4-disconnected");
+            assertThat(onFx(() -> label(app, "banner").getText())).containsAnyOf("Connection lost", "Cannot reach the server",
+                    "The server is shutting down");
+            assertThat(onFx(() -> button(app, "reconnect").isVisible())).isTrue();
+            screenshot(app, "09-disconnected");
 
-            // 5. The server is back: Reconnect, the history is not shown twice.
+            // 8. The server is back: reconnect; the history is not shown twice.
             server = ServerProcess.start(port, dataDir);
             int messagesBefore = onFx(() -> shownTexts(app).size());
             onFx(() -> {
                 button(app, "reconnect").fire();
                 return null;
             });
-            waitUntil("reconnected", () -> statusText(app).startsWith("Connected"));
-            Thread.sleep(500); // the history arrives right after connecting
-            assertThat(onFx(() -> shownTexts(app).size())).as("no duplicated history").isEqualTo(messagesBefore);
-            onFx(() -> {
-                ((TextField) node(app, "messageInput")).setText("Back after the restart");
-                button(app, "send").fire();
-                return null;
-            });
-            waitUntil("message after restart shown", () -> shownTexts(app).contains("Back after the restart"));
-            screenshot(app, "5-reconnected");
+            waitUntil(app, "online again", () -> statusText(app).equals("online"));
+            send(app, "Back after the restart");
+            waitUntil(app, "message after restart shown", () -> shownTexts(app).contains("Back after the restart"));
+            assertThat(onFx(() -> shownTexts(app).size())).as("no duplicated history").isEqualTo(messagesBefore + 1);
+            assertThat(onFx(() -> node(app, "banner").getParent().isVisible())).as("banner hidden when online").isFalse();
 
-            // 6. Log out: back to the server selection.
+            // 9. A narrow window shows the conversation or the chat list, not both.
             onFx(() -> {
-                button(app, "logout").fire();
+                stage.setWidth(460);
                 return null;
             });
-            waitUntil("server selection after logout", () -> node(app, "servers") != null);
+            waitUntil(app, "only the conversation", () -> !chatList(app).getParent().isVisible() && button(app, "back").isVisible());
+            screenshot(app, "10-narrow-conversation");
+            onFx(() -> {
+                button(app, "back").fire();
+                return null;
+            });
+            waitUntil(app, "only the chat list", () -> chatList(app).getParent().isVisible() && !node(app, "messages").getParent().isVisible());
+            screenshot(app, "11-narrow-chat-list");
+            onFx(() -> {
+                stage.setWidth(1020);
+                return null;
+            });
+
+            // 10. Closing the window keeps the session: the next start needs no password.
+            close(app, stage);
+            JointDesktopApp again = new JointDesktopApp(store);
+            secondRun = again;
+            secondStage = open(again);
+            waitUntil(again, "continued without logging in", () -> statusText(again).equals("online"));
+            assertThat(onFx(() -> label(again, "currentUser").getText())).isEqualTo("desktop-user");
+            waitUntil(again, "chats listed", () -> chats(again).size() == 3);
+            assertThat(onFx(() -> chats(again).get(0).title())).as("the chat with the newest message").isEqualTo("general");
+
+            // 11. Log out: back to the login screen; the session is gone, here and on the server.
+            String savedToken = store.session().orElseThrow().token();
+            onFx(() -> {
+                button(again, "settings").fire();
+                button(again, "logout").fire();
+                return null;
+            });
+            waitUntil(again, "login screen after logout", () -> node(again, "username") != null);
+            assertThat(store.session()).isEmpty();
+            assertThatThrownBy(() -> new JointApi(transport, address, savedToken).me())
+                    .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("unauthorized"));
+            onFx(() -> {
+                text(again, "username").setText("desktop-user");
+                text(again, "password").setText("wrong-password");
+                button(again, "login").fire();
+                return null;
+            });
+            waitUntil(again, "wrong password explained", () -> label(again, "loginError").getText().equals("Wrong user name or password"));
+            screenshot(again, "12-login-error");
         } finally {
+            close(app, stage);
+            if (secondRun != null) {
+                close(secondRun, secondStage);
+            }
+            server.stop();
+        }
+    }
+
+    @Test
+    void roleIsShownAGuestIsLimitedAndAnAdministratorChangesRoles(@TempDir Path roleData, @TempDir Path roleConfig)
+            throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, roleData);
+        ServerAddress address = new ServerAddress("test", "localhost", port);
+        JdkTransport transport = new JdkTransport();
+        // The first user of a server owns it. Here the owner acts through the client library,
+        // and the window belongs to a user who registers later.
+        String bossToken = new AuthClient(transport, address).register("boss", "password-1").token();
+        JointApi boss = new JointApi(transport, address, bossToken);
+        new AuthClient(transport, address).register("newbie", "password-1");
+        long general = boss.chats().stream().filter(chat -> ChatKinds.GENERAL.equals(chat.kind())).findFirst().orElseThrow().id();
+        JointDesktopApp app = new JointDesktopApp(new ClientStore(roleConfig));
+        Stage stage = open(app);
+        try {
+            waitUntil(app, "search finished", () -> !button(app, "searchAgain").isDisabled());
             onFx(() -> {
-                stage.close();
-                app.stop();
+                text(app, "address").setText("localhost:" + port);
+                button(app, "connectManual").fire();
                 return null;
             });
+            waitUntil(app, "login screen", () -> node(app, "username") != null);
+            onFx(() -> {
+                text(app, "username").setText("ui-user");
+                text(app, "password").setText("password-1");
+                button(app, "register").fire();
+                return null;
+            });
+
+            // 1. A member: the role is shown, everything is offered.
+            waitUntil(app, "online as a member", () -> statusText(app).equals("online")
+                    && label(app, "role").getText().endsWith("member"));
+            assertThat(onFx(() -> shown(app, "people") && shown(app, "newChat") && shown(app, "newGroup"))).isTrue();
+            waitUntil(app, "general chat listed", () -> chats(app).size() == 1);
+            onFx(() -> {
+                chatList(app).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(app, "general chat open", () -> label(app, "chatTitle").getText().equals("#general"));
+            send(app, "written as a member");
+            waitUntil(app, "own message shown", () -> shownTexts(app).contains("written as a member"));
+
+            // 2. The owner makes this user a guest: the window says so at once, the general chat
+            // can still be read but not written to, and nothing a guest may not do is offered.
+            boss.setRole("ui-user", Roles.GUEST);
+            waitUntil(app, "shown as a guest", () -> label(app, "role").getText().endsWith("guest"));
+            assertThat(onFx(() -> label(app, "toast").getText())).isEqualTo("Your role on this server is now: guest");
+            assertThat(onFx(() -> text(app, "messageInput").isDisabled() && button(app, "send").isDisabled())).isTrue();
+            assertThat(onFx(() -> text(app, "messageInput").getPromptText()))
+                    .isEqualTo("Guests can read this chat, but not write to it.");
+            assertThat(onFx(() -> shown(app, "people") || shown(app, "newChat") || shown(app, "newGroup")))
+                    .as("nothing a guest may not do is offered").isFalse();
+            BlockingQueue<ChatMessagePayload> bossReceived = new LinkedBlockingQueue<>();
+            try (ChatConnection bossConnection = ChatConnection.open(transport, address, bossToken, new Collecting(bossReceived))) {
+                bossConnection.sendMessage(general, "News for everyone");
+                waitUntil(app, "a guest still reads", () -> shownTexts(app).contains("News for everyone"));
+                screenshot(app, "13-guest-reads-only");
+
+                // A dialog that someone else has started: there the guest writes.
+                long direct = boss.openDirect("ui-user").id();
+                waitUntil(app, "dialog listed", () -> chats(app).stream().anyMatch(chat -> chat.id() == direct));
+                onFx(() -> {
+                    for (ChatSummary chat : chatList(app).getItems()) {
+                        if (chat.id() == direct) {
+                            chatList(app).getSelectionModel().select(chat);
+                        }
+                    }
+                    return null;
+                });
+                waitUntil(app, "dialog open", () -> label(app, "chatTitle").getText().equals("boss"));
+                assertThat(onFx(() -> text(app, "messageInput").isDisabled())).isFalse();
+                send(app, "Thank you");
+                waitFor(bossReceived, "Thank you");
+            }
+
+            // 3. Made an administrator: the list of people shows the roles and offers what an
+            // administrator may change, which is not the owner's role and not "administrator".
+            boss.setRole("ui-user", Roles.ADMIN);
+            waitUntil(app, "shown as an administrator", () -> label(app, "role").getText().endsWith("administrator")
+                    && shown(app, "people") && shown(app, "newChat"));
+            onFx(() -> {
+                button(app, "people").fire();
+                return null;
+            });
+            waitUntil(app, "people listed", () -> node(app, "roleOf-boss") != null && node(app, "roleOf-newbie") != null);
+            assertThat(onFx(() -> label(app, "ownRole").getText())).isEqualTo("administrator");
+            assertThat(onFx(() -> label(app, "roleOf-boss").getText())).as("shown, not offered for change").isEqualTo("owner");
+            assertThat(onFx(() -> List.copyOf(roleChoice(app, "newbie").getItems()))).containsExactly("member", "guest");
+            screenshot(app, "14-people-and-roles");
+            onFx(() -> {
+                roleChoice(app, "newbie").setValue("guest");
+                return null;
+            });
+            waitForRole(boss, "newbie", Roles.GUEST);
+            waitUntil(app, "new role shown", () -> node(app, "roleOf-newbie") instanceof ChoiceBox<?> choice
+                    && "guest".equals(choice.getValue()) && label(app, "toast").getText().equals("newbie is now: guest"));
+            screenshot(app, "15-role-changed");
+
+            // 4. No longer an administrator while the list is open: the choice is gone.
+            boss.setRole("ui-user", Roles.MEMBER);
+            waitUntil(app, "roles are only shown", () -> node(app, "roleOf-newbie") instanceof Label
+                    && label(app, "ownRole").getText().equals("member"));
+            assertThat(boss.users("newbie").get(0).role()).isEqualTo(Roles.GUEST);
+        } finally {
+            close(app, stage);
             server.stop();
         }
     }
 
     // --- helpers ----------------------------------------------------------------------------
+
+    /** Whether the user can see a control: it and everything it is inside of are visible. */
+    private static boolean shown(JointDesktopApp app, String id) {
+        for (Node node = node(app, id); node != null; node = node.getParent()) {
+            if (!node.isVisible()) {
+                return false;
+            }
+        }
+        return node(app, id) != null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ChoiceBox<String> roleChoice(JointDesktopApp app, String user) {
+        return (ChoiceBox<String>) node(app, "roleOf-" + user);
+    }
+
+    /** Waits until the server says that a user has a role (asked by another user who may see the list). */
+    private static void waitForRole(JointApi asker, String user, String role) throws Exception {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (!role.equals(asker.users(user).get(0).role())) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError(user + " did not become " + role);
+            }
+            Thread.sleep(100);
+        }
+    }
+
+    private static Stage open(JointDesktopApp app) throws Exception {
+        return onFx(() -> {
+            Stage window = new Stage();
+            app.start(window);
+            return window;
+        });
+    }
+
+    private static void close(JointDesktopApp app, Stage stage) throws Exception {
+        onFx(() -> {
+            if (stage.isShowing()) {
+                stage.close();
+                app.stop();
+            }
+            return null;
+        });
+    }
 
     private static Node node(JointDesktopApp app, String id) {
         return app.scene().lookup("#" + id);
@@ -175,31 +515,75 @@ class DesktopUiTest {
         return (Button) node(app, id);
     }
 
-    private static String statusText(JointDesktopApp app) {
-        Node status = node(app, "status");
-        return status == null ? "" : ((Label) status).getText();
+    private static Label label(JointDesktopApp app, String id) {
+        return (Label) node(app, id);
+    }
+
+    private static TextInputControl text(JointDesktopApp app, String id) {
+        return (TextInputControl) node(app, id);
     }
 
     @SuppressWarnings("unchecked")
-    private static List<String> shownTexts(JointDesktopApp app) {
-        ListView<ChatMessagePayload> list = (ListView<ChatMessagePayload>) node(app, "messages");
-        return list == null ? List.of() : list.getItems().stream().map(ChatMessagePayload::text).toList();
+    private static ChoiceBox<String> languageChoice(JointDesktopApp app) {
+        // In the settings sheet; the start screens have one with the same id.
+        return (ChoiceBox<String>) node(app, "settingsSheet").lookup("#language");
     }
 
-    private static List<String> textsOf(BlockingQueue<ChatMessagePayload> queue) throws InterruptedException {
-        // Wait briefly for messages that are still on the way.
+    @SuppressWarnings("unchecked")
+    private static ListView<ChatSummary> chatList(JointDesktopApp app) {
+        return (ListView<ChatSummary>) node(app, "chatList");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ListView<String> userList(JointDesktopApp app) {
+        return (ListView<String>) node(app, "userList");
+    }
+
+    private static List<ChatSummary> chats(JointDesktopApp app) {
+        ListView<ChatSummary> list = chatList(app);
+        return list == null ? List.of() : List.copyOf(list.getItems());
+    }
+
+    private static String statusText(JointDesktopApp app) throws Exception {
+        return onFx(() -> {
+            Node status = node(app, "status");
+            return status == null ? "" : ((Label) status).getText();
+        });
+    }
+
+    /** The texts of the messages in the open conversation, in the order they are shown. */
+    @SuppressWarnings("unchecked")
+    private static List<String> shownTexts(JointDesktopApp app) {
+        ListView<MainView.Row> list = (ListView<MainView.Row>) node(app, "messages");
+        return list == null ? List.of() : list.getItems().stream().filter(row -> !row.isEarlierLink())
+                .map(row -> row.line().text()).toList();
+    }
+
+    /** Types a message into the input line and presses the send button. */
+    private static void send(JointDesktopApp app, String message) throws Exception {
+        onFx(() -> {
+            text(app, "messageInput").setText(message);
+            button(app, "send").fire();
+            return null;
+        });
+    }
+
+    private static void waitFor(BlockingQueue<ChatMessagePayload> received, String text) throws InterruptedException {
         long deadline = System.nanoTime() + WAIT.toNanos();
-        while (queue.stream().noneMatch(m -> m.text().equals("Hello from the desktop client")) && System.nanoTime() < deadline) {
+        while (received.stream().noneMatch(message -> message.text().equals(text))) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("The other client did not receive: " + text);
+            }
             Thread.sleep(50);
         }
-        return queue.stream().map(ChatMessagePayload::text).toList();
     }
 
-    /** Waits until a condition, evaluated on the JavaFX thread, is true. */
-    private void waitUntil(String what, Callable<Boolean> condition) throws Exception {
+    /** Waits until a condition, evaluated on the JavaFX thread, is true; saves a screenshot if it never is. */
+    private void waitUntil(JointDesktopApp app, String what, Callable<Boolean> condition) throws Exception {
         long deadline = System.nanoTime() + WAIT.toNanos();
         while (!onFx(condition)) {
             if (System.nanoTime() > deadline) {
+                screenshot(app, "failed-" + what.replaceAll("[^A-Za-z0-9]+", "-"));
                 throw new AssertionError("Timed out waiting for: " + what);
             }
             Thread.sleep(100);
@@ -208,6 +592,9 @@ class DesktopUiTest {
 
     /** Runs code on the JavaFX application thread and returns its result. */
     private static <T> T onFx(Callable<T> code) throws Exception {
+        if (Platform.isFxApplicationThread()) {
+            return code.call(); // already there (a helper used inside a waitUntil condition)
+        }
         CompletableFuture<T> result = new CompletableFuture<>();
         Platform.runLater(() -> {
             try {
@@ -216,7 +603,20 @@ class DesktopUiTest {
                 result.completeExceptionally(t);
             }
         });
-        return result.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+        try {
+            return result.get(WAIT.toSeconds(), TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            // The JavaFX thread is busy or blocked: show where, the timeout alone says nothing.
+            Thread.getAllStackTraces().forEach((thread, stack) -> {
+                if (thread.getName().contains("JavaFX Application Thread") || thread.getName().startsWith("joint-")) {
+                    System.err.println("--- " + thread.getName() + " (" + thread.getState() + ")");
+                    for (StackTraceElement frame : stack) {
+                        System.err.println("    at " + frame);
+                    }
+                }
+            });
+            throw e;
+        }
     }
 
     private static void screenshot(JointDesktopApp app, String name) throws Exception {
@@ -245,7 +645,7 @@ class DesktopUiTest {
         }
 
         @Override
-        public void onDisconnected(String reason) {
+        public void onDisconnected(Disconnect disconnect) {
         }
     }
 }

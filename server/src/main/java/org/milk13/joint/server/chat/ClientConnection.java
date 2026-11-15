@@ -45,6 +45,8 @@ public final class ClientConnection {
     private Thread sender;
     /** {@code null} until the client has sent a valid {@code auth} message. */
     private volatile User user;
+    /** Hash of the token the connection was authenticated with: logging out closes the connection. */
+    private volatile String tokenHash;
 
     private ClientConnection(WebSocketSession session, JsonCodec codec) {
         this.session = session;
@@ -75,7 +77,12 @@ public final class ClientConnection {
         return user;
     }
 
-    void authenticated(User user) {
+    String tokenHash() {
+        return tokenHash;
+    }
+
+    void authenticated(User user, String tokenHash) {
+        this.tokenHash = tokenHash;
         this.user = user;
     }
 

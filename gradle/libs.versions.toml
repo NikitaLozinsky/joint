@@ -14,6 +14,8 @@ slf4j = "2.0.20"
 # JavaFX 21 is the LTS line that runs on JDK 21 (JavaFX 24+ requires a newer JDK).
 javafx = "21.0.13"
 openjfx-plugin = "0.1.0"
+# JavaFX without a display, for the UI test (the version follows the JavaFX line above).
+openjfx-monocle = "21.0.2"
 junit = "6.0.3"
 # Android API compatibility check of the shared modules (no Android SDK needed):
 # animal-sniffer compares the compiled classes with the API list of an Android version.
@@ -44,6 +46,8 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+
+openjfx-monocle = { module = "org.testfx:openjfx-monocle", version.ref = "openjfx-monocle" }
 
 # Android API 26 (Android 8.0) signature for animal-sniffer
 android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }

@@ -8,27 +8,99 @@ namespaces (virtual machines on one computer, sharing a virtual switch).
 
 | Level | Command | What it covers | Needs | Time |
 |-------|---------|----------------|-------|------|
-| 1. Unit | `./gradlew test` | JSON format, addresses, `ChatConnection` against a fake server that misbehaves | JDK 21 | ~10 s |
+| 1. Unit | `./gradlew test` | JSON format of every message and REST body, the rules of the roles (`RolesTest`), addresses, `ChatConnection` against a fake server that misbehaves or is newer, saved settings and session (`ClientStoreTest`), English/Russian texts (`MessagesTest`) | JDK 21 | ~10 s |
 | 2. Static | (part of `check`) | `protocol` and `client-core` use only Android API 26 (animal-sniffer) | - | ~2 s |
-| 3. Integration | `./gradlew integrationTest` | real server (temporary DB, random port) with several clients: auth, chat, persistence, restart, slow client, concurrent join, heartbeat; **multi-process**: server JAR + two TUI processes, server restart, `/reconnect` | JDK 21 | ~20 s |
-| — | `./gradlew build` | 1 + 2 + 3; what CI runs on Linux and Windows | | ~30 s |
+| 3. Integration | `./gradlew integrationTest` | real server (temporary DB, random port) with several clients: accounts, chats, groups, history, unread counters (`ChatApiTest`); **what the server refuses** (`ChatPermissionTest`, `RolePermissionTest`); the server setting for the role of new users (`RoleConfigurationTest`); the client state with reconnect and catching up (`MessengerIntegrationTest`); update of an old database (`MigrationTest`); persistence, slow client, heartbeat; **multi-process**: server JAR + terminal clients as separate processes (`TuiProcessTest`) | JDK 21 | ~60 s |
+| — | `./gradlew build` | 1 + 2 + 3; what CI runs on Linux and Windows | | ~75 s |
 | 4. Network: mDNS | `./gradlew :client-core:mdnsTest` | advertise and discover via real multicast on this machine's interfaces; on failure prints what happened per interface and a multicast self-test (where packets are lost). **Currently fails on the developer's machine** (host problem under investigation, see `status.md`) | multicast on a real interface | ~15 s |
-| 5. Network: simulated LAN | `./gradlew lanSimulation` | 3 machines (server, alice, bob) in network namespaces on a virtual switch: mDNS discovery, chat, server restart, pulled cable (heartbeat) | Linux, user namespaces, `ip`, `unshare`, `nsenter`; **no root** | ~70 s |
-| 6. UI | `./gradlew :client-desktop:guiTest` | real JavaFX views against the server JAR: register, chat with a second client, server stop/restart, reconnect, log out; screenshots in `client-desktop/build/reports/gui-screenshots/` | a display; headless: `xvfb-run ./gradlew :client-desktop:guiTest` | ~20 s |
+| 5. Network: simulated LAN | `./gradlew lanSimulation` | 3 machines (server, alice, bob) in network namespaces on a virtual switch: mDNS discovery, general and direct chat, server restart with automatic reconnect, pulled cable (heartbeat) | Linux, user namespaces, `ip`, `unshare`, `nsenter`; **no root** | ~85 s |
+| 6. UI | `./gradlew :client-desktop:guiTest` | real JavaFX views against the server JAR: server choice, register, general chat with a second user, direct chat with unread counter, new group, Russian and dark theme, server stop/restart, narrow window, saved session, log out; second scenario: own role, a guest's window, **People and roles**, an administrator changes a role; screenshots in `client-desktop/build/reports/gui-screenshots/` | nothing: JavaFX runs without a display ("Monocle"). Real windows: add `-Pjoint.gui.display` | ~25 s |
 | 7. Installation | `./gradlew buildAndInstall`, then the steps of `quickstart-linux.md` | installed commands and menu entries, update, uninstall | Linux | manual |
 | 8. Platforms | see below | Windows build, Android emulator | VM / CI / emulator | later |
 
-Success criterion for every command: exit code 0 (`BUILD SUCCESSFUL`, or `All 10 checks
+Success criterion for every command: exit code 0 (`BUILD SUCCESSFUL`, or `All 12 checks
 passed.` for the LAN simulation). Test reports: `<module>/build/reports/tests/<task>/index.html`.
 
-Levels 4-6 are not part of `build`: they need multicast, Linux namespaces or a display, which
-a CI runner or a Windows machine may not have.
+Levels 4-6 are not part of `build`: they need multicast or Linux namespaces, or take longer.
 
-## Cleanup
+## Permission checks (thesis experiment "access without permission")
+
+`ChatPermissionTest` runs against a real server and checks, for each case, the error code and
+that the refused request changed nothing in the database:
+
+* every endpoint except server information, register and login: no token, a wrong token, a
+  token sent in the wrong form: `401 unauthorized`;
+* a user who is not a member of a direct chat or group: cannot read its history (in either
+  direction), cannot mark it as read, cannot add anyone, cannot write over the WebSocket
+  (`forbidden`), does not see it in the chat list, and receives neither its messages nor its
+  changes;
+* a member who is not the owner cannot add members; the general chat and direct chats cannot
+  get members;
+* an id that does not exist: `not_found`;
+* after logout the token does not work for REST or WebSocket, and open connections are closed.
+
+To see that these tests can fail, the membership check in `ChatService.requireMember` was
+switched off once: `ChatPermissionTest` and `MessengerIntegrationTest` failed, as they must.
+
+### Roles
+
+`RolePermissionTest` runs against a real server as well:
+
+* the first user who registers is the owner, the next ones are members;
+* **who may give which role**: for each of the 4 × 4 × 4 combinations of the role of the user
+  who asks, the present role of the other user and the new role, the request is sent to the
+  server; the answer and the role stored in the database afterwards are compared with an
+  explicit table of the 13 allowed changes (`RolesTest`), so a refused request is shown to
+  change nothing;
+* nobody changes their own role; a role that does not exist is `bad_request`; someone who may
+  not change roles gets `forbidden` also for a user that does not exist;
+* a guest reads the general chat (live, history, read mark), but cannot write to it, see the
+  users, open a new direct chat (same answer for a name that exists and one that does not) or
+  create a group; nothing is stored, and the connection stays usable;
+* a guest writes in the direct chat and the group others brought them into, and opens the
+  direct chat that exists, but adds nobody to a group, not even to one they created while
+  they were a member;
+* the owner and an administrator who are not members of a group or direct chat cannot read
+  it, mark it as read, write to it or add anyone, and do not see it in their chat list; an
+  administrator who is a member of a group adds users, a plain member does not;
+* a role change applies on an open WebSocket connection and with the existing token at once;
+  the user is told with `user.updated`, others are not.
+
+`RoleConfigurationTest` starts server processes: with `--joint.default-role=guest` new users
+are guests and the roles survive a restart; with a value other than `member` or `guest` the
+server does not start. `MigrationTest` updates databases of the two earlier versions: the
+oldest account becomes the owner, everyone else a member, chats and messages stay.
+
+**Can these tests fail?** Each role check of the server was switched off, one at a time, and
+the three permission test classes were run (a script; not part of the build):
+
+| Check switched off | Tests that failed |
+|--------------------|-------------------|
+| a guest may not write to the general chat | 2 in `RolePermissionTest` |
+| a guest may not create a group | 1 in `RolePermissionTest` |
+| a guest may not start a direct chat | 1 in `RoleConfigurationTest`, 1 in `RolePermissionTest` |
+| only the group owner and the staff add members | 1 in `ChatPermissionTest`, 2 in `RolePermissionTest` |
+| a guest may not see the users | 1 in `RoleConfigurationTest`, 2 in `RolePermissionTest` |
+| only the owner and administrators change roles | 1 in `RolePermissionTest` |
+| which role may give which (`Roles.canAssign`) | 1 in `RolePermissionTest` |
+
+So none of the seven checks can be removed unnoticed. The separate check "nobody changes their
+own role" was not switched off: `Roles.canAssign` refuses every such case as well (the role of
+the owner is never changed, and an administrator never changes an administrator), so removing
+it changes nothing a test could see. It stays for its clearer error text.
+
+## Cleanup and isolation
 
 * Temporary servers use `@TempDir` databases and random ports; the Spring contexts are closed
   after each test class (`@DirtiesContext`), so the files can be deleted (needed on Windows).
 * Processes started by tests (`ServerProcess`, `TuiProcess`) are stopped in `finally` blocks.
+  They run with a small heap (`-Xmx256m` and `-Xmx96m`), so that a test with a server and
+  four clients does not need gigabytes.
+* Clients started by tests keep their settings and session in a temporary directory
+  (`-Djoint.configDir`, in the LAN simulation `JOINT_CONFIG_DIR`): a test never reads or
+  changes your real saved session in `~/.config/joint`. They are started with `--lang en`
+  (or with `Locale.ENGLISH` in the UI test), so the expected texts do not depend on the
+  language of the computer.
 * The LAN simulation runs in its own user, network and PID namespaces. When it ends (also on
   error or Ctrl+C), the kernel ends every process inside it and the virtual network disappears.
   Nothing is changed on the real network and no system service is touched.
@@ -58,25 +130,27 @@ a CI runner or a Windows machine may not have.
   filtering), of firewalls on the real machines, or of Docker Desktop. Those need real devices
   (see `mdns-docker-check.md`).
 
-Verified in the development sandbox as root and as an unprivileged user (`nobody`): all 10
-checks passed, no process left behind.
-
 ## Platforms (level 8)
 
 * **Windows 11**: the GitHub Actions workflow (`.github/workflows/build.yml`) runs
   `./gradlew build` on `windows-latest` (levels 1-3, including the multi-process TUI test).
   Not run yet: it needs a push. Alternatively a Windows 11 VM with JDK 21:
-  `gradlew.bat build`. The UI test needs a desktop session: `gradlew.bat :client-desktop:guiTest`.
-* **Android**: once the Android module exists, `./gradlew :client-android:connectedCheck` with an
-  emulator (Android Studio's AVD or `emulator` from the SDK). Not part of the normal build.
-  Until then, level 2 checks the shared code against the Android API.
+  `gradlew.bat build`, then `gradlew.bat :client-desktop:guiTest`.
+* **Android**: there is no Android module yet (see `platforms.md`). Until then, level 2 checks
+  the shared code, including the new `JointApi` and `Messenger`, against the Android API.
 
 ## What is not covered (honestly)
 
 * Two **physical** machines in a real Wi-Fi/Ethernet network (level 5 simulates it).
 * Windows and Android: nothing has been run there yet.
+* The desktop client in a real window after the stage 4 rewrite: the UI test passed without
+  a display; run it with `-Pjoint.gui.display`, or simply start `joint`, to see real windows.
+* The installed programs of stages 4 and 5 (`buildAndInstall`, then the quickstart by hand),
+  including the update of a real server database from stage 3 or 4: the migration is covered
+  by `MigrationTest` with databases made by the test, not with a user's own.
 * mDNS on the developer's machine fails (`mdnsTest`, `--discover`); the cause is on that
-  computer and not yet determined. The test and `scripts/mdns-host-check.sh` now collect the
+  computer and not yet determined. The test and `scripts/mdns-host-check.sh` collect the
   evidence (multicast self-test); see `mdns-docker-check.md`, section 5.
+* VPN and proxy routes, TLS: not implemented, so not tested.
 * Load and latency measurements for the thesis (number of clients, delivery latency) are not
   automated yet.

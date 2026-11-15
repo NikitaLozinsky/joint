@@ -1,22 +1,26 @@
 # Joint
 
-<img src="branding/joint-logo.jpg" alt="Joint logo" width="220">
+<img src="branding/joint-logo-512.png" alt="Joint logo" width="220">
 
 Joint is an autonomous communication and task management system for software development
 teams in local networks. It works without internet access: clients find the server in the
 local network automatically (mDNS), or the user enters its address.
 
-Current state: **chat slice**. A server with one chat room (`general`), registration and
-login, a JavaFX desktop client and a terminal client, both installable on Linux with one
-command. Messages are stored in SQLite and survive a server restart. Task boards, Git
-integration, TLS and end-to-end encryption are not implemented yet: see
-[`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
+Current state: **messenger slice with roles**. A server with a general chat, direct chats and
+groups, registration and login, roles (owner, administrator, member, guest) and permission
+checks on the server, unread counters and message history; a JavaFX desktop client and a
+terminal client, both in English and Russian, both installable on Linux with one command. A
+session is remembered between starts, and a lost connection is re-established automatically.
+Messages are stored in SQLite and survive a server restart and a server update. Task boards,
+Git integration, the Android client, TLS and end-to-end encryption are not implemented yet:
+see [`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
 
 **Try it on Linux:** [`docs/quickstart-linux.md`](docs/quickstart-linux.md)
-(build → install → start the server → open both clients → send a message → uninstall).
+(build → install → start the server → open both clients → chat → uninstall).
 
-The original icon and logo are in [`branding/`](branding/). The 256 px icon is used by the
-desktop window and Linux application menu; the terminal client shows an ASCII logo on startup.
+The original icon and logo are in [`branding/`](branding/), together with the two prepared
+sizes the programs use (`joint-icon-256.png`, `joint-logo-512.png`, transparent background).
+The terminal client shows an ASCII logo on startup.
 
 ## Requirements
 
@@ -29,10 +33,10 @@ desktop window and Linux application menu; the terminal client shows an ASCII lo
 
 | Module            | Java | Package                           | Purpose                                                                  |
 |-------------------|------|-----------------------------------|--------------------------------------------------------------------------|
-| `protocol`        | 17   | `org.milk13.joint.protocol`       | Message envelope, message types, REST bodies, JSON codec (Jackson 2)     |
-| `client-core`     | 17   | `org.milk13.joint.client.core`    | Discovery (JmDNS), `AuthClient`, `ChatConnection`, `Transport` interface |
-| `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | `Transport` for desktop JVMs (`java.net.http`), with a heartbeat          |
-| `server`          | 21   | `org.milk13.joint.server`         | Spring Boot: REST auth, WebSocket chat, SQLite (Flyway, WAL), mDNS       |
+| `protocol`        | 17   | `org.milk13.joint.protocol`       | Message envelope, message types, REST bodies, JSON codec (Jackson 2), the rules of the roles (`Roles`) |
+| `client-core`     | 17   | `org.milk13.joint.client.core`    | `Messenger` (chat list, messages, unread counters, reconnect), `JointApi`, `AuthClient`, `ChatConnection`, discovery (JmDNS), `Transport` interface |
+| `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | For desktop JVMs: `Transport` on `java.net.http` with a heartbeat, saved settings and session, English/Russian texts |
+| `server`          | 21   | `org.milk13.joint.server`         | Spring Boot: REST, WebSocket, chats, roles and permissions, SQLite (Flyway, WAL), mDNS |
 | `client-tui`      | 21   | `org.milk13.joint.client.tui`     | Terminal client (`joint-tui`)                                           |
 | `client-desktop`  | 21   | `org.milk13.joint.client.desktop` | JavaFX desktop client (`joint`)                                          |
 | `packaging-linux` | -    | (`packaging/linux`)               | `buildAndInstall` / `uninstallJoint` for the current Linux user          |
@@ -47,7 +51,7 @@ and Android in the same repository: [`docs/platforms.md`](docs/platforms.md).
 ## Build, test, install
 
 ```bash
-./gradlew build             # compile, unit + integration tests, Android API check (~30 s)
+./gradlew build             # compile, unit + integration tests, Android API check (about a minute)
 ./gradlew buildAndInstall   # the same, then install for the current user (Linux)
 ./gradlew uninstallJoint    # remove the installation (keeps the server data)
 ```
@@ -61,11 +65,26 @@ levels (unit, integration, multi-process, simulated LAN, UI) and their commands:
 ```bash
 ./gradlew :server:bootRun                               # server on port 8080, data in server/data/
 ./gradlew :client-tui:installDist
-client-tui/build/install/joint-tui/bin/joint-tui        # search the network, then chat
+client-tui/build/install/joint-tui/bin/joint-tui        # continue the saved session, or search the network
 client-tui/build/install/joint-tui/bin/joint-tui localhost:8080
+client-tui/build/install/joint-tui/bin/joint-tui --lang ru localhost:8080   # Russian (remembered)
 client-tui/build/install/joint-tui/bin/joint-tui --discover   # mDNS diagnostics per interface
 ./gradlew :client-desktop:run                           # desktop client
 ```
+
+In the terminal client, `/help` lists the commands: `/chats`, `/open`, `/dm USER`,
+`/group TITLE USER ...`, `/add USER`, `/users`, `/whoami`, `/role USER admin|member|guest`,
+`/older`, `/reconnect`, `/lang en|ru`, `/logout`, `/quit`. In the desktop client the same
+functions are behind **New chat**, **New group**, **Add member**, **People and roles** and the
+settings button next to your name.
+
+The first user who registers on a server is its owner; what each role may do is described in
+[`docs/quickstart-linux.md`](docs/quickstart-linux.md), section 5, and exactly in
+[`docs/protocol.md`](docs/protocol.md), section 2.4.
+
+Both clients keep their settings and the last session in `~/.config/joint` (Windows:
+`%APPDATA%\Joint`); `JOINT_CONFIG_DIR` chooses another directory, for example to run a second
+user on the same computer: `JOINT_CONFIG_DIR=/tmp/second joint-tui localhost:8080`.
 
 The server JAR: `./gradlew :server:bootJar`, then
 `java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`.
@@ -81,6 +100,7 @@ the command line, e.g. `joint-server run --server.port=9000 --joint.server-name=
 | `joint.server-name`  | `Joint Server` | Name shown to clients that discover the server              |
 | `joint.data-dir`     | `data`         | Directory of the SQLite database `joint.db`                 |
 | `joint.mdns-enabled` | `true`         | Advertise the server in the local network via mDNS          |
+| `joint.default-role` | `member`       | Role of a new user: `member` or `guest` (the first user is always the owner) |
 
 About 5 s after start the server logs `mDNS announcement of '...' sent`. That does not prove
 that clients receive it: on some machines a packet filter drops multicast. Clients can always
@@ -92,21 +112,35 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
 | Document | Content |
 |----------|---------|
 | [`docs/quickstart-linux.md`](docs/quickstart-linux.md) | Install and try Joint on Linux, step by step |
-| [`docs/protocol.md`](docs/protocol.md) | REST endpoints, WebSocket envelope and message types, heartbeat |
+| [`docs/protocol.md`](docs/protocol.md) | REST endpoints, chats, roles and permissions, WebSocket envelope and message types, heartbeat |
 | [`docs/testing.md`](docs/testing.md) | Test levels, exact commands, success criteria, what is not covered |
 | [`docs/mdns-docker-check.md`](docs/mdns-docker-check.md) | mDNS on a plain network, in Docker, in network namespaces; diagnosing failures |
 | [`docs/platforms.md`](docs/platforms.md) | One repository for Linux, Windows and Android; module boundaries; tool versions |
 | [`docs/status.md`](docs/status.md) | What works and how it was verified; fixed defects; technical debt |
-| [`docs/roadmap.md`](docs/roadmap.md) | Next stages: TLS, E2EE, tasks, offline sync/CRDT, Git |
+| [`docs/roadmap.md`](docs/roadmap.md) | Next stages: boards, Android, TLS, deployment, Git, and what comes after P0 |
 
 ## Security notes
 
 * Passwords are stored as BCrypt hashes; session tokens are random 256-bit values, only their
-  SHA-256 hashes are stored.
+  SHA-256 hashes are stored on the server.
+* The server decides who may do what: every chat operation checks that the user is a member,
+  and then the user's role (owner, administrator, member, guest), read from the database for
+  each request. A role never opens a chat: the owner and the administrators of a server cannot
+  read a direct chat or group they are not a member of. (Whoever can read the server's
+  database file can read everything; there is no end-to-end encryption.) The checks have
+  negative tests, see [`docs/testing.md`](docs/testing.md).
+* Registration is open: anyone who can reach the server can create an account. With
+  `joint.default-role=guest` a new account can only read the general chat until the owner or
+  an administrator makes it a member.
 * There is **no TLS yet**: traffic, including passwords at login and all messages, is
-  unencrypted. Use this version only in a trusted network and only with test accounts.
-  TLS (transport encryption) and end-to-end encryption are separate next stages, see
-  [`docs/roadmap.md`](docs/roadmap.md).
+  unencrypted. Use this version only in a trusted network and only with test accounts; the
+  login screen says so. TLS (transport encryption) and end-to-end encryption are separate next
+  stages, see [`docs/roadmap.md`](docs/roadmap.md).
+* A client saves its session token (never the password) in `~/.config/joint/session.json`,
+  readable by the user's account only. Other programs of the same user can read it, as with SSH
+  keys. **Log out** deletes the file and revokes the token on the server.
+* Before a newer server changes the database schema, it saves a copy of the database in
+  `<data-dir>/backups/`.
 
 ## Design decisions
 
@@ -120,3 +154,17 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
   cannot hold up the room (measured before the change: 20 s stall).
 * **Heartbeat (ping/pong) in the client**: a lost connection is detected even when the
   network sends nothing (pulled cable, Wi-Fi gone).
+* **Roles belong to the server, not to a chat, and are not part of the session**: the role is
+  read from the database for every check, so a change applies at once, also to connections and
+  tokens that exist. The rules are one class (`Roles` in `protocol`): the server decides with
+  it, the clients use the same methods only to hide what would be refused.
+* **Clients skip messages of a type they do not know**, so a newer server can tell about new
+  things without breaking them; the server stays strict towards clients.
+* **One client state for every user interface** (`Messenger` in `client-core`): chat list,
+  messages, unread counters, delivery states and reconnecting are implemented and tested once;
+  the JavaFX and terminal clients only show that state, and the Android client will do the same.
+* **History over REST, new messages over WebSocket**: a client connects the WebSocket first
+  and reads the history afterwards, so nothing falls between the two; a message that arrives
+  both ways is recognized by its id.
+* **Texts in resource files** (`messages.properties`, `messages_ru.properties`): the server
+  sends stable error codes, the clients translate them.

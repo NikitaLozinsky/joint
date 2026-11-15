@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.MessageType;
 import org.milk13.joint.protocol.message.Payload;
@@ -50,8 +51,9 @@ public final class JsonCodec {
     /**
      * Reads an envelope.
      *
-     * @throws ProtocolException if the JSON is malformed, a required field is missing,
-     *                           the type is unknown or the payload does not fit the type
+     * @throws UnknownMessageTypeException if the message has a type this version does not know
+     * @throws ProtocolException           if the JSON is malformed, a required field is missing
+     *                                     or the payload does not fit the type
      */
     public Envelope decode(String json) throws ProtocolException {
         JsonNode root;
@@ -66,7 +68,7 @@ public final class JsonCodec {
 
         String typeName = requiredText(root, "type");
         MessageType type = MessageType.fromWireName(typeName)
-                .orElseThrow(() -> new ProtocolException("Unknown message type: " + typeName));
+                .orElseThrow(() -> new UnknownMessageTypeException(typeName));
         String id = requiredText(root, "id");
         Instant timestamp = parseTimestamp(requiredText(root, "timestamp"));
 
@@ -99,6 +101,20 @@ public final class JsonCodec {
             return mapper.readValue(json, type);
         } catch (JsonProcessingException e) {
             throw new ProtocolException("Invalid JSON for " + type.getSimpleName(), e);
+        }
+    }
+
+    /** Reads a JSON array of protocol objects (for example the chat list). */
+    public <T> List<T> listFromJson(String json, Class<T> elementType) throws ProtocolException {
+        try {
+            List<T> list = mapper.readValue(json,
+                    mapper.getTypeFactory().constructCollectionType(List.class, elementType));
+            if (list == null) {
+                throw new ProtocolException("Expected a JSON array of " + elementType.getSimpleName());
+            }
+            return list;
+        } catch (JsonProcessingException e) {
+            throw new ProtocolException("Invalid JSON for a list of " + elementType.getSimpleName(), e);
         }
     }
 

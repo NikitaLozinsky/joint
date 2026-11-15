@@ -1,0 +1,406 @@
+/*
+ * The look of the Joint desktop client. Colours come from the Joint icon: cream, dark brown
+ * and orange. Every colour is defined once as a named colour on .root; the dark theme
+ * (.root.dark) only redefines those names.
+ */
+
+.root {
+    -joint-bg: #FBF6EE;
+    -joint-surface: #FFFFFF;
+    -joint-surface-alt: #F6EADB;
+    -joint-border: #EADFCF;
+    -joint-text: #2E1A12;
+    -joint-muted: #8A7468;
+    -joint-accent: #E8650A;
+    -joint-accent-strong: #C95506;
+    -joint-on-accent: #FFFFFF;
+    -joint-own: #FFE1C4;
+    -joint-other: #FFFFFF;
+    -joint-good: #2E9E5B;
+    -joint-bad: #C0392B;
+    -joint-notice: #FFF0D2;
+    -joint-shade: rgba(46, 26, 18, 0.45);
+
+    /* The standard controls (Modena) derive their colours from these. */
+    -fx-base: #F1E5D5;
+    -fx-background: -joint-bg;
+    -fx-control-inner-background: -joint-surface;
+    -fx-accent: -joint-accent;
+    -fx-focus-color: -joint-accent;
+    -fx-faint-focus-color: transparent;
+    -fx-selection-bar: -joint-surface-alt;
+    -fx-selection-bar-non-focused: -joint-surface-alt;
+
+    -fx-font-size: 14px;
+    -fx-background-color: -joint-bg;
+}
+
+.root.dark {
+    -joint-bg: #1D1511;
+    -joint-surface: #281E18;
+    -joint-surface-alt: #3A2B22;
+    -joint-border: #46352B;
+    -joint-text: #F6ECDF;
+    -joint-muted: #B8A496;
+    -joint-accent: #FF8A3D;
+    -joint-accent-strong: #FFA05E;
+    -joint-on-accent: #1D1511;
+    -joint-own: #6A3913;
+    -joint-other: #33261E;
+    -joint-good: #5CC98A;
+    -joint-bad: #FF7B6B;
+    -joint-notice: #4A3620;
+    -joint-shade: rgba(0, 0, 0, 0.6);
+
+    -fx-base: #33261E;
+}
+
+.label {
+    -fx-text-fill: -joint-text;
+}
+
+.muted {
+    -fx-text-fill: -joint-muted;
+}
+
+.small {
+    -fx-font-size: 12px;
+}
+
+.title {
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.heading {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.error-text {
+    -fx-text-fill: -joint-bad;
+}
+
+/* The logo has dark letters: in the dark theme it stands on a light tile. */
+.logo-tile {
+    -fx-background-radius: 22;
+    -fx-padding: 6;
+}
+
+.root.dark .logo-tile {
+    -fx-background-color: #FBF6EE;
+}
+
+/* --- icons (vector shapes, so they look the same on every system) --------------------------- */
+
+.icon {
+    -fx-fill: -joint-muted;
+}
+
+.primary .icon {
+    -fx-fill: -joint-on-accent;
+}
+
+/* --- buttons ---------------------------------------------------------------------------------- */
+
+.button {
+    -fx-background-color: -joint-surface-alt;
+    -fx-background-radius: 10;
+    -fx-background-insets: 0;
+    -fx-text-fill: -joint-text;
+    -fx-padding: 8 16 8 16;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: -joint-border;
+}
+
+.button:focused {
+    -fx-border-color: -joint-accent;
+    -fx-border-radius: 10;
+    -fx-border-insets: -1;
+}
+
+.button.primary {
+    -fx-background-color: -joint-accent;
+    -fx-text-fill: -joint-on-accent;
+    -fx-font-weight: bold;
+}
+
+.button.primary:hover {
+    -fx-background-color: -joint-accent-strong;
+}
+
+.button.ghost {
+    -fx-background-color: transparent;
+    -fx-padding: 6;
+}
+
+.button.ghost:hover {
+    -fx-background-color: -joint-surface-alt;
+}
+
+.button.danger {
+    -fx-text-fill: -joint-bad;
+}
+
+.button:disabled {
+    -fx-opacity: 0.5;
+}
+
+.hyperlink {
+    -fx-text-fill: -joint-accent;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+}
+
+/* --- text input ------------------------------------------------------------------------------- */
+
+.text-field, .password-field, .text-area {
+    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 10, 9;
+    -fx-text-fill: -joint-text;
+    -fx-prompt-text-fill: -joint-muted;
+    -fx-highlight-fill: -joint-accent;
+    -fx-highlight-text-fill: -joint-on-accent;
+    -fx-padding: 8 12 8 12;
+}
+
+.text-field:focused, .password-field:focused, .text-area:focused {
+    -fx-background-color: -joint-accent, -joint-surface;
+}
+
+.text-area .content {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.text-area .scroll-pane, .text-area .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+
+.choice-box {
+    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 10, 9;
+    -fx-padding: 3 6 3 6;
+}
+
+.choice-box .label {
+    -fx-text-fill: -joint-text;
+}
+
+.check-box {
+    -fx-text-fill: -joint-text;
+}
+
+/* --- cards of the start screens ---------------------------------------------------------------- */
+
+.card {
+    -fx-background-color: -joint-surface;
+    -fx-background-radius: 18;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 18;
+    -fx-padding: 28;
+    -fx-effect: dropshadow(gaussian, rgba(46, 26, 18, 0.12), 24, 0, 0, 6);
+}
+
+.notice {
+    -fx-background-color: -joint-notice;
+    -fx-background-radius: 10;
+    -fx-padding: 8 12 8 12;
+}
+
+.details {
+    -fx-font-family: monospace;
+    -fx-font-size: 12px;
+}
+
+/* --- lists ------------------------------------------------------------------------------------- */
+
+.list-view {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.list-view .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -joint-text;
+    -fx-padding: 0;
+}
+
+.list-view.rows .list-cell {
+    -fx-padding: 3 8 3 8;
+}
+
+.row {
+    -fx-background-radius: 12;
+    -fx-padding: 8 10 8 10;
+}
+
+.list-view.rows .list-cell:filled:hover .row {
+    -fx-background-color: -joint-surface-alt;
+}
+
+.list-view.rows .list-cell:filled:selected .row {
+    -fx-background-color: -joint-surface-alt;
+}
+
+.scroll-bar {
+    -fx-background-color: transparent;
+    -fx-pref-width: 10;
+    -fx-pref-height: 10;
+}
+
+.scroll-bar .thumb {
+    -fx-background-color: -joint-border;
+    -fx-background-radius: 5;
+    -fx-background-insets: 2;
+}
+
+.scroll-bar .thumb:hover {
+    -fx-background-color: -joint-muted;
+}
+
+.scroll-bar .track, .scroll-bar .increment-button, .scroll-bar .decrement-button,
+.scroll-bar .increment-arrow, .scroll-bar .decrement-arrow {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+    -fx-shape: "";
+}
+
+/* --- main window ------------------------------------------------------------------------------- */
+
+.sidebar {
+    -fx-background-color: -joint-surface;
+    -fx-border-color: transparent -joint-border transparent transparent;
+}
+
+.sidebar-header {
+    -fx-padding: 14 12 10 14;
+}
+
+.conversation-header {
+    -fx-background-color: -joint-surface;
+    -fx-border-color: transparent transparent -joint-border transparent;
+    -fx-padding: 10 14 10 14;
+}
+
+.composer {
+    -fx-background-color: -joint-surface;
+    -fx-border-color: -joint-border transparent transparent transparent;
+    -fx-padding: 10 14 12 14;
+}
+
+.banner {
+    -fx-background-color: -joint-notice;
+    -fx-padding: 8 14 8 14;
+}
+
+.avatar {
+    -fx-background-radius: 100;
+}
+
+.avatar-letter {
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.badge {
+    -fx-background-color: -joint-accent;
+    -fx-background-radius: 100;
+    -fx-text-fill: -joint-on-accent;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-padding: 1 7 1 7;
+}
+
+/* A short word in a rounded frame: the role of a user. */
+.chip {
+    -fx-background-color: -joint-surface-alt;
+    -fx-background-radius: 100;
+    -fx-text-fill: -joint-text;
+    -fx-font-size: 12px;
+    -fx-padding: 2 9 2 9;
+}
+
+.dot {
+    -fx-background-radius: 100;
+    -fx-min-width: 9;
+    -fx-min-height: 9;
+    -fx-max-width: 9;
+    -fx-max-height: 9;
+    -fx-background-color: -joint-muted;
+}
+
+.dot.online {
+    -fx-background-color: -joint-good;
+}
+
+.dot.offline {
+    -fx-background-color: -joint-bad;
+}
+
+/* --- messages ---------------------------------------------------------------------------------- */
+
+.list-view.messages .list-cell {
+    -fx-padding: 2 14 2 14;
+}
+
+.list-view.messages .list-cell:selected, .list-view.messages .list-cell:focused {
+    -fx-background-color: transparent;
+}
+
+.bubble {
+    -fx-background-color: -joint-other;
+    -fx-background-radius: 16 16 16 4;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 16 16 16 4;
+    -fx-padding: 7 12 7 12;
+}
+
+.bubble.own {
+    -fx-background-color: -joint-own;
+    -fx-background-radius: 16 16 4 16;
+    -fx-border-color: transparent;
+}
+
+.bubble.failed {
+    -fx-border-color: -joint-bad;
+    -fx-border-radius: 16 16 4 16;
+}
+
+.bubble .author {
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+}
+
+.bubble .meta {
+    -fx-font-size: 11px;
+    -fx-text-fill: -joint-muted;
+}
+
+.day {
+    -fx-background-color: -joint-surface-alt;
+    -fx-background-radius: 100;
+    -fx-text-fill: -joint-muted;
+    -fx-font-size: 12px;
+    -fx-padding: 2 10 2 10;
+}
+
+/* --- overlay (settings, new chat, new group) ---------------------------------------------------- */
+
+.shade {
+    -fx-background-color: -joint-shade;
+}
+
+/* Not ".sheet": JavaFX uses that name inside every list, and the shadow would fall on all rows. */
+.overlay-sheet {
+    -fx-background-color: -joint-surface;
+    -fx-background-radius: 18;
+    -fx-padding: 22;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 30, 0, 0, 8);
+}

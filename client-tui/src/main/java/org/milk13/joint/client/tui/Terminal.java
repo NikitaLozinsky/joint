@@ -38,13 +38,17 @@ final class Terminal {
         return reader.readLine();
     }
 
-    /** Reads a password without echo when possible; returns {@code null} at the end of input. */
-    String readPassword(String prompt) throws IOException {
+    /**
+     * Reads a password without echo when possible; returns {@code null} at the end of input.
+     *
+     * @param visibleNote added to the prompt when the input cannot be hidden (no real terminal)
+     */
+    String readPassword(String prompt, String visibleNote) throws IOException {
         if (console != null) {
             char[] password = console.readPassword("%s", prompt);
             return password == null ? null : new String(password);
         }
-        return readLine(prompt + "(input is visible) ");
+        return readLine(prompt + visibleNote + " ");
     }
 
     /** Prints a whole line; safe to call from several threads. */

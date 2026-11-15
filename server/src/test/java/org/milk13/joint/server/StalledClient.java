@@ -41,7 +41,7 @@ final class StalledClient implements AutoCloseable {
         String auth = new JsonCodec().encode(Envelope.of(new AuthPayload(token)));
         out.write(maskedTextFrame(auth));
         out.flush();
-        // From now on nothing is read: the ack, the history and all messages pile up.
+        // From now on nothing is read: the ack and all messages pile up.
         return new StalledClient(socket);
     }
 

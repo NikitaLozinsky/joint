@@ -7,6 +7,8 @@ public enum MessageType {
 
     AUTH("auth", AuthPayload.class),
     CHAT_MESSAGE("chat.message", ChatMessagePayload.class),
+    CHAT_UPDATED("chat.updated", ChatUpdatedPayload.class),
+    USER_UPDATED("user.updated", UserUpdatedPayload.class),
     ACK("ack", AckPayload.class),
     ERROR("error", ErrorPayload.class);
 

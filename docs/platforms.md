@@ -7,15 +7,18 @@ repository.
 ## Module boundaries
 
 ```
-protocol          Java 17   shared by everything: message format, JsonCodec          (Android-safe, checked)
-client-core       Java 17   shared client logic: discovery, auth, chat connection,    (Android-safe, checked)
+protocol          Java 17   shared by everything: message format, REST bodies, JsonCodec  (Android-safe, checked)
+client-core       Java 17   shared client logic: Messenger (chats, messages, unread,     (Android-safe, checked)
+                            reconnect), JointApi, AuthClient, ChatConnection, discovery,
                             Transport interface (no HTTP/WebSocket implementation)
-client-jvm        Java 17   Transport for desktop JVMs (java.net.http) + heartbeat    (Linux, Windows, macOS)
+client-jvm        Java 17   for desktop JVMs: Transport on java.net.http + heartbeat,     (Linux, Windows, macOS)
+                            saved settings and session (files), English/Russian texts
 client-tui        Java 21   terminal client                                           (desktop)
 client-desktop    Java 21   JavaFX client                                             (desktop: Linux, Windows)
 server            Java 21   Spring Boot server                                        (any JVM)
 packaging/linux             per-user installation (XDG)                               (Linux only)
-client-android    (later)   Android app: UI + Transport implementation (e.g. OkHttp)  (Android)
+client-android    (later)   Android app: Compose UI + Transport (e.g. OkHttp) +       (Android)
+                            session in a Keystore-protected store + string resources
 packaging/windows (later)   e.g. jpackage app image / installer                       (Windows only)
 ```
 
@@ -45,6 +48,46 @@ Everything except `packaging-linux` and `lanSimulation` (both skip themselves on
 systems) builds the same way: `gradlew.bat build`. The JavaFX plugin picks the Windows
 JavaFX jars automatically. The CI workflow builds on `windows-latest`. **Not verified yet**:
 no Windows machine or CI run was available; the first CI run after a push is the check.
+
+## What an Android client gets from the shared code (stages 4 and 5)
+
+`Messenger` in `client-core` is the whole client state behind a user interface: connection
+with automatic reconnect, chat list with unread counters, loaded conversations, delivery
+states. It needs a `Transport`, an address, a user name and a token, and calls a listener on
+its own background thread. The desktop and terminal clients are thin layers over it; an
+Android client would wrap it in a `ViewModel` and show the same states with Compose. It uses
+only what the Android API 26 check allows (`ScheduledExecutorService`, `CompletableFuture`,
+`java.time`). What stays platform-specific, and exists only for desktop JVMs so far
+(`client-jvm`): the `Transport`, where the session token is stored, and the texts (Android
+uses string resources; the keys of `messages.properties` are the list to translate).
+
+Stage 5 added the roles to the same shared code, and it still passes the API 26 check:
+`Messenger.role()` with a listener call when the role changes, `Messenger.setRole(...)`, and
+`Roles` in `protocol`, whose methods say what to offer (`canStartChats`, `canWriteTo`,
+`canManageGroup`, `assignable`). An Android client shows and hides the same things the desktop
+client does without rules of its own.
+
+## The Android template project (found in November 2026, not built in stages 4 and 5)
+
+The template lies outside this repository, in `~/IdeaProjects/jointandroid`: one module
+`app`, Kotlin with Jetpack Compose, one screen "Hello Android", no network code.
+
+| Setting in the template | Value | For the move into this repository |
+|-------------------------|-------|-----------------------------------|
+| Android Gradle Plugin   | 9.1.1 | needs Gradle 9.3.1 or newer: this build has 9.6.0 |
+| Gradle wrapper          | 9.3.1 | not needed: the module uses this repository's wrapper |
+| Kotlin (Compose compiler plugin) | 2.0.21 | keep; declared in the Android module only |
+| `compileSdk` / `targetSdk` | 36.1 / 36 | installed on the developer's machine: platform `android-36.1`, build tools 36.0.0, 36.1.0, 37.0.0 |
+| `minSdk`                | 33    | a template default, not a decision; the shared code is checked against API 26, see risk 1 below |
+| Java level              | 11    | must be 17: the shared modules are compiled for Java 17 |
+| Application id          | `com.milk13.joint_android` | to decide (the Java packages here are `org.milk13.joint...`) |
+| Emulator                | AVD `Medium_Phone`, system image `android-37.0` | for `connectedCheck`; the server on the host is `10.0.2.2:8080` from inside the emulator |
+
+Not done in stage 4, and why: building the template or an Android module was not attempted,
+because the developer's machine had about 1 GB of free memory and a full swap during the
+session, while the Android Gradle Plugin and an emulator need several gigabytes. Nothing here
+is verified by a build; the table is what the files say. The template directory was not changed.
+Stage 5 (roles) did not touch Android either.
 
 ## Adding Android to the same build
 

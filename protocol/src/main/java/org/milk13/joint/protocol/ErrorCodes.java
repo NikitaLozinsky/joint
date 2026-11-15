@@ -2,21 +2,28 @@ package org.milk13.joint.protocol;
 
 /**
  * Machine-readable error codes used in {@code error} messages and in REST error responses.
- * Clients branch on the code; the accompanying text message is meant for humans.
+ * Clients branch on the code (and translate it for the user); the accompanying English text
+ * message is meant for logs and as a fallback.
  */
 public final class ErrorCodes {
 
     /** The request is malformed or fails validation (bad JSON, unknown type, empty text, ...). */
     public static final String BAD_REQUEST = "bad_request";
 
-    /** Missing, invalid or expired token, or wrong username/password. */
+    /** Missing, invalid, expired or revoked token, or wrong username/password. */
     public static final String UNAUTHORIZED = "unauthorized";
+
+    /**
+     * The user is known but may not do this: not a member of the chat, not the group's owner,
+     * or the user's role does not allow it (see {@link Roles}).
+     */
+    public static final String FORBIDDEN = "forbidden";
+
+    /** The chat or user does not exist. */
+    public static final String NOT_FOUND = "not_found";
 
     /** Registration with a username that already exists. */
     public static final String USERNAME_TAKEN = "username_taken";
-
-    /** A chat message addressed to a room that does not exist. */
-    public static final String UNKNOWN_ROOM = "unknown_room";
 
     /** Unexpected failure on the server. */
     public static final String INTERNAL_ERROR = "internal_error";
