@@ -44,7 +44,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionEstablished(WebSocketSession session) {
-        connections.put(session.getId(), new ClientConnection(session, codec));
+        connections.put(session.getId(), ClientConnection.open(session, codec));
         log.debug("Connection {} opened from {}", session.getId(), session.getRemoteAddress());
     }
 
