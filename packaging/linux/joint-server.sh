@@ -22,15 +22,26 @@ STATE_DIR="@STATE_DIR@"
 LOG="$STATE_DIR/server.log"
 PID_FILE="${XDG_RUNTIME_DIR:-$STATE_DIR}/joint-server.pid"
 
-server_args() { echo "--joint.data-dir=$DATA_DIR"; }
+prepare_server_args() {
+    SERVER_ARGS=("$@")
+    for arg in "$@"; do
+        if [[ "$arg" == --joint.data-dir=* ]]; then
+            DATA_DIR="${arg#--joint.data-dir=}"
+            [[ -n "$DATA_DIR" ]] || { echo "joint-server: --joint.data-dir needs a path" >&2; exit 2; }
+            return
+        fi
+    done
+    SERVER_ARGS=("--joint.data-dir=$DATA_DIR" "$@")
+}
 
 # Discovery is convenient but not guaranteed (packet filters, Wi-Fi), so always show the
 # addresses that clients can enter by hand.
 print_addresses() { # port
     echo "Clients can always connect with an address:"
     echo "  localhost:$1   (on this computer)"
+    echo "Other local interface addresses (if reachable from the client):"
     ip -4 -o addr show scope global 2> /dev/null | while read -r _ dev _ cidr _; do
-        echo "  ${cidr%/*}:$1   (from other devices, interface $dev)"
+        echo "  ${cidr%/*}:$1   (interface $dev)"
     done
 }
 
@@ -73,19 +84,21 @@ command="${1:-run}"
 [[ $# -gt 0 ]] && shift
 case "$command" in
     run)
+        prepare_server_args "$@"
         mkdir -p "$DATA_DIR"
         echo "Joint server: Ctrl+C or closing this window stops it. Data: $DATA_DIR"
         echo "Clients: localhost:<port> on this computer, or this computer's IP address and the port"
         echo "(default port 8080; 'ip -4 addr' shows the IP addresses)."
-        exec "$JAVA" -jar "$JAR" "$(server_args)" "$@"
+        exec "$JAVA" -jar "$JAR" "${SERVER_ARGS[@]}"
         ;;
     start)
+        prepare_server_args "$@"
         if pid="$(running_pid)"; then
             echo "Joint server is already running (PID $pid). Log: $LOG"
             exit 0
         fi
         mkdir -p "$DATA_DIR" "$STATE_DIR" "$(dirname "$PID_FILE")"
-        nohup "$JAVA" -jar "$JAR" "$(server_args)" "$@" > "$LOG" 2>&1 < /dev/null &
+        nohup "$JAVA" -jar "$JAR" "${SERVER_ARGS[@]}" > "$LOG" 2>&1 < /dev/null &
         echo $! > "$PID_FILE"
         # Wait until it is ready (or has failed), so that "start" means "can be used now".
         for _ in $(seq 1 60); do
