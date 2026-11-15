@@ -8,6 +8,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     implementation(project(":client-jvm"))
+    // The full-screen mode draws with Lanterna's screen layer (see screen/ScreenClient).
+    implementation(libs.lanterna)
     // JmDNS logs through SLF4J; slf4j-simple prints only warnings (see simplelogger.properties).
     runtimeOnly(libs.slf4j.simple)
 }

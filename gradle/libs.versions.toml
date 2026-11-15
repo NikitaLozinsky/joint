@@ -17,6 +17,8 @@ openjfx-plugin = "0.1.0"
 # JavaFX without a display, for the UI test (the version follows the JavaFX line above).
 openjfx-monocle = "21.0.2"
 junit = "6.0.3"
+# Full-screen terminal client: screen buffer, keys, terminal size (no dependencies of its own).
+lanterna = "3.1.5"
 # Android API compatibility check of the shared modules (no Android SDK needed):
 # animal-sniffer compares the compiled classes with the API list of an Android version.
 animalsniffer-plugin = "2.0.1"
@@ -48,6 +50,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
 openjfx-monocle = { module = "org.testfx:openjfx-monocle", version.ref = "openjfx-monocle" }
+lanterna = { module = "com.googlecode.lanterna:lanterna", version.ref = "lanterna" }
 
 # Android API 26 (Android 8.0) signature for animal-sniffer
 android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }
