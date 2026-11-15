@@ -61,8 +61,14 @@ public final class ServerDiscovery {
         }
     }
 
-    /** The servers found, plus the details of each interface. */
-    public record Result(List<ServerAddress> servers, List<InterfaceReport> interfaces, List<String> skipped) {
+    /**
+     * The servers found, plus the details of each interface.
+     *
+     * @param selfTest when nothing was found: whether this computer receives its own multicast
+     *                 packets (see {@link MulticastSelfTest}); empty otherwise
+     */
+    public record Result(List<ServerAddress> servers, List<InterfaceReport> interfaces, List<String> skipped,
+                         List<MulticastSelfTest.Check> selfTest) {
 
         /** A multi-line description for diagnostics (TUI {@code --discover}, test failures). */
         public String describe() {
@@ -78,14 +84,22 @@ public final class ServerDiscovery {
                 text.append("  skipped  ").append(reason).append('\n');
             }
             boolean anyError = interfaces.stream().anyMatch(report -> report.error() != null);
-            boolean nothingSeen = interfaces.stream().allMatch(report -> report.seen().isEmpty());
             if (servers.isEmpty() && anyError) {
                 text.append("Hint: 'Address already in use' means another program holds UDP port 5353 without\n"
                         + "      sharing it (check: ss -ulpn 'sport = :5353').\n");
-            } else if (servers.isEmpty() && nothingSeen && !interfaces.isEmpty()) {
-                text.append("Hint: no mDNS announcement arrived on any interface. Either no server is running in\n"
-                        + "      this network, or incoming multicast (UDP 5353) is blocked: by a firewall\n"
-                        + "      (ufw, firewalld, nftables), by Wi-Fi client isolation, or by a Docker bridge.\n");
+            }
+            if (!selfTest.isEmpty()) {
+                text.append("Multicast self-test (this computer sends a packet to itself on each interface):\n");
+                for (MulticastSelfTest.Check check : selfTest) {
+                    text.append("  ").append(check).append('\n');
+                }
+                for (String line : MulticastSelfTest.interpret(selfTest)) {
+                    text.append("  => ").append(line).append('\n');
+                }
+            }
+            if (servers.isEmpty()) {
+                text.append("Without discovery, connect with the server's address, e.g. localhost:8080 on the\n"
+                        + "server's own computer.\n");
             }
             return text.toString();
         }
@@ -104,7 +118,7 @@ public final class ServerDiscovery {
         LanAddresses.Scan scan = LanAddresses.scan();
         List<LanAddresses.LanAddress> addresses = scan.usable();
         if (addresses.isEmpty()) {
-            return new Result(List.of(), List.of(), scan.skipped());
+            return new Result(List.of(), List.of(), scan.skipped(), List.of());
         }
         ExecutorService executor = Executors.newFixedThreadPool(addresses.size());
         try {
@@ -127,7 +141,9 @@ public final class ServerDiscovery {
                 reports.add(report);
                 found.addAll(report.resolved());
             }
-            return new Result(new ArrayList<>(found), reports, scan.skipped());
+            // Nothing found: check whether multicast works on this computer at all.
+            List<MulticastSelfTest.Check> selfTest = found.isEmpty() ? MulticastSelfTest.run() : List.of();
+            return new Result(new ArrayList<>(found), reports, scan.skipped(), selfTest);
         } finally {
             executor.shutdownNow();
         }

@@ -32,6 +32,8 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
     testRuntimeOnly(libs.junit.platform.launcher)
+    // Shows JmDNS warnings in the test output (see src/test/resources/simplelogger.properties).
+    testRuntimeOnly(libs.slf4j.simple)
 }
 
 // Network check: real mDNS on this machine's interfaces (needs multicast; not part of build).
