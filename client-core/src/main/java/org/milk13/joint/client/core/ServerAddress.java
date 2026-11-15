@@ -33,7 +33,8 @@ public record ServerAddress(String name, String host, int port) {
      */
     public static ServerAddress parse(String text) {
         String input = text == null ? "" : text.strip();
-        if (input.isEmpty() || input.contains("/") || input.contains("@") || input.contains(" ")) {
+        // "host:" has a colon but no port number; java.net.URI would silently treat it as "no port".
+        if (input.isEmpty() || input.endsWith(":") || input.contains("/") || input.contains("@") || input.contains(" ")) {
             throw invalid(text);
         }
         URI uri;
