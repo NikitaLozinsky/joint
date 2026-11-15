@@ -18,6 +18,11 @@ import org.springframework.stereotype.Service;
  * <p>{@link #join} and {@link #post} are {@code synchronized} on the same object. Because of
  * that, a message is either already in the history a joining client receives, or it is posted
  * after the client joined and is delivered live: never both, never neither.
+ *
+ * <p>Inside the lock, messages are only put into each client's outbox
+ * ({@link ClientConnection#send} does not wait for the network), so a client that does not read
+ * cannot hold up the room. Each outbox is sent in order, so the order of the history and of new
+ * messages is the same for every client.
  */
 @Service
 public class ChatService {
@@ -39,7 +44,7 @@ public class ChatService {
         for (ChatMessagePayload message : repository.findRecentMessages(roomId, HISTORY_LIMIT)) {
             client.send(Envelope.of(message));
         }
-        // A send fails (and closes the connection) when the client cannot receive.
+        // The client may have disconnected meanwhile.
         if (client.isOpen()) {
             members.add(client);
         }
@@ -64,8 +69,8 @@ public class ChatService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         ChatMessagePayload stored = repository.insertMessage(roomId, room, author, text, now);
         Envelope envelope = Envelope.of(stored);
-        // Iterate over a copy: when a send fails, the connection is closed, and closing calls
-        // leave() on this same thread, which removes the member from the set.
+        // Iterate over a copy, so that closing a connection (which calls leave()) can never
+        // change the set while it is being iterated.
         for (ClientConnection member : List.copyOf(members)) {
             member.send(envelope);
         }
