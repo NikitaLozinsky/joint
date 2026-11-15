@@ -2,18 +2,64 @@ package org.milk13.joint.client.desktop;
 
 import javafx.application.Application;
 import javafx.scene.Scene;
-import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
+import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.protocol.api.AuthResponse;
 
-/** JavaFX desktop client. Skeleton only: the real UI is built in a later step. */
+/**
+ * JavaFX desktop client: choose a server, log in or register, chat in #general.
+ *
+ * <p>All network work runs in the background ({@link Background}); the views only change the
+ * UI on the JavaFX application thread.
+ */
 public class JointDesktopApp extends Application {
+
+    private final JdkTransport transport = new JdkTransport();
+    private final Background background = new Background();
+    private Scene scene;
+    private ChatView chatView;
 
     @Override
     public void start(Stage stage) {
-        Label placeholder = new Label("Joint desktop client: not implemented yet");
+        scene = new Scene(new StackPane(), 760, 540);
         stage.setTitle("Joint");
-        stage.setScene(new Scene(new StackPane(placeholder), 480, 320));
+        stage.setScene(scene);
+        showServerSelection();
         stage.show();
+    }
+
+    /** Called by JavaFX when the window is closed: close the connection properly. */
+    @Override
+    public void stop() {
+        if (chatView != null) {
+            chatView.closeAndWait();
+        }
+        background.shutdown();
+    }
+
+    Scene scene() {
+        return scene;
+    }
+
+    private void showServerSelection() {
+        ServerView view = new ServerView(background, this::showLogin);
+        scene.setRoot(view);
+        view.search();
+    }
+
+    private void showLogin(ServerAddress server) {
+        scene.setRoot(new LoginView(transport, background, server,
+                session -> showChat(server, session), this::showServerSelection));
+    }
+
+    private void showChat(ServerAddress server, AuthResponse session) {
+        chatView = new ChatView(transport, background, server, session, () -> {
+            chatView = null;
+            showServerSelection();
+        });
+        scene.setRoot(chatView);
+        chatView.connect();
     }
 }
