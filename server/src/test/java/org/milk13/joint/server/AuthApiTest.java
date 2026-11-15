@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,11 +43,13 @@ class AuthApiTest {
     @Autowired
     JdbcClient jdbc;
 
+    final JdkTransport transport = new JdkTransport();
+
     AuthClient client;
 
     @BeforeEach
     void createClient() {
-        client = new AuthClient(new ServerAddress("test", "localhost", port));
+        client = new AuthClient(transport, new ServerAddress("test", "localhost", port));
     }
 
     @Test

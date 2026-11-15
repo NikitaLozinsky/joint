@@ -1,10 +1,8 @@
 package org.milk13.joint.client.core;
 
 import java.io.IOException;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.ProtocolException;
@@ -17,16 +15,12 @@ public final class AuthClient {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
-    private final HttpClient http;
+    private final Transport transport;
     private final ServerAddress server;
     private final JsonCodec codec = new JsonCodec();
 
-    public AuthClient(ServerAddress server) {
-        this(Http.newClient(), server);
-    }
-
-    public AuthClient(HttpClient http, ServerAddress server) {
-        this.http = http;
+    public AuthClient(Transport transport, ServerAddress server) {
+        this.transport = transport;
         this.server = server;
     }
 
@@ -42,13 +36,7 @@ public final class AuthClient {
     }
 
     private AuthResponse post(String path, AuthRequest body) throws ApiException, IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(server.httpUri(path))
-                .timeout(TIMEOUT)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(codec.toJson(body)))
-                .build();
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-
+        Transport.HttpResult response = transport.postJson(server.httpUri(path), codec.toJson(body), TIMEOUT);
         try {
             if (response.statusCode() / 100 == 2) {
                 return codec.fromJson(response.body(), AuthResponse.class);

@@ -1,4 +1,4 @@
-package org.milk13.joint.client.core;
+package org.milk13.joint.client.jvm;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.milk13.joint.client.core.ServerAddress;
 
 /**
  * A minimal WebSocket server for tests (RFC 6455, text frames only). It accepts one connection
@@ -109,6 +110,12 @@ final class FakeWebSocketServer implements AutoCloseable {
 
         void sendText(String text) throws IOException {
             sendFrame(0x81, text.getBytes(StandardCharsets.UTF_8));
+        }
+
+        /** Sends one text message split into two frames (text frame + continuation frame). */
+        void sendFragmentedText(String first, String second) throws IOException {
+            sendFrame(0x01, first.getBytes(StandardCharsets.UTF_8));  // FIN=0, opcode 1 (text)
+            sendFrame(0x80, second.getBytes(StandardCharsets.UTF_8)); // FIN=1, opcode 0 (continuation)
         }
 
         void sendClose(int code) throws IOException {

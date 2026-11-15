@@ -15,6 +15,10 @@ slf4j = "2.0.20"
 javafx = "21.0.13"
 openjfx-plugin = "0.1.0"
 junit = "6.0.3"
+# Android API compatibility check of the shared modules (no Android SDK needed):
+# animal-sniffer compares the compiled classes with the API list of an Android version.
+animalsniffer-plugin = "2.0.1"
+gummy-bears = "0.16.0"
 assertj = "3.27.7"
 
 [libraries]
@@ -40,6 +44,10 @@ junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 
+# Android API 26 (Android 8.0) signature for animal-sniffer
+android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }
+
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 javafx = { id = "org.openjfx.javafxplugin", version.ref = "openjfx-plugin" }
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalsniffer-plugin" }

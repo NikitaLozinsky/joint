@@ -1,14 +1,25 @@
 plugins {
     `java-library`
+    alias(libs.plugins.animalsniffer)
 }
 
 // Shared with the future Android client: Java 17 API only, no Spring, JavaFX or desktop libraries.
-// HTTP and WebSocket use java.net.http from the JDK.
+// HTTP and WebSocket are behind the Transport interface; the JDK implementation is in client-jvm.
 tasks.withType<JavaCompile>().configureEach {
     options.release = 17
 }
 
+// Fails the build if the main code uses a Java API that Android 8.0 (API 26) does not have.
+// --release 17 alone does not ensure that: Android implements only part of the Java library.
+animalsniffer {
+    sourceSets = listOf(project.sourceSets.main.get())
+    // Records: Android's D8 compiler rewrites java.lang.Record for older Android versions.
+    // (Open risk for Jackson, see docs/platforms.md.)
+    ignore("java.lang.Record")
+}
+
 dependencies {
+    signature(libs.android.api.signature) { artifact { type = "signature" } }
     api(project(":protocol"))
     implementation(libs.jmdns)
 

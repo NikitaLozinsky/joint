@@ -1,15 +1,14 @@
 package org.milk13.joint.client.core;
 
 import java.io.IOException;
-import java.net.http.HttpClient;
-import java.net.http.WebSocket;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.milk13.joint.client.core.transport.Transport;
+import org.milk13.joint.client.core.transport.WebSocketChannel;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.ProtocolException;
@@ -21,10 +20,10 @@ import org.milk13.joint.protocol.message.ErrorPayload;
 import org.milk13.joint.protocol.message.Payload;
 
 /**
- * An authenticated WebSocket connection to the chat, based on {@code java.net.http.WebSocket}.
+ * An authenticated WebSocket connection to the chat.
  *
  * <pre>
- * try (ChatConnection chat = ChatConnection.open(server, token, listener)) {
+ * try (ChatConnection chat = ChatConnection.open(transport, server, token, listener)) {
  *     chat.sendMessage("Hello");
  * }
  * </pre>
@@ -36,44 +35,38 @@ public final class ChatConnection implements AutoCloseable {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
-    private final WebSocket webSocket;
+    private final WebSocketChannel channel;
     private final JsonCodec codec;
 
-    private ChatConnection(WebSocket webSocket, JsonCodec codec) {
-        this.webSocket = webSocket;
+    private ChatConnection(WebSocketChannel channel, JsonCodec codec) {
+        this.channel = channel;
         this.codec = codec;
-    }
-
-    public static ChatConnection open(ServerAddress server, String token, ChatListener listener)
-            throws ApiException, IOException, InterruptedException {
-        return open(Http.newClient(), server, token, listener);
     }
 
     /**
      * Connects and authenticates.
      *
      * @throws ApiException if the server rejects the token
-     * @throws IOException  if the server cannot be reached or does not answer in time
+     * @throws IOException  if the server cannot be reached, answers with something invalid,
+     *                      closes the connection or does not answer in time
      */
-    public static ChatConnection open(HttpClient http, ServerAddress server, String token, ChatListener listener)
+    public static ChatConnection open(Transport transport, ServerAddress server, String token, ChatListener listener)
             throws ApiException, IOException, InterruptedException {
         JsonCodec codec = new JsonCodec();
         Envelope auth = Envelope.of(new AuthPayload(token));
         Receiver receiver = new Receiver(codec, listener, auth.id());
 
-        WebSocket webSocket = await(http.newWebSocketBuilder()
-                .connectTimeout(TIMEOUT)
-                .buildAsync(server.webSocketUri(), receiver), "connect to " + server);
-        ChatConnection connection = new ChatConnection(webSocket, codec);
+        WebSocketChannel channel = transport.openWebSocket(server.webSocketUri(), TIMEOUT, receiver);
+        ChatConnection connection = new ChatConnection(channel, codec);
         try {
             connection.send(auth);
-            Optional<ErrorPayload> rejection = await(receiver.authResult, "authenticate");
+            Optional<ErrorPayload> rejection = await(receiver.authResult);
             if (rejection.isPresent()) {
                 throw new ApiException(rejection.get().code(), rejection.get().message());
             }
             return connection;
         } catch (ApiException | IOException | InterruptedException e) {
-            webSocket.abort();
+            channel.abort();
             throw e;
         }
     }
@@ -90,63 +83,47 @@ public final class ChatConnection implements AutoCloseable {
     }
 
     public boolean isOpen() {
-        return !webSocket.isInputClosed() && !webSocket.isOutputClosed();
+        return channel.isOpen();
     }
 
     /** Closes the connection normally (WebSocket status 1000). */
     @Override
     public void close() {
-        if (webSocket.isOutputClosed()) {
-            return;
-        }
-        try {
-            webSocket.sendClose(WebSocket.NORMAL_CLOSURE, "bye").get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            webSocket.abort();
-        } catch (ExecutionException | TimeoutException e) {
-            webSocket.abort();
-        }
+        channel.close();
     }
 
-    /**
-     * java.net.http allows only one outstanding send at a time, so sending is synchronized and
-     * waits until the message has been handed to the network.
-     */
-    private synchronized void send(Envelope envelope) throws IOException, InterruptedException {
-        await(webSocket.sendText(codec.encode(envelope), true), "send a message");
+    private void send(Envelope envelope) throws IOException, InterruptedException {
+        channel.send(codec.encode(envelope));
     }
 
-    /** Waits for a future and turns its failure into the matching checked exception. */
-    private static <T> T await(CompletableFuture<T> future, String action) throws IOException, InterruptedException {
+    private static <T> T await(CompletableFuture<T> future) throws IOException, InterruptedException {
         try {
             return future.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            future.cancel(true);
-            throw new IOException("Timed out trying to " + action);
+            throw new IOException("Timed out waiting for the server to accept the token");
         } catch (ExecutionException e) {
-            throw new IOException("Could not " + action + ": " + e.getCause().getMessage(), e.getCause());
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException) {
+                throw (IOException) cause;
+            }
+            throw new IOException("Could not authenticate: " + cause.getMessage(), cause);
         }
     }
 
-    /**
-     * Receives WebSocket events from java.net.http. The JDK calls these methods one at a time,
-     * and delivers the next message only after {@code request(1)}.
-     */
-    private static final class Receiver implements WebSocket.Listener {
+    /** Turns WebSocket events into protocol events for the {@link ChatListener}. */
+    private static final class Receiver implements WebSocketChannel.Listener {
 
         private final JsonCodec codec;
         private final ChatListener listener;
         private final String authId;
         /**
          * Completed when the server answers the {@code auth} message: with an empty Optional for
-         * {@code ack}, or with the {@code error} the server sent. Fails if the connection breaks.
+         * {@code ack}, or with the {@code error} the server sent. Fails if the connection breaks
+         * or the server sends something that is not a protocol message.
          */
         final CompletableFuture<Optional<ErrorPayload>> authResult = new CompletableFuture<>();
         /** Set once the server accepted the token; before that, the listener gets no events. */
         private volatile boolean authenticated;
-        /** A long message can arrive in several parts; they are collected here. */
-        private final StringBuilder buffer = new StringBuilder();
 
         Receiver(JsonCodec codec, ChatListener listener, String authId) {
             this.codec = codec;
@@ -155,41 +132,7 @@ public final class ChatConnection implements AutoCloseable {
         }
 
         @Override
-        public void onOpen(WebSocket webSocket) {
-            webSocket.request(1);
-        }
-
-        @Override
-        public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
-            buffer.append(data);
-            if (last) {
-                String json = buffer.toString();
-                buffer.setLength(0);
-                dispatch(json);
-            }
-            webSocket.request(1);
-            return null;
-        }
-
-        @Override
-        public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            String text = "Connection closed (" + statusCode + (reason.isEmpty() ? "" : ": " + reason) + ")";
-            authResult.completeExceptionally(new IOException(text));
-            if (authenticated) {
-                listener.onDisconnected(text);
-            }
-            return null;
-        }
-
-        @Override
-        public void onError(WebSocket webSocket, Throwable error) {
-            authResult.completeExceptionally(error);
-            if (authenticated) {
-                listener.onDisconnected("Connection failed: " + error);
-            }
-        }
-
-        private void dispatch(String json) {
+        public void onText(String json) {
             Envelope envelope;
             try {
                 envelope = codec.decode(json);
@@ -204,16 +147,18 @@ public final class ChatConnection implements AutoCloseable {
                 return;
             }
             Payload payload = envelope.payload();
-            if (payload instanceof ChatMessagePayload message) {
-                listener.onMessage(message);
-            } else if (payload instanceof AckPayload ack) {
+            if (payload instanceof ChatMessagePayload) {
+                listener.onMessage((ChatMessagePayload) payload);
+            } else if (payload instanceof AckPayload) {
+                AckPayload ack = (AckPayload) payload;
                 if (authId.equals(ack.ref())) {
                     authenticated = true;
                     authResult.complete(Optional.empty());
                 } else {
                     listener.onAck(ack);
                 }
-            } else if (payload instanceof ErrorPayload error) {
+            } else if (payload instanceof ErrorPayload) {
+                ErrorPayload error = (ErrorPayload) payload;
                 if (authId.equals(error.ref())) {
                     authResult.complete(Optional.of(error));
                 } else {
@@ -221,6 +166,23 @@ public final class ChatConnection implements AutoCloseable {
                 }
             }
             // AuthPayload is never sent by the server; ignore it.
+        }
+
+        @Override
+        public void onClosed(int statusCode, String reason) {
+            String text = "Connection closed (" + statusCode + (reason.isEmpty() ? "" : ": " + reason) + ")";
+            authResult.completeExceptionally(new IOException(text));
+            if (authenticated) {
+                listener.onDisconnected(text);
+            }
+        }
+
+        @Override
+        public void onFailure(Throwable error) {
+            authResult.completeExceptionally(new IOException("Connection failed: " + error, error));
+            if (authenticated) {
+                listener.onDisconnected("Connection failed: " + error);
+            }
         }
     }
 }

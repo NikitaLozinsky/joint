@@ -2,6 +2,7 @@ plugins {
     // Declared once here (not applied) so that all modules load these plugins from one classpath.
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.javafx) apply false
+    alias(libs.plugins.animalsniffer) apply false
 }
 
 subprojects {
