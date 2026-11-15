@@ -19,6 +19,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.scene.image.PixelReader;
+import javafx.scene.image.ImageView;
 import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
 import javax.imageio.ImageIO;
@@ -81,6 +82,8 @@ class DesktopUiTest {
         try {
             // 1. Server selection: mDNS is off for this server, so the search finds nothing.
             waitUntil("search finished", () -> !button(app, "searchAgain").isDisabled());
+            assertThat(onFx(() -> stage.getIcons().getFirst().getWidth())).isEqualTo(256);
+            assertThat(onFx(() -> ((ImageView) node(app, "jointLogo")).getImage().isError())).isFalse();
             screenshot(app, "1-server-selection");
             onFx(() -> {
                 ((TextField) node(app, "address")).setText("localhost:" + port);
@@ -90,6 +93,7 @@ class DesktopUiTest {
 
             // 2. Login screen: register a new user.
             waitUntil("login screen", () -> node(app, "username") != null);
+            assertThat(onFx(() -> ((ImageView) node(app, "jointLogo")).getImage().isError())).isFalse();
             onFx(() -> {
                 ((TextField) node(app, "username")).setText("desktop-user");
                 ((TextField) node(app, "password")).setText("password-1");

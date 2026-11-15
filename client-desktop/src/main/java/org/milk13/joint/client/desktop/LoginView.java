@@ -1,6 +1,7 @@
 package org.milk13.joint.client.desktop;
 
 import java.util.function.Consumer;
+import javafx.geometry.Pos;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -35,6 +36,8 @@ final class LoginView extends VBox {
 
         Label title = new Label("Log in to " + server);
         title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+        HBox header = new HBox(16, Branding.logoView(180), title);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         username.setId("username");
         username.setPromptText("3-32 characters: letters, digits, . _ -");
@@ -61,7 +64,7 @@ final class LoginView extends VBox {
 
         setSpacing(12);
         setPadding(new Insets(16));
-        getChildren().addAll(title, form, new HBox(8, login, register, back),
+        getChildren().addAll(header, form, new HBox(8, login, register, back),
                 new Label("New here? Choose a name and a password and press Register."), message);
     }
 

@@ -40,7 +40,7 @@ tasks.register<Exec>("buildAndInstall") {
     inputs.files(serverJar)
     val jar = serverJar
     val installScript = layout.projectDirectory.file("install.sh")
-    val icon = layout.projectDirectory.file("joint.svg")
+    val icon = rootProject.layout.projectDirectory.file("branding/joint-icon-256.png")
     argumentProviders.add(CommandLineArgumentProvider {
         listOf(installScript.asFile.absolutePath,
             "--desktop", desktopDist.asFile.absolutePath,

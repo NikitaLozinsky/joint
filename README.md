@@ -1,5 +1,7 @@
 # Joint
 
+<img src="branding/joint-logo.jpg" alt="Joint logo" width="220">
+
 Joint is an autonomous communication and task management system for software development
 teams in local networks. It works without internet access: clients find the server in the
 local network automatically (mDNS), or the user enters its address.
@@ -12,6 +14,9 @@ integration, TLS and end-to-end encryption are not implemented yet: see
 
 **Try it on Linux:** [`docs/quickstart-linux.md`](docs/quickstart-linux.md)
 (build → install → start the server → open both clients → send a message → uninstall).
+
+The original icon and logo are in [`branding/`](branding/). The 256 px icon is used by the
+desktop window and Linux application menu; the terminal client shows an ASCII logo on startup.
 
 ## Requirements
 

@@ -2,6 +2,7 @@ package org.milk13.joint.client.desktop;
 
 import java.time.Duration;
 import java.util.function.Consumer;
+import javafx.geometry.Pos;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,6 +35,8 @@ final class ServerView extends VBox {
 
         Label title = new Label("Choose a Joint server");
         title.setStyle("-fx-font-size: 18px; -fx-font-weight: bold;");
+        HBox header = new HBox(14, Branding.logoView(96), title);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         servers.setId("servers");
         servers.setPlaceholder(placeholder);
@@ -73,7 +76,7 @@ final class ServerView extends VBox {
         setSpacing(10);
         setPadding(new Insets(16));
         getChildren().addAll(
-                title,
+                header,
                 new Label("Servers in the local network:"),
                 servers,
                 new HBox(8, connectSelected, searchAgain),

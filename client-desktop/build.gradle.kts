@@ -19,6 +19,11 @@ dependencies {
     runtimeOnly(libs.slf4j.simple)
 }
 
+// Shared original artwork is kept at the project root for future platform clients.
+sourceSets.main {
+    resources.srcDir(rootProject.layout.projectDirectory.dir("branding"))
+}
+
 application {
     mainClass = "org.milk13.joint.client.desktop.DesktopLauncher"
     applicationName = "joint-desktop"
