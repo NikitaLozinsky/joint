@@ -20,4 +20,8 @@ include(
     "server",
     "client-tui",
     "client-desktop",
+    "packaging-linux",
 )
+
+// Packaging lives under packaging/<platform>; the project name keeps task paths short.
+project(":packaging-linux").projectDir = file("packaging/linux")
