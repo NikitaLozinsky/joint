@@ -7,7 +7,7 @@
 #   ~/.local/share/joint/uninstall.sh               removes everything installed here
 #   ~/.local/bin/{joint,joint-tui,joint-server}     commands              ($XDG_BIN_HOME)
 #   ~/.local/share/applications/joint*.desktop      application menu entries
-#   ~/.local/share/icons/hicolor/scalable/apps/joint.svg
+#   ~/.local/share/icons/hicolor/256x256/apps/joint.png
 #   ~/.local/state/joint/server.log                 log of "joint-server start" ($XDG_STATE_HOME)
 #
 # Running it again updates the programs; the server data is kept.
@@ -36,7 +36,7 @@ STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 BIN_HOME="${XDG_BIN_HOME:-$HOME/.local/bin}"
 JOINT_HOME="$DATA_HOME/joint"
 APPS_DIR="$DATA_HOME/applications"
-ICON_DIR="$DATA_HOME/icons/hicolor/scalable/apps"
+ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 mkdir -p "$JOINT_HOME" "$BIN_HOME" "$APPS_DIR" "$ICON_DIR" "$STATE_HOME/joint"
@@ -75,8 +75,9 @@ sed -e "s|@JAVA_HOME@|$JAVA_HOME_DIR|g" -e "s|@JOINT_HOME@|$JOINT_HOME|g" -e "s|
     "$SCRIPT_DIR/joint-server.sh" > "$BIN_HOME/joint-server"
 chmod 755 "$BIN_HOME/joint-server"
 
-# 3. Application menu entries and icon.
-cp "$ICON_SRC" "$ICON_DIR/joint.svg"
+# 3. Application menu entries and icon. Remove the SVG installed by older Joint versions.
+cp "$ICON_SRC" "$ICON_DIR/joint.png"
+rm -f -- "$DATA_HOME/icons/hicolor/scalable/apps/joint.svg"
 cat > "$APPS_DIR/joint.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
@@ -112,7 +113,7 @@ $BIN_HOME/joint-tui
 $BIN_HOME/joint-server
 $APPS_DIR/joint.desktop
 $APPS_DIR/joint-server.desktop
-$ICON_DIR/joint.svg
+$ICON_DIR/joint.png
 FILES
 
 echo "Joint installed for $(id -un):"

@@ -26,6 +26,7 @@ public class JointDesktopApp extends Application {
     public void start(Stage stage) {
         scene = new Scene(new StackPane(), 760, 540);
         stage.setTitle("Joint");
+        stage.getIcons().add(Branding.icon());
         stage.setScene(scene);
         stage.setMinWidth(520);
         stage.setMinHeight(400);

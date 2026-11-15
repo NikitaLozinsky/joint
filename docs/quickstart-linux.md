@@ -19,7 +19,7 @@ This compiles everything, runs all unit and integration tests (about 30 s) and t
 | desktop client, terminal client, server | `~/.local/share/joint/app/` |
 | commands `joint`, `joint-tui`, `joint-server` | `~/.local/bin/` |
 | menu entries **Joint** and **Joint Server (local)** | `~/.local/share/applications/` |
-| icon | `~/.local/share/icons/hicolor/scalable/apps/joint.svg` |
+| icon | `~/.local/share/icons/hicolor/256x256/apps/joint.png` |
 | server data (SQLite) | `~/.local/share/joint/server-data/` |
 | server log (background mode) | `~/.local/state/joint/server.log` |
 
