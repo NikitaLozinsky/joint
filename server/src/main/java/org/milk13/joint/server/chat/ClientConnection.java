@@ -27,7 +27,7 @@ import org.springframework.web.socket.WebSocketSession;
  * few stalled clients could block all virtual threads. One thread per connection is fine for a
  * team in a local network.
  */
-public class ClientConnection {
+public final class ClientConnection {
 
     private static final Logger log = LoggerFactory.getLogger(ClientConnection.class);
 
@@ -41,14 +41,26 @@ public class ClientConnection {
     private final WebSocketSession session;
     private final JsonCodec codec;
     private final BlockingQueue<Outgoing> outbox = new LinkedBlockingQueue<>(OUTBOX_LIMIT);
-    private final Thread sender;
+    /** Set by {@link #open} right after construction, before the object is shared. */
+    private Thread sender;
     /** {@code null} until the client has sent a valid {@code auth} message. */
     private volatile User user;
 
-    public ClientConnection(WebSocketSession session, JsonCodec codec) {
+    private ClientConnection(WebSocketSession session, JsonCodec codec) {
         this.session = session;
         this.codec = codec;
-        this.sender = Thread.ofPlatform().daemon().name("joint-sender-" + session.getId()).start(this::sendLoop);
+    }
+
+    /**
+     * Creates the connection and starts its sender thread. The thread is started only after the
+     * object is completely built (starting it in the constructor would let the thread see a
+     * half-initialized object).
+     */
+    public static ClientConnection open(WebSocketSession session, JsonCodec codec) {
+        ClientConnection connection = new ClientConnection(session, codec);
+        connection.sender = Thread.ofPlatform().daemon().name("joint-sender-" + session.getId())
+                .start(connection::sendLoop);
+        return connection;
     }
 
     public boolean isOpen() {
