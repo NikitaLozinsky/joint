@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.AuthClient;
@@ -27,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * One client stops reading (frozen device, stalled network). The others must still get every
  * message promptly and in order.
  */
+@Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
 @Import(SlowReceiverTest.SmallSendBuffer.class)
 @DirtiesContext

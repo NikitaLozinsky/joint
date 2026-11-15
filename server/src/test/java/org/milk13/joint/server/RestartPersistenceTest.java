@@ -3,6 +3,7 @@ package org.milk13.joint.server;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Path;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.AuthClient;
@@ -14,6 +15,7 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /** Users and messages are still there after the server is stopped and started again. */
+@Tag("integration")
 class RestartPersistenceTest {
 
     @TempDir

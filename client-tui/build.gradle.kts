@@ -21,3 +21,24 @@ application {
 tasks.named<JavaExec>("run") {
     standardInput = System.`in`
 }
+
+// The server JAR, for the multi-process test (Spring Boot publishes it as "bootArchives").
+val serverJar = configurations.create("serverJar") {
+    isCanBeConsumed = false
+}
+
+dependencies {
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.assertj.core)
+    testImplementation(testFixtures(project(":client-jvm")))
+    testRuntimeOnly(libs.junit.platform.launcher)
+    serverJar(project(path = ":server", configuration = "bootArchives"))
+}
+
+// TuiProcessTest (tag "integration") starts the server JAR and two TUI processes.
+tasks.named<Test>("integrationTest") {
+    inputs.files(serverJar)
+    val jar = serverJar
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Djoint.serverJar=${jar.singleFile}") })
+}
