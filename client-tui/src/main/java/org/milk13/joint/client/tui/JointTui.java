@@ -10,6 +10,7 @@ import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -28,6 +29,7 @@ public final class JointTui {
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.systemDefault());
 
     private final Terminal terminal;
+    private final JdkTransport transport = new JdkTransport();
     /** Set when the user leaves, so that the closed connection is not reported as an error. */
     private volatile boolean quitting;
 
@@ -119,7 +121,7 @@ public final class JointTui {
 
     /** Registers or logs in; returns {@code null} at end of input. */
     private AuthResponse logIn(ServerAddress server) throws IOException, InterruptedException {
-        AuthClient auth = new AuthClient(server);
+        AuthClient auth = new AuthClient(transport, server);
         while (true) {
             String action = terminal.readLine("(l)og in or (r)egister? ");
             if (action == null) {
@@ -149,7 +151,7 @@ public final class JointTui {
 
     private void chat(ServerAddress server, AuthResponse session) throws IOException, InterruptedException {
         terminal.println("Connecting to " + server + " ...");
-        try (ChatConnection chat = ChatConnection.open(server, session.token(), new PrintingListener())) {
+        try (ChatConnection chat = ChatConnection.open(transport, server, session.token(), new PrintingListener())) {
             terminal.println("You are in #general as " + session.username() + ". Type a message and press Enter; /quit to leave.");
             String line;
             while ((line = terminal.readLine("")) != null && chat.isOpen()) {

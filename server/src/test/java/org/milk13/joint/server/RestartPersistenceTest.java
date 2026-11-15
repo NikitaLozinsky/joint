@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -18,13 +19,15 @@ class RestartPersistenceTest {
     @TempDir
     Path dataDir;
 
+    final JdkTransport transport = new JdkTransport();
+
     @Test
     void messagesAndUsersSurviveRestart() throws Exception {
         try (ConfigurableApplicationContext first = startServer()) {
             ServerAddress server = addressOf(first);
-            String token = new AuthClient(server).register("alice", "password-1").token();
+            String token = new AuthClient(transport, server).register("alice", "password-1").token();
             RecordingListener events = new RecordingListener();
-            try (ChatConnection chat = ChatConnection.open(server, token, events)) {
+            try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
                 chat.sendMessage("Written before the restart");
                 events.nextAck();
             }
@@ -33,10 +36,10 @@ class RestartPersistenceTest {
         try (ConfigurableApplicationContext second = startServer()) {
             ServerAddress server = addressOf(second);
             // The user still exists ...
-            String token = new AuthClient(server).login("alice", "password-1").token();
+            String token = new AuthClient(transport, server).login("alice", "password-1").token();
             RecordingListener events = new RecordingListener();
             // ... and the message arrives as history.
-            try (ChatConnection chat = ChatConnection.open(server, token, events)) {
+            try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
                 assertThat(chat.isOpen()).isTrue();
                 assertThat(events.nextMessage().text()).isEqualTo("Written before the restart");
             }

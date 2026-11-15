@@ -11,6 +11,7 @@ import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -43,6 +44,8 @@ class ChatIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
+    final JdkTransport transport = new JdkTransport();
+
     ServerAddress server;
 
     @BeforeEach
@@ -52,13 +55,13 @@ class ChatIntegrationTest {
 
     @Test
     void messageFromOneClientReachesTheOtherAndIsStored() throws Exception {
-        String aliceToken = new AuthClient(server).register("alice", "password-1").token();
-        String bobToken = new AuthClient(server).register("bob", "password-1").token();
+        String aliceToken = new AuthClient(transport, server).register("alice", "password-1").token();
+        String bobToken = new AuthClient(transport, server).register("bob", "password-1").token();
         RecordingListener aliceEvents = new RecordingListener();
         RecordingListener bobEvents = new RecordingListener();
 
-        try (ChatConnection alice = ChatConnection.open(server, aliceToken, aliceEvents);
-             ChatConnection bob = ChatConnection.open(server, bobToken, bobEvents)) {
+        try (ChatConnection alice = ChatConnection.open(transport, server, aliceToken, aliceEvents);
+             ChatConnection bob = ChatConnection.open(transport, server, bobToken, bobEvents)) {
             assertThat(bob.isOpen()).isTrue();
 
             String envelopeId = alice.sendMessage("Hello, Bob! Привет!");
@@ -84,9 +87,9 @@ class ChatIntegrationTest {
         }
 
         // A client that connects later receives the message as history.
-        String carolToken = new AuthClient(server).register("carol", "password-1").token();
+        String carolToken = new AuthClient(transport, server).register("carol", "password-1").token();
         RecordingListener carolEvents = new RecordingListener();
-        try (ChatConnection carol = ChatConnection.open(server, carolToken, carolEvents)) {
+        try (ChatConnection carol = ChatConnection.open(transport, server, carolToken, carolEvents)) {
             assertThat(carol.isOpen()).isTrue();
             assertThat(carolEvents.nextMessage().text()).isEqualTo("Hello, Bob! Привет!");
         }
@@ -94,17 +97,17 @@ class ChatIntegrationTest {
 
     @Test
     void rejectsInvalidToken() {
-        assertThatThrownBy(() -> ChatConnection.open(server, "not-a-valid-token", new RecordingListener()))
+        assertThatThrownBy(() -> ChatConnection.open(transport, server, "not-a-valid-token", new RecordingListener()))
                 .isInstanceOfSatisfying(ApiException.class,
                         e -> assertThat(e.code()).isEqualTo(ErrorCodes.UNAUTHORIZED));
     }
 
     @Test
     void rejectsInvalidMessagesButKeepsTheConnection() throws Exception {
-        String token = new AuthClient(server).register("dave", "password-1").token();
+        String token = new AuthClient(transport, server).register("dave", "password-1").token();
         RecordingListener events = new RecordingListener();
 
-        try (ChatConnection chat = ChatConnection.open(server, token, events)) {
+        try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
             String blankId = chat.sendMessage("   ");
             ErrorPayload blank = events.nextError();
             assertThat(blank.ref()).isEqualTo(blankId);

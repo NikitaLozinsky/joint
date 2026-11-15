@@ -21,7 +21,7 @@ dependencies {
     implementation(libs.jmdns)
 
     // The integration tests talk to the server through the real client library.
-    testImplementation(project(":client-core"))
+    testImplementation(project(":client-jvm"))
     testImplementation(libs.spring.boot.starter.test)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

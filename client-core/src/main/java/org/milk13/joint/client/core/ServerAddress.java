@@ -14,13 +14,13 @@ import org.milk13.joint.protocol.ProtocolConstants;
 public record ServerAddress(String name, String host, int port) {
 
     public ServerAddress {
-        if (host == null || host.isBlank()) {
+        if (host == null || host.trim().isEmpty()) {
             throw new IllegalArgumentException("Host must not be empty");
         }
         if (port < 1 || port > 65535) {
             throw new IllegalArgumentException("Port must be between 1 and 65535, got " + port);
         }
-        if (name == null || name.isBlank()) {
+        if (name == null || name.trim().isEmpty()) {
             name = host;
         }
     }
@@ -32,7 +32,7 @@ public record ServerAddress(String name, String host, int port) {
      * @throws IllegalArgumentException if the text is not a valid address
      */
     public static ServerAddress parse(String text) {
-        String input = text == null ? "" : text.strip();
+        String input = text == null ? "" : text.trim();
         // "host:" has a colon but no port number; java.net.URI would silently treat it as "no port".
         if (input.isEmpty() || input.endsWith(":") || input.contains("/") || input.contains("@") || input.contains(" ")) {
             throw invalid(text);

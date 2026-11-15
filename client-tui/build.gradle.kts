@@ -7,7 +7,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 dependencies {
-    implementation(project(":client-core"))
+    implementation(project(":client-jvm"))
     // JmDNS logs through SLF4J; slf4j-simple prints only warnings (see simplelogger.properties).
     runtimeOnly(libs.slf4j.simple)
 }

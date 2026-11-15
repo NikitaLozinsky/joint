@@ -14,7 +14,7 @@ javafx {
 }
 
 dependencies {
-    implementation(project(":client-core"))
+    implementation(project(":client-jvm"))
 }
 
 application {
