@@ -194,7 +194,13 @@ public final class ChatConnection implements AutoCloseable {
             try {
                 envelope = codec.decode(json);
             } catch (ProtocolException e) {
-                listener.onError(new ErrorPayload(null, "invalid_server_message", e.getMessage()));
+                if (!authenticated) {
+                    // Without this, open() would wait for its timeout although the answer has arrived.
+                    authResult.completeExceptionally(
+                            new IOException("The server sent an invalid message: " + e.getMessage(), e));
+                } else {
+                    listener.onError(new ErrorPayload(null, "invalid_server_message", e.getMessage()));
+                }
                 return;
             }
             Payload payload = envelope.payload();
