@@ -12,7 +12,7 @@ namespaces (virtual machines on one computer, sharing a virtual switch).
 | 2. Static | (part of `check`) | `protocol` and `client-core` use only Android API 26 (animal-sniffer) | - | ~2 s |
 | 3. Integration | `./gradlew integrationTest` | real server (temporary DB, random port) with several clients: auth, chat, persistence, restart, slow client, concurrent join, heartbeat; **multi-process**: server JAR + two TUI processes, server restart, `/reconnect` | JDK 21 | ~20 s |
 | — | `./gradlew build` | 1 + 2 + 3; what CI runs on Linux and Windows | | ~30 s |
-| 4. Network: mDNS | `./gradlew :client-core:mdnsTest` | advertise and discover via real multicast on this machine's interfaces; on failure prints what happened per interface | multicast on a real interface | ~15 s |
+| 4. Network: mDNS | `./gradlew :client-core:mdnsTest` | advertise and discover via real multicast on this machine's interfaces; on failure prints what happened per interface and a multicast self-test (where packets are lost). **Currently fails on the developer's machine** (host problem under investigation, see `status.md`) | multicast on a real interface | ~15 s |
 | 5. Network: simulated LAN | `./gradlew lanSimulation` | 3 machines (server, alice, bob) in network namespaces on a virtual switch: mDNS discovery, chat, server restart, pulled cable (heartbeat) | Linux, user namespaces, `ip`, `unshare`, `nsenter`; **no root** | ~70 s |
 | 6. UI | `./gradlew :client-desktop:guiTest` | real JavaFX views against the server JAR: register, chat with a second client, server stop/restart, reconnect, log out; screenshots in `client-desktop/build/reports/gui-screenshots/` | a display; headless: `xvfb-run ./gradlew :client-desktop:guiTest` | ~20 s |
 | 7. Installation | `./gradlew buildAndInstall`, then the steps of `quickstart-linux.md` | installed commands and menu entries, update, uninstall | Linux | manual |
@@ -75,8 +75,8 @@ checks passed, no process left behind.
 
 * Two **physical** machines in a real Wi-Fi/Ethernet network (level 5 simulates it).
 * Windows and Android: nothing has been run there yet.
-* The mDNS test failure reported on the developer machine was not reproduced on that machine;
-  the same symptom was reproduced in the sandbox with a firewall that drops UDP 5353, and the
-  test now prints the per-interface details that identify the cause (see `mdns-docker-check.md`).
+* mDNS on the developer's machine fails (`mdnsTest`, `--discover`); the cause is on that
+  computer and not yet determined. The test and `scripts/mdns-host-check.sh` now collect the
+  evidence (multicast self-test); see `mdns-docker-check.md`, section 5.
 * Load and latency measurements for the thesis (number of clients, delivery latency) are not
   automated yet.

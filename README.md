@@ -82,8 +82,10 @@ the command line, e.g. `joint-server run --server.port=9000 --joint.server-name=
 | `joint.data-dir`     | `data`         | Directory of the SQLite database `joint.db`                 |
 | `joint.mdns-enabled` | `true`         | Advertise the server in the local network via mDNS          |
 
-The server is discoverable about 5 s after start (JmDNS probes the network first); the log
-says `... is now discoverable via mDNS` when it is.
+About 5 s after start the server logs `mDNS announcement of '...' sent`. That does not prove
+that clients receive it: on some machines a packet filter drops multicast. Clients can always
+connect with an address (`localhost:8080` on the same computer). `joint-server start` checks
+discovery for real and prints the addresses; `joint-tui --discover` explains a failure.
 
 ## Documentation
 

@@ -55,9 +55,10 @@ The JAR is `server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`, the TUI start sc
    ```
    The log must contain, for every network interface, a line like
    `Advertising 'Joint Server' via mDNS (_joint._tcp.local.) on 192.168.1.10:8080`
-   and about 5 s later `'Joint Server' is now discoverable via mDNS on 192.168.1.10:8080`.
+   and about 5 s later `mDNS announcement of 'Joint Server' sent on 192.168.1.10:8080`.
    (Measured: JmDNS probes the network for 4-5 s before it announces the service; a client
-   searching earlier finds nothing. `joint-server start` waits for this line.)
+   searching earlier finds nothing.) The line means "sent", not "received": `joint-server
+   start` therefore runs a real discovery from the same computer and reports the result.
 2. On machine B (same Wi-Fi / switch) run `joint-tui --discover`, or start the TUI without
    arguments. It must list `Joint Server (192.168.1.10:8080)`.
 3. Cross-check with `avahi-browse -rt _joint._tcp` or `dns-sd -B _joint._tcp` on machine B.
@@ -154,33 +155,55 @@ exactly the traffic another machine in the LAN would receive.
 
 ## 5. Diagnosing "no server found"
 
-Run `joint-tui --discover` (or `./gradlew :client-core:mdnsTest`) while a server runs, and
-read the per-interface lines:
+### 5.1 First question: does it fail on the same computer?
 
-| Report | Meaning | What to check (read-only commands) |
-|--------|---------|------------------------------------|
-| `0 seen, 0 resolved` on every interface | no mDNS announcement arrived at all | firewall: `sudo nft list ruleset \| grep -n 5353`, `sudo ufw status`, `sudo firewall-cmd --list-all`; Wi-Fi client isolation; server really running and "discoverable" in its log? |
-| `ERROR java.net.BindException: Address already in use` | another program holds UDP 5353 without sharing it | `ss -ulpn 'sport = :5353'` (for example `avahi-daemon` is fine, it shares the port) |
-| `1 seen, 0 resolved` | the announcement arrived, but address/port could not be resolved | the server's other records are filtered; report the output |
-| interface missing, listed under `skipped` | interface down, loopback, VPN (point-to-point) or without IPv4 | expected |
+When the server and the searching client run on **the same computer** (as in `mdnsTest`, or
+`joint-tui --discover` next to a local server), the kernel delivers the multicast packets to
+the local listeners itself ("multicast loopback"). Wi-Fi, switch and router are not involved,
+so Wi-Fi client isolation or a router setting cannot be the cause: the cause is on this
+computer. Only if same-computer discovery works but another device does not find the server,
+look at the network (section 2).
 
-Experiments in the development sandbox (to explain the failure reported on the developer
-machine, where `ServerDiscoveryTest` returned an empty list twice):
+### 5.2 Read the discovery report
 
-| Experiment | Result |
-|------------|--------|
-| E1 baseline, one interface | found |
-| E2 extra interface `veth_host` (peer in another namespace) | the JDK lists interfaces newest first, so the old test advertised only on `veth_host`; still found in the sandbox |
-| E2b veth peer down (`NO-CARRIER`) | interface is skipped as "down"; found via `eth0` |
-| E3 other process on UDP 5353 with `SO_REUSEADDR` | found |
-| E3 other process on UDP 5353 without `SO_REUSEADDR` | `BindException` (the old code swallowed it: empty list) |
-| E4 firewall drops incoming UDP 5353 | **empty list, no exception: exactly the reported symptom**; new report shows `0 seen` everywhere |
+`joint-tui --discover` (and the `mdnsTest` failure message, and the desktop client's details)
+show per interface how many announcements were **seen** and **resolved**, errors, skipped
+interfaces, and, when nothing was found, a **multicast self-test**: this computer sends a
+harmless mDNS query on each interface to the mDNS group (224.0.0.251, UDP 5353) and to an
+unused group and port (239.255.77.77, UDP 45353), and checks that it receives it itself.
 
-So the most likely cause on the developer machine is a firewall rule (or something with the
-same effect) that drops incoming mDNS; this is not proven. The new test (advertises on every
-interface, retries for 15 s, prints the report) shows the real cause there. Changing the
-firewall is the owner's decision; Joint does not change system settings. The manual address
-always works.
+Reproduced causes in the Joint sandbox (server running on the same computer):
+
+| Cause (simulated) | Discovery | Self-test 224.0.0.251:5353 | Self-test 239.255.77.77:45353 | Verdict printed |
+|-------------------|-----------|----------------------------|-------------------------------|-----------------|
+| none | found | - | - | - |
+| outgoing packet filter drops multicast (like a VPN kill switch) | 0 seen, no error | SEND FAILED (Operation not permitted) | SEND FAILED | outgoing rule |
+| incoming packet filter drops multicast | 0 seen | NOT received | NOT received | incoming multicast dropped on this computer |
+| incoming rule only for UDP 5353 | 0 seen | NOT received | received | problem specific to port 5353 |
+| other program holds UDP 5353 exclusively | BindException | cannot listen | received | port held exclusively |
+| other program shares UDP 5353 (like `adb`) | **found** | - | - | - |
+
+(JmDNS itself reports a failed send only as a log warning; the self-test makes it visible.)
+
+### 5.3 Collect evidence on a machine: `scripts/mdns-host-check.sh`
+
+Read-only, no sudo: runs the discovery report with the self-test, lists interfaces and
+multicast memberships (`ip maddress`, `/proc/net/igmp`), programs on UDP 5353 (`ss`), policy
+routing and the multicast route per interface (`ip rule`, `ip route get 224.0.0.251 oif ...`),
+loaded packet filter modules and firewall services, UDP counters. It writes a report file
+and prints, but does not run, the checks that need root or stop a program (nftables and
+iptables rules, `tcpdump` on UDP 5353, `adb kill-server` for a comparison). Those are the
+owner's decision; Joint never changes system settings.
+
+### 5.4 Status on the developer's Arch machine (stage-2 verification)
+
+Observed: `0 seen, 0 resolved` on `veth_host` and `wlan0` in `mdnsTest` and with the installed
+server; `amn0` (point-to-point, VPN?) skipped; the LAN simulation passes on the same machine;
+`adb` uses UDP 5353; the services `ufw`, `firewalld`, `nftables`, `iptables` are inactive
+(rules can still be loaded by other software). Matching candidates from 5.2: an outgoing or
+incoming packet filter rule, or a rule for UDP 5353. **Not determined yet**: the next run of
+`mdnsTest` or `scripts/mdns-host-check.sh` on that machine shows the self-test result, which
+selects one of the rows above. Until then: manual address (`localhost:8080`).
 
 ## 6. Fallbacks if discovery is not available
 
