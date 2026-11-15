@@ -12,6 +12,9 @@ tasks.withType<JavaCompile>().configureEach {
 // --release 17 alone does not ensure that: Android implements only part of the Java library.
 animalsniffer {
     sourceSets = listOf(project.sourceSets.main.get())
+    // Set explicitly: the plugin's default calls ReportingExtension.file(), which Gradle 9.6
+    // deprecates (removal in Gradle 10); with an explicit value that default is never used.
+    reportsDir = layout.buildDirectory.dir("reports/animalsniffer").get().asFile
     // Records: Android's D8 compiler rewrites java.lang.Record for older Android versions.
     // Jackson then no longer sees them as records: open risk, see docs/platforms.md.
     ignore("java.lang.Record")
