@@ -1,0 +1,81 @@
+package org.milk13.joint.client.desktop;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/** The real Joint server JAR, started as a separate process for end-to-end tests. */
+final class ServerProcess {
+
+    private final Process process;
+    private final List<String> output = new ArrayList<>();
+
+    private ServerProcess(Process process) {
+        this.process = process;
+    }
+
+    static int freePort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0)) {
+            return socket.getLocalPort();
+        }
+    }
+
+    /** Starts {@code java -jar <joint.serverJar>} and waits until it accepts connections. */
+    static ServerProcess start(int port, Path dataDir) throws IOException, InterruptedException {
+        String jar = System.getProperty("joint.serverJar");
+        if (jar == null) {
+            throw new IllegalStateException("System property joint.serverJar is not set (run ./gradlew :client-desktop:guiTest)");
+        }
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process process = new ProcessBuilder(java, "-jar", jar, "--server.port=" + port,
+                "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false")
+                .redirectErrorStream(true)
+                .start();
+        ServerProcess server = new ServerProcess(process);
+        CountDownLatch started = new CountDownLatch(1);
+        Thread reader = new Thread(() -> {
+            try (BufferedReader lines = new BufferedReader(
+                    new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = lines.readLine()) != null) {
+                    synchronized (server.output) {
+                        server.output.add(line);
+                    }
+                    if (line.contains("Started JointServerApplication")) {
+                        started.countDown();
+                    }
+                }
+            } catch (IOException e) {
+                // process ended
+            }
+        }, "server-output");
+        reader.setDaemon(true);
+        reader.start();
+        if (!started.await(60, TimeUnit.SECONDS)) {
+            server.stop();
+            throw new IllegalStateException("Server did not start:\n" + server.output());
+        }
+        return server;
+    }
+
+    String output() {
+        synchronized (output) {
+            return String.join("\n", output);
+        }
+    }
+
+    /** Stops the server like Ctrl+C (SIGTERM on Linux) and waits until it has exited. */
+    void stop() throws InterruptedException {
+        process.destroy();
+        if (!process.waitFor(20, TimeUnit.SECONDS)) {
+            process.destroyForcibly().waitFor();
+        }
+    }
+}
