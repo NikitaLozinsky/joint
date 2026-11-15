@@ -5,10 +5,10 @@ package org.milk13.joint.client.tui;
  * it looks the same in every terminal, font and encoding. The cup with the steam is the Joint
  * icon; the word is drawn with the usual "figlet" letter shapes.
  */
-final class Logo {
+public final class Logo {
 
     /** 33 columns wide: fits narrow terminals. */
-    static final String WORD = """
+    public static final String WORD = """
                  _   ___   ___  _   _  _____
                 | | / _ \\ |_ _|| \\ | ||_   _|
              _  | || | | | | | |  \\| |  | |
@@ -16,7 +16,7 @@ final class Logo {
              \\___/  \\___/ |___||_| \\_|  |_|""";
 
     /** 13 columns wide; shown to the left of the word when there is room. */
-    static final String CUP = """
+    public static final String CUP = """
                ( (
                 ) )
              .-------.
@@ -24,16 +24,16 @@ final class Logo {
               \\     /
             ---'---'---""";
 
-    static final String TAGLINE = "Java On-premise Integrated Network Toolkit";
+    public static final String TAGLINE = "Java On-premise Integrated Network Toolkit";
 
     /** Word and tagline, for line-by-line output. */
-    static final String PLAIN = WORD + "\n  " + TAGLINE + "\n";
+    public static final String PLAIN = WORD + "\n  " + TAGLINE + "\n";
 
     private Logo() {
     }
 
     /** The cup (6 lines) next to the word (5 lines), for screens at least 50 columns wide. */
-    static String[] wide() {
+    public static String[] wide() {
         String[] cup = CUP.split("\n");
         String[] word = WORD.split("\n");
         String[] lines = new String[cup.length];

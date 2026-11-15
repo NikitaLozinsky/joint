@@ -6,6 +6,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.tui.screen.ScreenClient;
 
 /**
  * Terminal client: find a server (or enter its address), register or log in, then chat: the
@@ -15,9 +16,15 @@ import org.milk13.joint.client.jvm.i18n.Messages;
  * <pre>
  * joint-tui                 continue the saved session, or search the local network for a server
  * joint-tui host[:port]     use this server
+ * joint-tui --plain         line mode instead of the full screen
  * joint-tui --discover      only search and print what happened on each network interface
  * joint-tui --lang ru       Russian (or "en"); the choice is remembered
  * </pre>
+ *
+ * <p>In a terminal the client uses the whole screen ({@link ScreenClient}: chat list, chat,
+ * input field). Without a terminal (input from a pipe, a script, {@code ./gradlew run}), on
+ * Windows, with {@code TERM=dumb} or with {@code --plain} it works line by line
+ * ({@link PlainClient}), which also suits screen readers.
  *
  * <p>The texts are in {@link Messages} (English and Russian). The details printed by
  * {@code --discover} are diagnostics for administrators and stay in English.
@@ -36,6 +43,7 @@ public final class JointTui {
         boolean languageGiven = false;
         boolean discover = false;
         boolean help = false;
+        boolean plain = false;
         String address = null;
         String problem = null;
         for (int i = 0; i < args.length && problem == null; i++) {
@@ -45,7 +53,7 @@ public final class JointTui {
             } else if (arg.equals("--discover")) {
                 discover = true;
             } else if (arg.equals("--plain")) {
-                // Line mode is the only mode of this version; the option is accepted for scripts.
+                plain = true;
             } else if (arg.equals("--lang") || arg.startsWith("--lang=")) {
                 String value = arg.startsWith("--lang=") ? arg.substring("--lang=".length())
                         : i + 1 < args.length ? args[++i] : "";
@@ -90,6 +98,20 @@ public final class JointTui {
         }
         if (languageGiven) {
             store.saveSettings(store.settings().withLanguage(language));
+        }
+        if (!plain && ScreenClient.available()) {
+            ScreenClient screen;
+            try {
+                screen = new ScreenClient(ScreenClient.openTerminal(), store, messages, true);
+            } catch (IOException e) {
+                terminal.println(messages.get("tui.noFullScreen", e.getMessage()));
+                screen = null;
+            }
+            if (screen != null) {
+                screen.run(server);
+                terminal.println(screen.farewell());
+                System.exit(0);
+            }
         }
         new PlainClient(terminal, store, messages).run(server);
         // HTTP client threads may still be alive; the user has left, so end the program now.
