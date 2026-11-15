@@ -185,6 +185,22 @@ Joining the room (sending the history) and posting a message are done under the 
 the server, so a client never misses a message and never receives one twice, even when other
 users write while it connects.
 
+### 3.4 Connection health and closing
+
+* **Heartbeat:** clients send a WebSocket ping (control frame, not a JSON message) every
+  15 s; the server answers with a pong automatically. If no pong arrives within 10 s, the
+  client treats the connection as dead and reports it. This detects connections that die
+  without any packet (pulled cable, Wi-Fi gone), which TCP alone notices only after minutes.
+* **Slow clients:** the server queues messages per connection. A client that does not read
+  is disconnected with status 1011 when 500 messages are waiting, or when one write blocks for
+  20 s. Other clients are not delayed by it.
+* **Close status codes** a client may see: 1000 normal close, 1001 server shutting down,
+  1006 connection lost (no close frame; currently also when the server process stops),
+  1008 rejected (`auth` failed), 1011 server error or client too slow.
+* **Reconnect:** a client may open a new connection with the same token at any time. The
+  server sends the history again; clients skip messages whose `messageId` they have already
+  shown.
+
 ## 4. Versioning
 
 The protocol version is advertised in the mDNS TXT record (`version`). Additive changes (new

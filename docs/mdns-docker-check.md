@@ -21,6 +21,16 @@ What was and was not tested in the development sandbox is marked in section 4.
 
 ## 1. Tools
 
+* `joint-tui --discover` (or `client-tui/build/install/joint-tui/bin/joint-tui --discover`):
+  searches for 3 s and prints, **per network interface**, how many announcements arrived
+  ("seen"), how many servers were resolved, any error, the skipped interfaces and a hint.
+  Exit code 0 if a server was found. The desktop client shows the same details when it finds
+  nothing.
+* `./gradlew :client-core:mdnsTest`: advertises a fake server on every interface of this
+  machine and discovers it; on failure it prints the same per-interface report.
+* `./gradlew lanSimulation` (Linux, no root): three simulated machines in network namespaces,
+  see `testing.md`. Shows whether Joint's discovery works between machines, independent of
+  this machine's firewall and Wi-Fi.
 * The Joint TUI client: it searches the network on start and lists what it finds.
 * Linux: `avahi-browse -rt _joint._tcp` (package `avahi`; on Arch: `pacman -S avahi`, and the
   `avahi-daemon` service must be running).
@@ -43,12 +53,13 @@ The JAR is `server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`, the TUI start sc
    ```bash
    java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar
    ```
-   The log must contain a line like
+   The log must contain, for every network interface, a line like
    `Advertising 'Joint Server' via mDNS (_joint._tcp.local.) on 192.168.1.10:8080`
-   for every network interface.
-2. Wait a few seconds (JmDNS probes the network for about 1-2 s before it answers), then on
-   machine B (same Wi-Fi / switch) start the TUI without arguments. It must list
-   `1) Joint Server (192.168.1.10:8080)`. If it lists nothing, choose `s` to search again.
+   and about 5 s later `'Joint Server' is now discoverable via mDNS on 192.168.1.10:8080`.
+   (Measured: JmDNS probes the network for 4-5 s before it announces the service; a client
+   searching earlier finds nothing. `joint-server start` waits for this line.)
+2. On machine B (same Wi-Fi / switch) run `joint-tui --discover`, or start the TUI without
+   arguments. It must list `Joint Server (192.168.1.10:8080)`.
 3. Cross-check with `avahi-browse -rt _joint._tcp` or `dns-sd -B _joint._tcp` on machine B.
 4. Repeat with A and B swapped between Linux and Windows, and with the Android phone as B.
 
@@ -126,7 +137,8 @@ exactly the traffic another machine in the LAN would receive.
 |-----------------------------------------------------------------------|-----------------------------------------------------|
 | Plain JAR, discovery from a second process on the same machine        | **works**: `Joint Server (192.0.2.2:8080)` found    |
 | Two TUI clients chatting (one via discovery, one via manual address)  | **works** (both on the same machine)                |
-| Discovery right after the server started (0-2 s)                      | first search finds nothing, `s` (search again) finds it |
+| Discovery right after the server started                              | nothing during the first 4-5 s (measured with a running browser: announcement 4.0 s after `registerService`); found at once after the "is now discoverable" log line |
+| Simulated LAN: 3 network namespaces on a bridge (`lanSimulation`)     | **works**: both client machines discover the server; chat, restart, pulled cable OK |
 | Docker bridge: what is visible on `eth0`                              | **nothing** (as expected)                           |
 | Docker bridge: discovery on the Docker host (all interfaces)          | finds `172.17.0.2:8080` via `docker0` (host-only address) |
 | Docker bridge: manual address `192.0.2.2:8080` (published port)       | **works** (register returned HTTP 201)              |
@@ -140,7 +152,37 @@ exactly the traffic another machine in the LAN would receive.
 * networks with client isolation;
 * Android (needs a `WifiManager.MulticastLock` while discovering).
 
-## 5. Fallbacks if discovery is not available
+## 5. Diagnosing "no server found"
+
+Run `joint-tui --discover` (or `./gradlew :client-core:mdnsTest`) while a server runs, and
+read the per-interface lines:
+
+| Report | Meaning | What to check (read-only commands) |
+|--------|---------|------------------------------------|
+| `0 seen, 0 resolved` on every interface | no mDNS announcement arrived at all | firewall: `sudo nft list ruleset \| grep -n 5353`, `sudo ufw status`, `sudo firewall-cmd --list-all`; Wi-Fi client isolation; server really running and "discoverable" in its log? |
+| `ERROR java.net.BindException: Address already in use` | another program holds UDP 5353 without sharing it | `ss -ulpn 'sport = :5353'` (for example `avahi-daemon` is fine, it shares the port) |
+| `1 seen, 0 resolved` | the announcement arrived, but address/port could not be resolved | the server's other records are filtered; report the output |
+| interface missing, listed under `skipped` | interface down, loopback, VPN (point-to-point) or without IPv4 | expected |
+
+Experiments in the development sandbox (to explain the failure reported on the developer
+machine, where `ServerDiscoveryTest` returned an empty list twice):
+
+| Experiment | Result |
+|------------|--------|
+| E1 baseline, one interface | found |
+| E2 extra interface `veth_host` (peer in another namespace) | the JDK lists interfaces newest first, so the old test advertised only on `veth_host`; still found in the sandbox |
+| E2b veth peer down (`NO-CARRIER`) | interface is skipped as "down"; found via `eth0` |
+| E3 other process on UDP 5353 with `SO_REUSEADDR` | found |
+| E3 other process on UDP 5353 without `SO_REUSEADDR` | `BindException` (the old code swallowed it: empty list) |
+| E4 firewall drops incoming UDP 5353 | **empty list, no exception: exactly the reported symptom**; new report shows `0 seen` everywhere |
+
+So the most likely cause on the developer machine is a firewall rule (or something with the
+same effect) that drops incoming mDNS; this is not proven. The new test (advertises on every
+interface, retries for 15 s, prints the report) shows the real cause there. Changing the
+firewall is the owner's decision; Joint does not change system settings. The manual address
+always works.
+
+## 6. Fallbacks if discovery is not available
 
 1. **Manual address** (implemented): the user enters `host` or `host:port`; default port 8080.
 2. **UDP broadcast** (not implemented, possible later): the client sends a broadcast to

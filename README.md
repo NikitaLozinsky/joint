@@ -4,75 +4,71 @@ Joint is an autonomous communication and task management system for software dev
 teams in local networks. It works without internet access: clients find the server in the
 local network automatically (mDNS), or the user enters its address.
 
-Current state: **vertical slice**. A server with one chat room (`general`), user registration
-and login, a shared client library and a minimal terminal client. Messages are stored in
-SQLite and survive a server restart.
+Current state: **chat slice**. A server with one chat room (`general`), registration and
+login, a JavaFX desktop client and a terminal client, both installable on Linux with one
+command. Messages are stored in SQLite and survive a server restart. Task boards, Git
+integration, TLS and end-to-end encryption are not implemented yet: see
+[`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
+
+**Try it on Linux:** [`docs/quickstart-linux.md`](docs/quickstart-linux.md)
+(build → install → start the server → open both clients → send a message → uninstall).
 
 ## Requirements
 
-* **JDK 21** (any distribution, e.g. Eclipse Temurin). Nothing else: the Gradle wrapper
-  downloads Gradle 9.6.0 and all libraries. If no JDK 21 is installed, Gradle can download one
-  automatically (foojay toolchain resolver).
-* Linux, Windows or macOS. Commands below use `./gradlew`; on Windows (cmd/PowerShell) use
-  `gradlew` or `.\gradlew.bat`.
+* **JDK 21** (any distribution; on Arch Linux `jdk21-openjdk`). Nothing else: the Gradle
+  wrapper downloads Gradle 9.6.0 and all libraries. If no JDK 21 is installed, Gradle can
+  download one (foojay toolchain resolver).
+* Linux or Windows (macOS untested). Commands use `./gradlew`; on Windows use `gradlew.bat`.
 
 ## Modules
 
-| Module           | Java | Package                          | Purpose                                                                 |
-|------------------|------|----------------------------------|-------------------------------------------------------------------------|
-| `protocol`       | 17   | `org.milk13.joint.protocol`      | Message envelope, message types, REST bodies, JSON codec (Jackson)      |
-| `client-core`    | 17   | `org.milk13.joint.client.core`   | Server discovery (JmDNS), `AuthClient`, `ChatConnection`; no UI code    |
-| `server`         | 21   | `org.milk13.joint.server`        | Spring Boot: REST auth, WebSocket chat, SQLite (Flyway, WAL), mDNS      |
-| `client-tui`     | 21   | `org.milk13.joint.client.tui`    | Minimal terminal client for debugging                                  |
-| `client-desktop` | 21   | `org.milk13.joint.client.desktop`| JavaFX desktop client (empty skeleton for now)                         |
+| Module            | Java | Package                           | Purpose                                                                  |
+|-------------------|------|-----------------------------------|--------------------------------------------------------------------------|
+| `protocol`        | 17   | `org.milk13.joint.protocol`       | Message envelope, message types, REST bodies, JSON codec (Jackson 2)     |
+| `client-core`     | 17   | `org.milk13.joint.client.core`    | Discovery (JmDNS), `AuthClient`, `ChatConnection`, `Transport` interface |
+| `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | `Transport` for desktop JVMs (`java.net.http`), with a heartbeat          |
+| `server`          | 21   | `org.milk13.joint.server`         | Spring Boot: REST auth, WebSocket chat, SQLite (Flyway, WAL), mDNS       |
+| `client-tui`      | 21   | `org.milk13.joint.client.tui`     | Terminal client (`joint-tui`)                                           |
+| `client-desktop`  | 21   | `org.milk13.joint.client.desktop` | JavaFX desktop client (`joint`)                                          |
+| `packaging-linux` | -    | (`packaging/linux`)               | `buildAndInstall` / `uninstallJoint` for the current Linux user          |
 
-`protocol` and `client-core` will also be used by the Android client, so they contain plain
-Java 17 only: no Spring, JavaFX or other desktop libraries. HTTP and WebSocket come from the
-JDK (`java.net.http`).
+`protocol` and `client-core` are shared with the future Android client: plain Java 17, no
+Spring/JavaFX/desktop libraries, and **checked against the Android 8.0 (API 26) API** during
+the build (animal-sniffer). Android has no `java.net.http`, so the network access is behind
+the `Transport` interface; `client-jvm` implements it for desktop JVMs, an Android module
+will implement it with an Android HTTP/WebSocket library. Details and the plan for Windows
+and Android in the same repository: [`docs/platforms.md`](docs/platforms.md).
 
-All modules are compiled with a JDK 21 toolchain; `options.release` limits `protocol` and
-`client-core` to the Java 17 API, so using a newer API there is a compile error.
-
-## Build and test
-
-```bash
-./gradlew build
-```
-
-This compiles everything and runs all tests: protocol serialization tests, client library
-tests, and server integration tests (a real server on a random port with two WebSocket
-clients, plus a restart test).
-
-The mDNS discovery test needs working multicast and is skipped by default. To run it:
+## Build, test, install
 
 ```bash
-JOINT_MDNS_TEST=1 ./gradlew :client-core:test --tests '*ServerDiscoveryTest'
+./gradlew build             # compile, unit + integration tests, Android API check (~30 s)
+./gradlew buildAndInstall   # the same, then install for the current user (Linux)
+./gradlew uninstallJoint    # remove the installation (keeps the server data)
 ```
 
-## Run the server
+`build` has no side effects; only `buildAndInstall` writes to your home directory. All test
+levels (unit, integration, multi-process, simulated LAN, UI) and their commands:
+[`docs/testing.md`](docs/testing.md).
 
-During development:
+## Run without installing
 
 ```bash
-./gradlew :server:bootRun
+./gradlew :server:bootRun                               # server on port 8080, data in server/data/
+./gradlew :client-tui:installDist
+client-tui/build/install/joint-tui/bin/joint-tui        # search the network, then chat
+client-tui/build/install/joint-tui/bin/joint-tui localhost:8080
+client-tui/build/install/joint-tui/bin/joint-tui --discover   # mDNS diagnostics per interface
+./gradlew :client-desktop:run                           # desktop client
 ```
 
-As an executable JAR (the main way to run the server):
+The server JAR: `./gradlew :server:bootJar`, then
+`java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`.
 
-```bash
-./gradlew :server:bootJar
-java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar
-```
+### Server configuration
 
-The server listens on port 8080, advertises itself via mDNS as `Joint Server`
-(`_joint._tcp`) and stores its database in `data/joint.db` below the working directory
-(with `bootRun`: `server/data/`).
-
-### Configuration
-
-Settings are in `server/src/main/resources/application.yml`. Each one can be overridden on the
-command line, e.g. `java -jar joint-server.jar --server.port=9000 --joint.server-name="Lab 3"`,
-or with `./gradlew :server:bootRun --args='--server.port=9000'`.
+Settings are in `server/src/main/resources/application.yml`; each one can be overridden on
+the command line, e.g. `joint-server run --server.port=9000 --joint.server-name="Lab 3"`.
 
 | Property             | Default        | Meaning                                                     |
 |----------------------|----------------|-------------------------------------------------------------|
@@ -81,57 +77,39 @@ or with `./gradlew :server:bootRun --args='--server.port=9000'`.
 | `joint.data-dir`     | `data`         | Directory of the SQLite database `joint.db`                 |
 | `joint.mdns-enabled` | `true`         | Advertise the server in the local network via mDNS          |
 
-## Run the terminal client
-
-```bash
-./gradlew :client-tui:installDist
-client-tui/build/install/joint-tui/bin/joint-tui            # search the network first
-client-tui/build/install/joint-tui/bin/joint-tui localhost  # or give host[:port] directly
-```
-
-On Windows: `client-tui\build\install\joint-tui\bin\joint-tui.bat`.
-
-The client finds servers in the local network (or lets you type an address), asks whether to
-log in or register, and then joins `#general`: it shows the last 100 messages, every line you
-type is sent, `/quit` leaves.
-
-`./gradlew -q --console=plain :client-tui:run --args='localhost'` also works, but then the
-password is visible while typing, because Gradle does not pass a real console to the program.
-
-Try it: start the server, then two clients in two terminals, register two users and chat.
-
-## Desktop client
-
-```bash
-./gradlew :client-desktop:run
-```
-
-Opens a placeholder window for now. The JavaFX plugin downloads the JavaFX 21 jars for the current
-operating system.
+The server is discoverable about 5 s after start (JmDNS probes the network first); the log
+says `... is now discoverable via mDNS` when it is.
 
 ## Documentation
 
-* [`docs/protocol.md`](docs/protocol.md): REST endpoints, WebSocket message envelope and
-  message types.
-* [`docs/mdns-docker-check.md`](docs/mdns-docker-check.md): how to test discovery on a plain
-  network and in Docker, and why the JAR is the primary way to run the server.
+| Document | Content |
+|----------|---------|
+| [`docs/quickstart-linux.md`](docs/quickstart-linux.md) | Install and try Joint on Linux, step by step |
+| [`docs/protocol.md`](docs/protocol.md) | REST endpoints, WebSocket envelope and message types, heartbeat |
+| [`docs/testing.md`](docs/testing.md) | Test levels, exact commands, success criteria, what is not covered |
+| [`docs/mdns-docker-check.md`](docs/mdns-docker-check.md) | mDNS on a plain network, in Docker, in network namespaces; diagnosing failures |
+| [`docs/platforms.md`](docs/platforms.md) | One repository for Linux, Windows and Android; module boundaries; tool versions |
+| [`docs/status.md`](docs/status.md) | What works and how it was verified; fixed defects; technical debt |
+| [`docs/roadmap.md`](docs/roadmap.md) | Next stages: TLS, E2EE, tasks, offline sync/CRDT, Git |
 
 ## Security notes
 
-* Passwords are stored as BCrypt hashes (Spring Security); session tokens are random 256-bit
-  values, and only their SHA-256 hashes are stored.
-* There is **no TLS yet**: traffic, including passwords at login, is unencrypted. Use the
-  current version only in trusted networks. Planned: a self-signed server certificate that
-  clients pin on first connection (like SSH).
+* Passwords are stored as BCrypt hashes; session tokens are random 256-bit values, only their
+  SHA-256 hashes are stored.
+* There is **no TLS yet**: traffic, including passwords at login and all messages, is
+  unencrypted. Use this version only in a trusted network and only with test accounts.
+  TLS (transport encryption) and end-to-end encryption are separate next stages, see
+  [`docs/roadmap.md`](docs/roadmap.md).
 
 ## Design decisions
 
 * **Jackson 2.x in `protocol`**: Jackson 3 requires Android API 34+, Jackson 2.x works from
-  API 26. The server uses Spring Boot 4, which uses Jackson 3 for its REST layer; both versions
-  coexist because they use different Java packages. WebSocket messages are always encoded by
-  the shared `JsonCodec`, so client and server use the same code.
+  API 26. The server's REST layer uses Spring Boot's Jackson 3; both coexist (different
+  packages). WebSocket messages always go through the shared `JsonCodec`.
 * **Spring JDBC (`JdbcClient`) instead of JPA/Hibernate**: plain SQL, works well with SQLite.
 * **WebSocket authentication with the first message** (`auth`) instead of an HTTP header:
-  works with every WebSocket client library (also on Android and in browsers).
-* **Plain console TUI** (no Lanterna): the TUI is only a debugging tool, and a line-based
-  client is simpler to test and works in every terminal.
+  works with every WebSocket client library.
+* **One outbox and sender thread per connection on the server**: a client that stops reading
+  cannot hold up the room (measured before the change: 20 s stall).
+* **Heartbeat (ping/pong) in the client**: a lost connection is detected even when the
+  network sends nothing (pulled cable, Wi-Fi gone).
