@@ -15,6 +15,8 @@ javafx {
 
 dependencies {
     implementation(project(":client-jvm"))
+    // JmDNS logs through SLF4J; slf4j-simple prints only warnings (see simplelogger.properties).
+    runtimeOnly(libs.slf4j.simple)
 }
 
 application {
@@ -23,7 +25,7 @@ application {
 }
 
 // The server JAR, for the end-to-end UI test (Spring Boot publishes it as "bootArchives").
-val serverJar: Configuration by configurations.creating {
+val serverJar = configurations.create("serverJar") {
     isCanBeConsumed = false
 }
 
@@ -39,7 +41,7 @@ dependencies {
 // process. Not part of `build`, because it needs a display. Without one (headless Linux, CI):
 //     xvfb-run ./gradlew :client-desktop:guiTest
 // Screenshots of every step: client-desktop/build/reports/gui-screenshots/
-val guiTest by tasks.registering(Test::class) {
+tasks.register<Test>("guiTest") {
     group = "verification"
     description = "Runs the desktop client against the real server JAR (needs a display)."
     testClassesDirs = sourceSets.test.get().output.classesDirs
