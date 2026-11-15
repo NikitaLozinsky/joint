@@ -14,26 +14,58 @@ import java.util.List;
  */
 final class LanAddresses {
 
+    /** An IPv4 address of a usable interface. */
+    record LanAddress(String interfaceName, InetAddress address) {
+        @Override
+        public String toString() {
+            return interfaceName + " " + address.getHostAddress();
+        }
+    }
+
+    /** The result of looking at all interfaces: usable addresses, and why the others were skipped. */
+    record Scan(List<LanAddress> usable, List<String> skipped) {
+    }
+
     private LanAddresses() {
     }
 
     /**
-     * Addresses of interfaces that are up and support multicast. Loopback and point-to-point
-     * interfaces (typically VPN tunnels) are skipped. Only IPv4 is used to keep things simple.
+     * Interfaces that are up and support multicast. Loopback and point-to-point interfaces
+     * (typically VPN tunnels) are skipped. Only IPv4 is used to keep things simple.
      */
-    static List<InetAddress> find() throws SocketException {
-        List<InetAddress> result = new ArrayList<>();
+    static Scan scan() throws SocketException {
+        List<LanAddress> usable = new ArrayList<>();
+        List<String> skipped = new ArrayList<>();
         for (NetworkInterface networkInterface : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-            if (!networkInterface.isUp() || networkInterface.isLoopback()
-                    || networkInterface.isPointToPoint() || !networkInterface.supportsMulticast()) {
-                continue;
-            }
-            for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
-                if (address instanceof Inet4Address) {
-                    result.add(address);
+            String name = networkInterface.getName();
+            if (!networkInterface.isUp()) {
+                skipped.add(name + ": down");
+            } else if (networkInterface.isLoopback()) {
+                skipped.add(name + ": loopback");
+            } else if (networkInterface.isPointToPoint()) {
+                skipped.add(name + ": point-to-point (VPN?)");
+            } else if (!networkInterface.supportsMulticast()) {
+                skipped.add(name + ": no multicast");
+            } else {
+                int before = usable.size();
+                for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
+                    if (address instanceof Inet4Address) {
+                        usable.add(new LanAddress(name, address));
+                    }
+                }
+                if (usable.size() == before) {
+                    skipped.add(name + ": no IPv4 address");
                 }
             }
         }
-        return result;
+        return new Scan(usable, skipped);
+    }
+
+    static List<InetAddress> find() throws SocketException {
+        List<InetAddress> addresses = new ArrayList<>();
+        for (LanAddress lanAddress : scan().usable()) {
+            addresses.add(lanAddress.address());
+        }
+        return addresses;
     }
 }
