@@ -72,6 +72,9 @@ final class MainView extends StackPane {
 
         /** The server no longer accepts the session. */
         void sessionEnded();
+
+        /** The user wants another saved account; this session stays saved. */
+        void switchAccount();
     }
 
     /** Below this width the chat list and the conversation take turns. */
@@ -880,6 +883,12 @@ final class MainView extends StackPane {
 
     void themeChanged(boolean dark) {
         ui.setDark(dark, getScene());
+    }
+
+    /** Leaves this account (the session stays saved) for the list of saved accounts. */
+    void switchAccount() {
+        ended = true;
+        exit.switchAccount();
     }
 
     void logOut() {

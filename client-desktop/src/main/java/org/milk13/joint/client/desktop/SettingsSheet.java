@@ -10,7 +10,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-/** The settings, shown over the main window: language, theme, the account and "Log out". */
+/** The settings, shown over the main window: language, theme, the account and "Switch account", "Log out". */
 final class SettingsSheet extends VBox {
 
     SettingsSheet(MainView main) {
@@ -56,6 +56,9 @@ final class SettingsSheet extends VBox {
         logout.setId("logout");
         logout.getStyleClass().add("danger");
         logout.setOnAction(event -> main.logOut());
+        Button switchAccount = new Button(ui.t("settings.switchAccount"));
+        switchAccount.setId("switchAccount");
+        switchAccount.setOnAction(event -> main.switchAccount());
         Button close = new Button(ui.t("settings.close"));
         close.setId("closeSettings");
         close.getStyleClass().add("primary");
@@ -65,6 +68,6 @@ final class SettingsSheet extends VBox {
 
         getChildren().addAll(title, languageRow, dark, new VBox(4, accountLabel, account, hint),
                 new VBox(4, versionLabel, version),
-                new HBox(8, logout, gap, close));
+                new HBox(8, logout, switchAccount, gap, close));
     }
 }

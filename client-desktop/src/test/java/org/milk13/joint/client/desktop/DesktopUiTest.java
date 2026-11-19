@@ -153,8 +153,8 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "online", () -> statusText(app).equals("online"));
-            assertThat(store.session()).as("the session is saved").isPresent();
-            assertThat(Files.readString(configDir.resolve("session.json"))).doesNotContain("password-1");
+            assertThat(store.lastAccount()).as("the account is saved").isPresent();
+            assertThat(Files.readString(configDir.resolve("accounts.json"))).doesNotContain("password-1");
             assertThat(onFx(() -> label(app, "nothingSelected").isVisible())).isTrue();
             screenshot(app, "03-main-no-chat-selected");
 
@@ -342,14 +342,14 @@ class DesktopUiTest {
             assertThat(onFx(() -> chats(again).get(0).title())).as("the chat with the newest message").isEqualTo("general");
 
             // 11. Log out: back to the login screen; the session is gone, here and on the server.
-            String savedToken = store.session().orElseThrow().token();
+            String savedToken = store.lastAccount().orElseThrow().token();
             onFx(() -> {
                 button(again, "settings").fire();
                 button(again, "logout").fire();
                 return null;
             });
             waitUntil(again, "login screen after logout", () -> node(again, "username") != null);
-            assertThat(store.session()).isEmpty();
+            assertThat(store.accounts()).isEmpty();
             assertThatThrownBy(() -> new JointApi(transport, address, savedToken).me())
                     .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("unauthorized"));
             onFx(() -> {
@@ -625,6 +625,133 @@ class DesktopUiTest {
         }
     }
 
+    @Test
+    void savedAccountsSwitchWithoutThePasswordAndLoggingOutRemovesOnlyOne(@TempDir Path accountsData,
+            @TempDir Path accountsConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, accountsData);
+        ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
+        JdkTransport transport = new JdkTransport();
+        // Two accounts on one server, saved by earlier logins on this computer (bob the latest).
+        ClientStore store = new ClientStore(accountsConfig);
+        var alice = new AuthClient(transport, address).register("alice", "password-1");
+        store.saveAccount(address, alice.username(), alice.token(), alice.expiresAt());
+        Thread.sleep(5);
+        var bob = new AuthClient(transport, address).register("bob", "password-2");
+        store.saveAccount(address, bob.username(), bob.token(), bob.expiresAt());
+        JointDesktopApp app = new JointDesktopApp(store);
+        Stage stage = open(app);
+        try {
+            // 1. Several accounts: the start offers them, the latest first.
+            waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
+            assertThat(onFx(() -> accountNames(app))).containsExactly("bob", "alice");
+            screenshot(app, "20-saved-accounts");
+
+            // 2. Alice without the password.
+            onFx(() -> {
+                accountList(app).getSelectionModel().select(1);
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "online as alice", () -> statusText(app).equals("online")
+                    && label(app, "currentUser").getText().equals("alice"));
+            assertThat(store.lastAccount().orElseThrow().username()).isEqualTo("alice");
+
+            // 3. Switch account in the settings: back to the list, then bob, again without the password.
+            onFx(() -> {
+                button(app, "settings").fire();
+                return null;
+            });
+            waitUntil(app, "settings shown", () -> node(app, "switchAccount") != null);
+            screenshot(app, "21-settings-switch-account");
+            onFx(() -> {
+                button(app, "switchAccount").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts again", () -> node(app, "accounts") != null);
+            assertThat(onFx(() -> accountNames(app))).containsExactly("alice", "bob");
+            onFx(() -> {
+                accountList(app).getSelectionModel().select(1);
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "online as bob", () -> statusText(app).equals("online")
+                    && label(app, "currentUser").getText().equals("bob"));
+            assertThat(new JointApi(transport, address, alice.token()).me().username())
+                    .as("switching kept alice's session").isEqualTo("alice");
+
+            // 4. Bob logs out: only his account is gone, here and on the server; alice is offered.
+            onFx(() -> {
+                button(app, "settings").fire();
+                button(app, "logout").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts after logout", () -> node(app, "accounts") != null
+                    && label(app, "accountsMessage").getText().startsWith("Logged out of Joint Server · bob"));
+            assertThat(onFx(() -> accountNames(app))).containsExactly("alice");
+            assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+            assertThatThrownBy(() -> new JointApi(transport, address, bob.token()).me())
+                    .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("unauthorized"));
+            assertThat(new JointApi(transport, address, alice.token()).me().username()).isEqualTo("alice");
+            screenshot(app, "22-after-logout-one-account-left");
+
+            // 5. Alice's session was ended elsewhere: choosing her leads to the login with her name.
+            new JointApi(transport, address, alice.token()).logout();
+            onFx(() -> {
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "login with the name filled in", () -> node(app, "username") != null
+                    && text(app, "username").getText().equals("alice")
+                    && label(app, "loginError").getText().equals("Your session has ended. Please log in again."));
+            assertThat(store.accounts()).singleElement().satisfies(profile -> assertThat(profile.usable()).isFalse());
+            screenshot(app, "23-session-ended-name-filled-in");
+            onFx(() -> {
+                text(app, "password").setText("password-1");
+                button(app, "login").fire();
+                return null;
+            });
+            waitUntil(app, "online as alice again", () -> statusText(app).equals("online")
+                    && label(app, "currentUser").getText().equals("alice"));
+            assertThat(store.lastAccount().orElseThrow().usable()).isTrue();
+
+            // 6. "Other account" leads to an empty login on the same server; "Remove" forgets the
+            // last account and leads to the server choice.
+            onFx(() -> {
+                button(app, "settings").fire();
+                button(app, "switchAccount").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
+            onFx(() -> {
+                button(app, "otherAccount").fire();
+                return null;
+            });
+            waitUntil(app, "empty login", () -> node(app, "username") != null && text(app, "username").getText().isEmpty());
+            assertThat(onFx(() -> label(app, "loginServer").getText())).isEqualTo("Joint Server (localhost:" + port + ")");
+            onFx(() -> {
+                button(app, "back").fire();
+                return null;
+            });
+            waitUntil(app, "server choice", () -> node(app, "savedAccounts") != null && node(app, "savedAccounts").isVisible());
+            onFx(() -> {
+                button(app, "savedAccounts").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
+            onFx(() -> {
+                button(app, "removeAccount").fire();
+                return null;
+            });
+            waitUntil(app, "server choice after removing the last account", () -> node(app, "address") != null);
+            assertThat(store.accounts()).isEmpty();
+            assertThat(onFx(() -> node(app, "savedAccounts").isVisible())).isFalse();
+        } finally {
+            close(app, stage);
+            server.stop();
+        }
+    }
+
     /** Messages of different heights: some wrap, some have several lines. */
     private static String historyText(int number) {
         if (number % 4 == 0) {
@@ -840,6 +967,15 @@ class DesktopUiTest {
     @SuppressWarnings("unchecked")
     private static ListView<ChatSummary> chatList(JointDesktopApp app) {
         return (ListView<ChatSummary>) node(app, "chatList");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ListView<ClientStore.Profile> accountList(JointDesktopApp app) {
+        return (ListView<ClientStore.Profile>) node(app, "accounts");
+    }
+
+    private static List<String> accountNames(JointDesktopApp app) {
+        return accountList(app).getItems().stream().map(ClientStore.Profile::username).toList();
     }
 
     @SuppressWarnings("unchecked")

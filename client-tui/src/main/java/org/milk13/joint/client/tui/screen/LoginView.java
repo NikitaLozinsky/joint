@@ -3,17 +3,16 @@ package org.milk13.joint.client.tui.screen;
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.ClientStore.SavedServer;
-import org.milk13.joint.client.jvm.ClientStore.SavedSession;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
- * Logging in or registering on a chosen server. The session (never the password) is saved, so
- * that the next start opens the chats at once.
+ * Logging in or registering on a chosen server. The account (never the password) is saved, so
+ * that the next start opens the chats at once and F3 in the chats can switch back to it.
  */
 final class LoginView extends View {
 
@@ -31,12 +30,22 @@ final class LoginView extends View {
     private String notice;
     private String problem;
     private boolean busy;
+    /** Whether F3 leads to saved accounts (read once: the hints are asked for at every frame). */
+    private final boolean hasAccounts;
 
-    /** @param notice why the login is shown again (session ended, logged out), or {@code null} */
-    LoginView(ScreenClient app, ServerAddress server, String notice) {
+    /**
+     * @param knownUser the user name to fill in (a saved account whose session has ended), or {@code null}
+     * @param notice    why the login is shown again (session ended, logged out), or {@code null}
+     */
+    LoginView(ScreenClient app, ServerAddress server, String knownUser, String notice) {
         super(app);
         this.server = server;
         this.notice = notice;
+        this.hasAccounts = !app.store().accounts().isEmpty();
+        if (knownUser != null) {
+            username.set(knownUser);
+            focus = PASSWORD;
+        }
     }
 
     @Override
@@ -96,7 +105,9 @@ final class LoginView extends View {
         if (busy) {
             return;
         }
-        if (Keys.plain(key, KeyType.Tab) || (focus < LOG_IN && Keys.plain(key, KeyType.ArrowDown))) {
+        if (Keys.plain(key, KeyType.F3) && hasAccounts) {
+            app.showAccounts(null);
+        } else if (Keys.plain(key, KeyType.Tab) || (focus < LOG_IN && Keys.plain(key, KeyType.ArrowDown))) {
             focus = (focus + 1) % PARTS;
         } else if (Keys.plain(key, KeyType.ReverseTab) || (focus <= LOG_IN && Keys.plain(key, KeyType.ArrowUp))) {
             focus = (focus + PARTS - 1) % PARTS;
@@ -145,10 +156,7 @@ final class LoginView extends View {
 
     private void loggedIn(AuthResponse response) {
         password.clear();
-        app.store().rememberServer(server);
-        app.store().saveSession(new SavedSession(SavedServer.of(server), response.username(), response.token(),
-                response.expiresAt()));
-        app.startChat(server, response.username(), response.token());
+        app.loggedIn(server, response);
     }
 
     @Override
@@ -159,7 +167,12 @@ final class LoginView extends View {
             case USER -> m().get("screen.hint.next");
             default -> m().get("login.logIn");
         };
-        return List.of(new Hint("Tab", m().get("screen.hint.next")), new Hint("Enter", enter),
-                new Hint("F2", m().get("screen.hint.language")), new Hint("Esc", m().get("screen.hint.quit")));
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("Tab", m().get("screen.hint.next")), new Hint("Enter", enter)));
+        if (hasAccounts) {
+            hints.add(new Hint("F3", m().get("screen.hint.accounts")));
+        }
+        hints.add(new Hint("F2", m().get("screen.hint.language")));
+        hints.add(new Hint("Esc", m().get("screen.hint.quit")));
+        return hints;
     }
 }

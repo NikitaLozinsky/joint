@@ -482,6 +482,8 @@ final class ChatView extends View {
             app.quit();
         } else if (Keys.plain(key, KeyType.F1)) {
             app.open(new HelpDialog(app));
+        } else if (Keys.plain(key, KeyType.F3)) {
+            app.showAccounts(null);
         } else if (Keys.ctrl(key, 'n')) {
             newDirectChat();
         } else if (Keys.ctrl(key, 'g')) {
@@ -688,6 +690,7 @@ final class ChatView extends View {
             }
             case "/older" -> scroll = Integer.MAX_VALUE / 2;
             case "/logout" -> askLogout();
+            case "/accounts" -> app.showAccounts(null);
             case "/quit", "/q" -> app.quit();
             default -> app.error(m().get("tui.unknownCommand", name));
         }
@@ -830,6 +833,7 @@ final class ChatView extends View {
         }
         hints.add(new Hint("Ctrl+N", m.get("screen.hint.newChat")));
         hints.add(new Hint("Ctrl+L", m.get("screen.hint.logout")));
+        hints.add(new Hint("F3", m.get("screen.hint.accounts")));
         if (secondary != null) {
             hints.add(secondary);
         }

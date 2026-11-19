@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -28,8 +27,8 @@ import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.ClientStore.SavedServer;
-import org.milk13.joint.client.jvm.ClientStore.SavedSession;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.i18n.Messages;
 import org.milk13.joint.protocol.ChatKinds;
@@ -51,9 +50,13 @@ import org.milk13.joint.protocol.api.UserSummary;
 final class PlainClient {
 
     /** How a chat session ended. */
-    private enum Outcome { QUIT, LOG_IN_AGAIN }
+    private enum Outcome { QUIT, LOG_IN_AGAIN, SWITCH }
 
-    private record Session(ServerAddress server, String username, String token) {
+    private record Session(Profile profile) {
+
+        ServerAddress server() {
+            return profile.address();
+        }
     }
 
     private static final Duration DISCOVERY_TIMEOUT = Duration.ofSeconds(3);
@@ -89,6 +92,10 @@ final class PlainClient {
     private boolean outageAnnounced;
     /** The role the user has been told about; a different one later is announced. */
     private String knownRole;
+    /** The list printed by the last {@code /accounts}, for {@code /switch NUMBER}. */
+    private List<Profile> numberedAccounts = List.of();
+    /** The account chosen with {@code /switch} (input thread only). */
+    private Profile switchTo;
 
     PlainClient(Terminal terminal, ClientStore store, Messages messages) {
         this.terminal = terminal;
@@ -114,27 +121,44 @@ final class PlainClient {
                     return;
                 }
             }
-            if (chat(session) == Outcome.QUIT) {
+            Outcome outcome = chat(session);
+            if (outcome == Outcome.QUIT) {
                 return;
             }
+            server = session.server();
             session = null;
+            if (outcome == Outcome.SWITCH && switchTo != null) {
+                Profile next = switchTo;
+                switchTo = null;
+                server = next.address();
+                if (next.usable()) {
+                    store.touch(next);
+                    session = new Session(next);
+                } else {
+                    terminal.println("! " + m.get("login.sessionEnded"));
+                }
+            }
         }
     }
 
     // --- session and server ----------------------------------------------------------------------
 
-    /** The session saved by an earlier run, if it belongs to the server asked for (or none was asked for). */
+    /**
+     * The account used last that can be continued without the password (on the server asked
+     * for, if one was given); {@code null} if there is none. More saved accounts are mentioned.
+     */
     private Session savedSession(ServerAddress givenServer) {
-        Optional<SavedSession> saved = store.session();
-        if (saved.isEmpty()) {
+        List<Profile> accounts = givenServer == null ? store.accounts() : store.accountsOn(givenServer);
+        Profile usable = accounts.stream().filter(Profile::usable).findFirst().orElse(null);
+        if (usable == null) {
             return null;
         }
-        SavedServer server = saved.get().server();
-        if (givenServer != null && !(givenServer.host().equalsIgnoreCase(server.host()) && givenServer.port() == server.port())) {
-            return null;
+        store.touch(usable);
+        terminal.println(m.get("tui.resuming", usable.username(), usable.address()));
+        if (store.accounts().size() > 1) {
+            terminal.println(m.get("tui.savedAccounts", store.accounts().size()));
         }
-        terminal.println(m.get("tui.resuming", saved.get().username(), server.address()));
-        return new Session(server.address(), saved.get().username(), saved.get().token());
+        return new Session(usable);
     }
 
     /** Lets the user pick a server; {@code null} at end of input. */
@@ -159,9 +183,8 @@ final class PlainClient {
                 terminal.println("! " + m.get("tui.discoveryFailed", describe(e)));
             }
             int discovered = servers.size();
-            for (SavedServer recent : store.settings().servers()) {
-                boolean listed = servers.stream().anyMatch(known ->
-                        known.host().equalsIgnoreCase(recent.host()) && known.port() == recent.port());
+            for (SavedServer recent : store.servers()) {
+                boolean listed = servers.stream().anyMatch(known -> known.sameServer(recent.address()));
                 if (!listed) {
                     servers.add(recent.address());
                 }
@@ -226,7 +249,7 @@ final class PlainClient {
                         ProtocolConstants.PROTOCOL_VERSION));
                 return null;
             }
-            return new ServerAddress(info.name(), server.host(), server.port());
+            return server.withName(info.name());
         } catch (ApiException e) {
             terminal.println("! " + m.get("server.notJoint", server.authority()));
         } catch (IOException e) {
@@ -259,10 +282,7 @@ final class PlainClient {
                 AuthResponse response = register
                         ? auth.register(username.strip(), password)
                         : auth.login(username.strip(), password);
-                store.rememberServer(server);
-                store.saveSession(new SavedSession(SavedServer.of(server), response.username(), response.token(),
-                        response.expiresAt()));
-                return new Session(server, response.username(), response.token());
+                return new Session(store.saveAccount(server, response.username(), response.token(), response.expiresAt()));
             } catch (ApiException e) {
                 terminal.println("! " + m.error(e));
             } catch (IOException e) {
@@ -274,7 +294,8 @@ final class PlainClient {
     // --- chatting ----------------------------------------------------------------------------------
 
     private Outcome chat(Session session) throws IOException, InterruptedException {
-        Messenger current = new Messenger(transport, session.server(), session.username(), session.token(), new Events());
+        Profile profile = session.profile();
+        Messenger current = new Messenger(transport, session.server(), profile.username(), profile.token(), new Events());
         synchronized (lock) {
             messenger = current;
             currentChat = null;
@@ -294,7 +315,7 @@ final class PlainClient {
             String line;
             while ((line = terminal.readLine("")) != null) {
                 if (current.state() == State.SIGNED_OUT) {
-                    store.clearSession();
+                    store.forgetToken(profile);
                     return Outcome.LOG_IN_AGAIN;
                 }
                 String text = line.strip();
@@ -308,9 +329,15 @@ final class PlainClient {
                 } else if (text.equals("/logout")) {
                     waitFor(current.logout());
                     loggedOut = true;
-                    store.clearSession();
+                    store.removeAccount(profile);
                     terminal.println(m.get("tui.loggedOut"));
                     return Outcome.LOG_IN_AGAIN;
+                } else if (text.equals("/accounts")) {
+                    printAccounts(profile);
+                } else if (text.equals("/switch") || text.startsWith("/switch ")) {
+                    if (chooseAccount(text.substring("/switch".length()).strip())) {
+                        return Outcome.SWITCH;
+                    }
                 } else {
                     command(current, text);
                 }
@@ -321,6 +348,41 @@ final class PlainClient {
                 current.closeAndWait(3_000);
             }
         }
+    }
+
+    /** {@code /accounts}: the saved accounts, numbered for {@code /switch}. */
+    private void printAccounts(Profile current) {
+        List<Profile> accounts = store.accounts();
+        numberedAccounts = accounts;
+        terminal.println(m.get("tui.accountsTitle"));
+        for (int i = 0; i < accounts.size(); i++) {
+            Profile account = accounts.get(i);
+            boolean isCurrent = account.server().id().equals(current.server().id())
+                    && account.username().equalsIgnoreCase(current.username());
+            terminal.println("  " + (i + 1) + ") " + m.get("accounts.row", account.server().name(), account.username())
+                    + "  " + account.address().typed()
+                    + (isCurrent ? "  " + m.get("tui.currentAccount") : "")
+                    + (account.usable() ? "" : "  (" + m.get("accounts.needsPassword") + ")"));
+        }
+    }
+
+    /** {@code /switch NUMBER}: remembers the account to change to; false (after saying why) if there is none. */
+    private boolean chooseAccount(String argument) {
+        List<Profile> accounts = numberedAccounts.isEmpty() ? store.accounts() : numberedAccounts;
+        int number;
+        try {
+            number = Integer.parseInt(argument);
+        } catch (NumberFormatException e) {
+            terminal.println("! " + m.get("tui.usage", "/switch NUMBER"));
+            return false;
+        }
+        if (number < 1 || number > accounts.size()) {
+            terminal.println("! " + m.get("tui.noSuchAccount", argument));
+            return false;
+        }
+        switchTo = accounts.get(number - 1);
+        terminal.println(m.get("tui.switching", switchTo.username(), switchTo.address()));
+        return true;
     }
 
     private void send(Messenger current, String text) {

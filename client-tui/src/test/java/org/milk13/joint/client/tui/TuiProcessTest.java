@@ -8,6 +8,7 @@ import java.time.Duration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ServerProcess;
 import org.milk13.joint.protocol.BuildInfo;
 
@@ -152,20 +153,33 @@ class TuiProcessTest {
             // Leaving keeps the session: the next start continues without a password ...
             alice.type("/quit");
             assertThat(alice.waitForExit(Duration.ofSeconds(15))).isZero();
-            assertThat(Files.readString(aliceConfig.resolve("session.json"))).contains("\"username\":\"alice\"")
+            assertThat(Files.readString(aliceConfig.resolve("accounts.json"))).contains("\"username\":\"alice\"")
                     .doesNotContain("password-1");
+            // A second account on this computer (bob's, as if he had logged in here later).
+            ClientStore.Profile bobsAccount = new ClientStore(bobConfig).lastAccount().orElseThrow();
+            new ClientStore(aliceConfig).saveAccount(bobsAccount.address(), "bob", bobsAccount.token(),
+                    bobsAccount.account().expiresAt());
             aliceAgain = TuiProcess.startEnglish(aliceConfig);
-            aliceAgain.waitFor("Continuing as alice on");
+            aliceAgain.waitFor("Continuing as bob on");
+            aliceAgain.waitFor("2 saved accounts: /accounts lists them");
+            aliceAgain.waitFor("[connected] You are bob");
+            aliceAgain.type("/accounts");
+            aliceAgain.waitFor("  2) Joint Server · alice");
+            assertThat(aliceAgain.output()).contains("  1) Joint Server · bob  " + address + "  (current)");
+            aliceAgain.type("/switch 3");
+            aliceAgain.waitFor("No saved account \"3\"");
+            aliceAgain.type("/switch 2");
+            aliceAgain.waitFor("Switching to alice");
             aliceAgain.waitFor("[connected] You are alice");
             aliceAgain.type("/chats");
             aliceAgain.waitFor("Team A");
             assertThat(aliceAgain.output()).doesNotContain("(l)og in or (r)egister?");
 
-            // ... and logging out ends it, here and on the server.
+            // ... and logging out ends it, here and on the server; bob's account stays.
             aliceAgain.type("/logout");
             aliceAgain.waitFor("Logged out");
             aliceAgain.waitFor("(l)og in or (r)egister?");
-            assertThat(aliceConfig.resolve("session.json")).doesNotExist();
+            assertThat(new ClientStore(aliceConfig).accounts()).extracting(ClientStore.Profile::username).containsExactly("bob");
             aliceAgain.type("l", "alice", "wrong-password");
             aliceAgain.waitFor("Wrong user name or password");
         } finally {

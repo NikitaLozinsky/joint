@@ -33,8 +33,12 @@ final class LoginView extends StackPane {
     private final Button register = new Button();
     private final Label message = new Label();
 
-    LoginView(Ui ui, ServerAddress server, String notice, Consumer<AuthResponse> onLoggedIn, Runnable onOtherServer,
-              Runnable onLanguageChanged) {
+    /**
+     * @param knownUser the user name to fill in (a saved account whose session has ended), or {@code null}
+     * @param notice    why the login is shown (session ended), or {@code null}
+     */
+    LoginView(Ui ui, ServerAddress server, String knownUser, String notice, Consumer<AuthResponse> onLoggedIn,
+              Runnable onOtherServer, Runnable onLanguageChanged) {
         this.ui = ui;
         this.auth = new AuthClient(ui.transport, server);
         this.onLoggedIn = onLoggedIn;
@@ -96,7 +100,12 @@ final class LoginView extends StackPane {
                 hint,
                 message,
                 unencrypted);
-        Platform.runLater(username::requestFocus);
+        if (knownUser != null) {
+            username.setText(knownUser);
+            Platform.runLater(password::requestFocus);
+        } else {
+            Platform.runLater(username::requestFocus);
+        }
     }
 
     private void submit(boolean isRegistration) {

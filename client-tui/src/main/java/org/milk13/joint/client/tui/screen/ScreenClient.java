@@ -40,10 +40,10 @@ import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.ClientStore.SavedServer;
-import org.milk13.joint.client.jvm.ClientStore.SavedSession;
+import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
  * The terminal client in full-screen mode: a chat list on the left, the open chat on the right,
@@ -54,9 +54,12 @@ import org.milk13.joint.client.jvm.i18n.Messages;
  * is handed to it with {@link #post}, so the views need no locks. Each loop draws the whole
  * frame into Lanterna's back buffer; Lanterna then sends only the cells that changed.
  *
- * <p><b>Flow.</b> With a saved session the chats are shown at once; otherwise the server choice
- * and the login come first. Logging out (or a session the server no longer accepts) leads back to
- * the login; leaving with Esc keeps the session for the next start.
+ * <p><b>Flow.</b> With one saved account the chats are shown at once, with several the saved
+ * accounts are offered first (decision D10); without any, the server choice and the login come
+ * first. F3 in the chats goes back to the saved accounts. Logging out removes only that account
+ * and leads to the other saved accounts or, with none left, to the login; a session the server no
+ * longer accepts leads to the login with the user name filled in. Leaving with Esc keeps the
+ * session for the next start.
  */
 public final class ScreenClient {
 
@@ -89,6 +92,8 @@ public final class ScreenClient {
     private boolean quit;
     private boolean redrawAll;
     private Messenger messenger;
+    /** The account of {@link #messenger}. */
+    private Profile profile;
     private ByteArrayOutputStream capturedLog;
 
     /**
@@ -142,10 +147,11 @@ public final class ScreenClient {
      * @param givenServer the server named on the command line, or {@code null}
      */
     public void run(ServerAddress givenServer) throws IOException {
-        Optional<SavedSession> saved = store.session();
-        if (saved.isPresent() && (givenServer == null || same(givenServer, saved.get().server().address()))) {
-            SavedServer server = saved.get().server();
-            startChat(server.address(), saved.get().username(), saved.get().token());
+        List<Profile> accounts = givenServer == null ? store.accounts() : store.accountsOn(givenServer);
+        if (accounts.size() == 1) {
+            continueWith(accounts.get(0));
+        } else if (accounts.size() > 1) {
+            showAccounts(null);
         } else {
             ServerView servers = new ServerView(this, givenServer == null);
             show(servers);
@@ -178,9 +184,9 @@ public final class ScreenClient {
 
     /** What to print in the normal terminal after the screen has closed. */
     public String farewell() {
-        Optional<SavedSession> saved = store.session();
-        String bye = saved.isPresent()
-                ? messages.get("screen.bye", saved.get().username(), saved.get().server().address())
+        Optional<Profile> last = store.lastAccount().filter(Profile::usable);
+        String bye = last.isPresent()
+                ? messages.get("screen.bye", last.get().username(), last.get().address())
                 : messages.get("screen.byeSignedOut");
         String log = capturedLog == null ? "" : capturedLog.toString(StandardCharsets.UTF_8).strip();
         return log.isEmpty() ? bye : bye + "\n" + messages.get("screen.logFollows") + "\n" + log;
@@ -468,56 +474,106 @@ public final class ScreenClient {
 
     /** The server choice (after "other server" or when the saved server cannot be used). */
     void showServers() {
+        closeSession();
         show(new ServerView(this, true));
     }
 
-    void showLogin(ServerAddress server, String notice) {
-        show(new LoginView(this, server, notice));
+    /**
+     * @param username the name to fill in (a saved account whose session has ended), or {@code null}
+     * @param notice   why the login is shown, or {@code null}
+     */
+    void showLogin(ServerAddress server, String username, String notice) {
+        closeSession();
+        show(new LoginView(this, server, username, notice));
     }
 
-    /** Connects with a session (saved, or just created by the login) and shows the chats. */
-    void startChat(ServerAddress server, String username, String token) {
+    /** The saved accounts; with none, the server choice. The session shown until now stays saved. */
+    void showAccounts(String notice) {
+        closeSession();
+        if (store.accounts().isEmpty()) {
+            showServers();
+        } else {
+            show(new AccountsView(this, notice));
+        }
+    }
+
+    /** A saved account: the chats without the password, or the login with its name if its session has ended. */
+    void continueWith(Profile account) {
+        if (!account.usable()) {
+            showLogin(account.address(), account.username(), messages.get("login.sessionEnded"));
+            return;
+        }
+        store.touch(account);
+        startChat(account);
+    }
+
+    /** The login or registration succeeded: the account is saved (never the password) and the chats shown. */
+    void loggedIn(ServerAddress server, AuthResponse response) {
+        startChat(store.saveAccount(server, response.username(), response.token(), response.expiresAt()));
+    }
+
+    /** Connects with a saved account and shows the chats. */
+    private void startChat(Profile account) {
+        closeSession();
         ChatView view = new ChatView(this);
         SessionEvents events = new SessionEvents(view);
-        Messenger next = new Messenger(transport, server, username, token, events);
+        Messenger next = new Messenger(transport, account.address(), account.username(), account.token(), events);
         events.owner = next;
         view.attach(next);
         messenger = next;
+        profile = account;
         show(view);
         next.start();
     }
 
-    /** The server no longer accepts the session: back to the login for the same server. */
+    /** Closes the connection of the shown account, if any; its session stays valid and saved. */
+    private void closeSession() {
+        Messenger current = messenger;
+        messenger = null;
+        profile = null;
+        if (current != null) {
+            current.close();
+        }
+    }
+
+    /** The server no longer accepts the session: back to the login for the same server and user. */
     void sessionEnded(Messenger ended) {
         if (ended != messenger) {
             return;
         }
-        ended.close();
-        messenger = null;
-        store.clearSession();
-        showLogin(ended.server(), messages.get("login.sessionEnded"));
+        Profile account = profile;
+        closeSession();
+        if (account != null) {
+            store.forgetToken(account);
+        }
+        showLogin(ended.server(), ended.username(), messages.get("login.sessionEnded"));
     }
 
-    /** Ends the session here and on the server, then shows the login. */
+    /** Ends the session here and on the server and removes this account only; then the other accounts or the login. */
     void logout() {
         Messenger current = messenger;
+        Profile account = profile;
         if (current == null) {
             return;
         }
         info(messages.get("login.wait"));
         messenger = null;
-        when(current.logout(), done -> {
-            store.clearSession();
-            showLogin(current.server(), messages.get("tui.loggedOut"));
-        }, failure -> {
-            // Messenger.logout() never fails; the session is ended locally in any case.
-            store.clearSession();
-            showLogin(current.server(), messages.get("tui.loggedOut"));
-        });
+        profile = null;
+        Runnable next = () -> {
+            store.removeAccount(account);
+            if (store.accounts().isEmpty()) {
+                showLogin(current.server(), null, messages.get("tui.loggedOut"));
+            } else {
+                showAccounts(messages.get("accounts.loggedOut",
+                        messages.get("accounts.row", account.server().name(), account.username())));
+            }
+        };
+        // Messenger.logout() never fails; the session is ended locally in any case.
+        when(current.logout(), done -> next.run(), failure -> next.run());
     }
 
     static boolean same(ServerAddress a, ServerAddress b) {
-        return a.host().equalsIgnoreCase(b.host()) && a.port() == b.port();
+        return a.sameServer(b);
     }
 
     /**

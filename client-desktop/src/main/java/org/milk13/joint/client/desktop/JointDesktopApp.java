@@ -1,6 +1,6 @@
 package org.milk13.joint.client.desktop;
 
-import java.util.Optional;
+import java.util.List;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Parent;
@@ -9,14 +9,15 @@ import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.ClientStore.SavedServer;
-import org.milk13.joint.client.jvm.ClientStore.SavedSession;
+import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
  * JavaFX desktop client: choose a server, log in or register, then chat (general chat, direct
- * chats, groups). A saved session is continued at the next start without asking again.
+ * chats, groups). The accounts are saved (decision D10): with one saved account the next start
+ * continues it without asking again, with several the start shows them to choose from, and the
+ * settings switch to another one ("Switch account").
  *
  * <p>All network work runs in the background; the views only change the UI on the JavaFX
  * application thread.
@@ -51,11 +52,13 @@ public class JointDesktopApp extends Application {
         stage.setMinWidth(420);
         stage.setMinHeight(520);
 
-        Optional<SavedSession> saved = store.session();
-        if (saved.isPresent()) {
-            showMain(saved.get().server().address(), saved.get().username(), saved.get().token());
-        } else {
+        List<Profile> accounts = store.accounts();
+        if (accounts.isEmpty()) {
             showServers();
+        } else if (accounts.size() == 1) {
+            continueWith(accounts.get(0));
+        } else {
+            showAccounts(null);
         }
         stage.show();
         // Some window managers (seen with openbox) ignore the size requested before the window
@@ -88,36 +91,89 @@ public class JointDesktopApp extends Application {
 
     private void showServers() {
         closeMain();
-        ServerView view = new ServerView(ui, server -> showLogin(server, null), this::showServers);
+        ServerView view = new ServerView(ui, server -> showLogin(server, null, null), this::showServers,
+                () -> showAccounts(null));
         show(view);
         view.search();
     }
 
-    private void showLogin(ServerAddress server, String notice) {
+    /** The saved accounts to choose from; with none left, the server choice. */
+    private void showAccounts(String notice) {
         closeMain();
-        show(new LoginView(ui, server, notice, session -> loggedIn(server, session), this::showServers,
-                () -> showLogin(server, notice)));
+        if (store.accounts().isEmpty()) {
+            showServers();
+            return;
+        }
+        show(new AccountsView(ui, notice, new AccountsView.Choice() {
+            @Override
+            public void continueWith(Profile profile) {
+                JointDesktopApp.this.continueWith(profile);
+            }
+
+            @Override
+            public void otherAccount(ServerAddress server) {
+                showLogin(server, null, null);
+            }
+
+            @Override
+            public void otherServer() {
+                showServers();
+            }
+
+            @Override
+            public void noAccountsLeft() {
+                showServers();
+            }
+        }, () -> showAccounts(notice)));
+    }
+
+    /**
+     * @param username the name to fill in (an account whose session has ended), or {@code null}
+     */
+    private void showLogin(ServerAddress server, String username, String notice) {
+        closeMain();
+        show(new LoginView(ui, server, username, notice, session -> loggedIn(server, session), this::showServers,
+                () -> showLogin(server, username, notice)));
+    }
+
+    /** A saved account: on without the password, or to the login with its name if its session has ended. */
+    private void continueWith(Profile profile) {
+        if (!profile.usable()) {
+            showLogin(profile.address(), profile.username(), ui.t("login.sessionEnded"));
+            return;
+        }
+        store.touch(profile);
+        showMain(profile);
     }
 
     private void loggedIn(ServerAddress server, AuthResponse session) {
-        store.rememberServer(server);
-        store.saveSession(new SavedSession(SavedServer.of(server), session.username(), session.token(), session.expiresAt()));
-        showMain(server, session.username(), session.token());
+        showMain(store.saveAccount(server, session.username(), session.token(), session.expiresAt()));
     }
 
-    private void showMain(ServerAddress server, String username, String token) {
+    private void showMain(Profile profile) {
         closeMain();
-        mainView = new MainView(ui, stage, server, username, token, new MainView.Exit() {
+        ServerAddress server = profile.address();
+        mainView = new MainView(ui, stage, server, profile.username(), profile.token(), new MainView.Exit() {
             @Override
             public void loggedOut() {
-                store.clearSession();
-                showLogin(server, null);
+                // Only this account is removed; with others left, they are offered.
+                store.removeAccount(profile);
+                if (store.accounts().isEmpty()) {
+                    showLogin(server, null, null);
+                } else {
+                    showAccounts(ui.t("accounts.loggedOut", ui.t("accounts.row", server.name(), profile.username())));
+                }
             }
 
             @Override
             public void sessionEnded() {
-                store.clearSession();
-                showLogin(server, ui.t("login.sessionEnded"));
+                store.forgetToken(profile);
+                showLogin(server, profile.username(), ui.t("login.sessionEnded"));
+            }
+
+            @Override
+            public void switchAccount() {
+                showAccounts(null);
             }
         });
         show(mainView);

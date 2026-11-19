@@ -1,6 +1,7 @@
 package org.milk13.joint.client.tui.screen;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
@@ -12,7 +13,9 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
+import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
@@ -71,7 +74,7 @@ class ScreenClientTest {
                 assertThat(alice.text()).contains("● alice", "─ Chats ─", "─ Message ─",
                         "Joint " + BuildInfo.current().version());
                 assertThat(alice.bottomLine()).contains("Tab panel", "Enter send", "Ctrl+N new chat", "Ctrl+L log out",
-                        "F1 help", "Esc quit");
+                        "F3 accounts", "F1 help", "Esc quit");
 
                 // A message of someone else: at the left, with the name in its frame.
                 bob = connect(address, "bob");
@@ -182,7 +185,8 @@ class ScreenClientTest {
                 alice.press(KeyType.Enter);
                 alice.waitFor("User name:");
                 alice.waitFor("Logged out.");
-                assertThat(Files.exists(aliceConfig.resolve("session.json"))).isFalse();
+                assertThat(new ClientStore(aliceConfig).accounts()).isEmpty();
+                assertThat(Files.readString(aliceConfig.resolve("accounts.json"))).doesNotContain("alice");
             }
         } finally {
             if (bob != null) {
@@ -263,6 +267,86 @@ class ScreenClientTest {
             if (boss != null) {
                 boss.closeAndWait(3_000);
             }
+            server.stop();
+        }
+    }
+
+    @Test
+    void switchesBetweenSavedAccountsWithoutThePassword() throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, dataDir);
+        ServerAddress address = ServerAddress.parse("localhost:" + port);
+        try {
+            // Two accounts on one server, saved by earlier logins (bob the latest).
+            ClientStore store = new ClientStore(aliceConfig);
+            AuthResponse alice = new AuthClient(transport, address).register("alice", "password-1");
+            store.saveAccount(address.withName("Joint Server"), alice.username(), alice.token(), alice.expiresAt());
+            Thread.sleep(5);
+            AuthResponse bob = new AuthClient(transport, address).register("bob", "password-2");
+            store.saveAccount(address.withName("Joint Server"), bob.username(), bob.token(), bob.expiresAt());
+
+            try (VirtualScreen screen = VirtualScreen.start(aliceConfig, "en", null)) {
+                // Several accounts: the start offers them, the latest first.
+                screen.waitFor("─ Saved accounts ─");
+                VirtualScreen.Position first = screen.find("Joint Server · bob", 0);
+                assertThat(screen.find("Joint Server · alice", 0).row()).isEqualTo(first.row() + 1);
+                assertThat(screen.bottomLine()).contains("Enter Log in", "Del remove", "Esc quit");
+                screen.save("09-saved-accounts");
+
+                // Alice without the password.
+                screen.press(KeyType.ArrowDown);
+                screen.press(KeyType.Enter);
+                screen.waitFor("owner · online");
+                screen.waitFor("● alice");
+
+                // F3: the accounts again (alice first now); bob, again without the password.
+                screen.press(KeyType.F3);
+                screen.waitFor("─ Saved accounts ─");
+                assertThat(screen.find("Joint Server · alice", 0).row()).isLessThan(screen.find("Joint Server · bob", 0).row());
+                screen.press(KeyType.ArrowDown);
+                screen.press(KeyType.Enter);
+                screen.waitFor("member · online");
+                screen.waitFor("● bob");
+                assertThat(new JointApi(transport, address, alice.token()).me().username())
+                        .as("switching kept alice's session").isEqualTo("alice");
+
+                // Bob logs out: only his account is gone (also on the server); alice is offered.
+                screen.ctrl('l');
+                screen.waitFor("─ Log out ─");
+                screen.press(KeyType.Enter);
+                screen.waitFor("Logged out of Joint Server · bob");
+                screen.waitFor("Joint Server · alice");
+                assertThat(screen.text()).doesNotContain("Joint Server · bob ");
+                assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+                assertThatThrownBy(() -> new JointApi(transport, address, bob.token()).me())
+                        .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("unauthorized"));
+                assertThat(new JointApi(transport, address, alice.token()).me().username()).isEqualTo("alice");
+                screen.save("10-after-logout-one-account-left");
+
+                // Alice's session was ended elsewhere: choosing her leads to the login with her name.
+                new JointApi(transport, address, alice.token()).logout();
+                screen.press(KeyType.Enter);
+                screen.waitFor("Your session has ended. Please log in again.");
+                screen.waitFor("User name: [alice");
+                assertThat(store.accounts()).singleElement().satisfies(profile -> assertThat(profile.usable()).isFalse());
+                screen.save("11-session-ended-name-filled-in");
+                // The cursor is in the password field already.
+                screen.type("password-1");
+                screen.press(KeyType.Enter);
+                screen.waitFor("owner · online");
+                assertThat(store.lastAccount().orElseThrow().usable()).isTrue();
+
+                // /accounts in the input field does what F3 does; Del removes; with none left, the server choice.
+                screen.type("/accounts");
+                screen.press(KeyType.Enter);
+                screen.waitFor("─ Saved accounts ─");
+                screen.press(KeyType.Delete);
+                screen.waitFor("─ Choose a server ─");
+                assertThat(store.accounts()).isEmpty();
+                screen.press(KeyType.Escape);
+                assertThat(screen.ended(Duration.ofSeconds(10))).isTrue();
+            }
+        } finally {
             server.stop();
         }
     }

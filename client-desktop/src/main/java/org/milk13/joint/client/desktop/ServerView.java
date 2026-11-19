@@ -14,6 +14,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.milk13.joint.client.core.ApiException;
@@ -49,7 +50,8 @@ final class ServerView extends StackPane {
     private final Label error = new Label();
     private boolean busy;
 
-    ServerView(Ui ui, Consumer<ServerAddress> onChosen, Runnable onLanguageChanged) {
+    /** @param onSavedAccounts back to the saved accounts (the button is shown only when there are some) */
+    ServerView(Ui ui, Consumer<ServerAddress> onChosen, Runnable onLanguageChanged, Runnable onSavedAccounts) {
         this.ui = ui;
         this.onChosen = onChosen;
 
@@ -124,13 +126,23 @@ final class ServerView extends StackPane {
         error.getStyleClass().add("error-text");
         error.setWrapText(true);
 
+        Button savedAccounts = new Button(ui.t("server.savedAccounts"));
+        savedAccounts.setId("savedAccounts");
+        savedAccounts.getStyleClass().add("ghost");
+        savedAccounts.setOnAction(event -> onSavedAccounts.run());
+        boolean hasAccounts = !ui.store.accounts().isEmpty();
+        savedAccounts.setVisible(hasAccounts);
+        savedAccounts.setManaged(hasAccounts);
+        Region gap = new Region();
+        HBox.setHgrow(gap, Priority.ALWAYS);
+
         Label found = new Label(ui.t("server.list"));
         found.getStyleClass().add("heading");
         StartScreen.arrange(this, ui, onLanguageChanged,
                 header,
                 found,
                 servers,
-                new HBox(8, connectSelected, searchAgain),
+                new HBox(8, connectSelected, searchAgain, gap, savedAccounts),
                 details,
                 manual,
                 new HBox(8, address, connectManual),
@@ -167,9 +179,8 @@ final class ServerView extends StackPane {
     private void showServers(List<ServerAddress> discovered) {
         List<Entry> entries = new ArrayList<>();
         discovered.forEach(server -> entries.add(new Entry(server, true)));
-        for (SavedServer recent : ui.store.settings().servers()) {
-            boolean listed = entries.stream().anyMatch(entry -> entry.server().host().equalsIgnoreCase(recent.host())
-                    && entry.server().port() == recent.port());
+        for (SavedServer recent : ui.store.servers()) {
+            boolean listed = entries.stream().anyMatch(entry -> entry.server().sameServer(recent.address()));
             if (!listed) {
                 entries.add(new Entry(recent.address(), false));
             }
@@ -212,7 +223,7 @@ final class ServerView extends StackPane {
                         showError(ui.t("server.version", server.authority(), info.protocolVersion(),
                                 ProtocolConstants.PROTOCOL_VERSION));
                     } else {
-                        onChosen.accept(new ServerAddress(nameOf(info, server), server.host(), server.port()));
+                        onChosen.accept(server.withName(nameOf(info, server)));
                     }
                 },
                 failure -> {

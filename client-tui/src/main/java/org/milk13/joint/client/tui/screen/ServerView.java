@@ -41,9 +41,12 @@ final class ServerView extends View {
     private int selected = -1;
     private String problem;
     private String checking;
+    /** Whether F3 leads to saved accounts (read once: the hints are asked for at every frame). */
+    private final boolean hasAccounts;
 
     ServerView(ScreenClient app, boolean searchNow) {
         super(app);
+        hasAccounts = !app.store().accounts().isEmpty();
         if (searchNow) {
             search();
         }
@@ -69,7 +72,7 @@ final class ServerView extends View {
         for (ServerAddress server : found) {
             entries.add(new Entry(server, true));
         }
-        for (SavedServer recent : app.store().settings().servers()) {
+        for (SavedServer recent : app.store().servers()) {
             boolean listed = entries.stream().anyMatch(entry -> ScreenClient.same(entry.address(), recent.address()));
             if (!listed) {
                 entries.add(new Entry(recent.address(), false));
@@ -84,7 +87,7 @@ final class ServerView extends View {
         problem = null;
         app.background(() -> check(server), checked -> {
             checking = null;
-            app.showLogin(checked, null);
+            app.showLogin(checked, null, null);
         }, failure -> {
             checking = null;
             problem = failure instanceof ServerProblem ? failure.getMessage() : describe(failure);
@@ -98,7 +101,7 @@ final class ServerView extends View {
                 throw new ServerProblem(m().get("server.version", server.authority(), info.protocolVersion(),
                         ProtocolConstants.PROTOCOL_VERSION));
             }
-            return new ServerAddress(info.name(), server.host(), server.port());
+            return server.withName(info.name());
         } catch (ApiException e) {
             throw new ServerProblem(m().get("server.notJoint", server.authority()));
         } catch (IOException e) {
@@ -173,6 +176,8 @@ final class ServerView extends View {
         List<Entry> entries = entries();
         if (Keys.plain(key, KeyType.Escape)) {
             app.quit();
+        } else if (Keys.plain(key, KeyType.F3) && hasAccounts) {
+            app.showAccounts(null);
         } else if (Keys.plain(key, KeyType.F5)) {
             search();
         } else if (Keys.plain(key, KeyType.ArrowUp)) {
@@ -201,9 +206,14 @@ final class ServerView extends View {
 
     @Override
     List<Hint> hints() {
-        return List.of(new Hint("Enter", m().get("server.connect")), new Hint("↑/↓", m().get("screen.hint.choose")),
-                new Hint("F5", m().get("server.searchAgain")), new Hint("F2", m().get("screen.hint.language")),
-                new Hint("Esc", m().get("screen.hint.quit")));
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("Enter", m().get("server.connect")),
+                new Hint("↑/↓", m().get("screen.hint.choose")), new Hint("F5", m().get("server.searchAgain"))));
+        if (hasAccounts) {
+            hints.add(new Hint("F3", m().get("screen.hint.accounts")));
+        }
+        hints.add(new Hint("F2", m().get("screen.hint.language")));
+        hints.add(new Hint("Esc", m().get("screen.hint.quit")));
+        return hints;
     }
 
     private static String describe(Throwable failure) {
