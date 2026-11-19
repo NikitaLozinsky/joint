@@ -634,6 +634,21 @@ public final class ScreenClient {
         QuietTerminal(InputStream input, OutputStream output, Charset charset) throws IOException {
             super(input, output, charset, CtrlCBehaviour.TRAP);
             this.charset = charset;
+            getInputDecoder().addProfile(() -> List.of(new ModifiedKeys()));
+        }
+
+        // Shift+Enter differs from Enter only with the kitty keyboard protocol (ModifiedKeys).
+        @Override
+        public void enterPrivateMode() throws IOException {
+            super.enterPrivateMode();
+            writeToTerminal(ModifiedKeys.ENABLE.getBytes(StandardCharsets.US_ASCII));
+            flush();
+        }
+
+        @Override
+        public void exitPrivateMode() throws IOException {
+            writeToTerminal(ModifiedKeys.DISABLE.getBytes(StandardCharsets.US_ASCII));
+            super.exitPrivateMode();
         }
 
         @Override

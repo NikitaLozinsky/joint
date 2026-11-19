@@ -564,8 +564,8 @@ final class ChatView extends View {
 
     private void inputKey(KeyStroke key, boolean more) {
         if (key.getKeyType() == KeyType.Enter) {
-            if (more || key.isAltDown()) {
-                // A pasted text, or Alt+Enter: a line break, not "send".
+            if (more || key.isShiftDown() || key.isAltDown()) {
+                // A pasted text, Shift+Enter or Alt+Enter: a line break, not "send".
                 editor.newLine();
             } else {
                 send();

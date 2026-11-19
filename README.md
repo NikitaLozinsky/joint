@@ -82,7 +82,8 @@ client-tui/build/install/joint-tui/bin/joint-tui --discover   # mDNS diagnostics
 In a terminal, `joint-tui` uses the whole window: the chat list with unread counters on the
 left, the open chat on the right (your messages at the right, the others' at the left), the
 input field below it and the keys in the bottom line: Tab moves between the panels, Enter opens
-a chat or sends, Ctrl+N new direct chat, Ctrl+G new group, Ctrl+A add a member, Ctrl+P people
+a chat or sends, Shift+Enter starts a new line in a message (in terminals with the kitty
+keyboard protocol: Ghostty, kitty, Alacritty, WezTerm, foot; elsewhere Alt+Enter), Ctrl+N new direct chat, Ctrl+G new group, Ctrl+A add a member, Ctrl+P people
 and roles, Ctrl+L log out, F2 language, F1 all keys, Esc quit (the session is kept). Without a
 terminal (a pipe, a script), on Windows, with `TERM=dumb` or with `--plain` it works line by
 line; there `/help` lists the commands: `/chats`, `/open`, `/dm USER`,

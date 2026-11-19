@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * The text of an input field and its cursor. The cursor always stands between two grapheme
  * clusters, so an emoji or a letter with an accent is deleted as a whole. A text may have line
- * breaks (pasted text, Alt+Enter); on the screen it is wrapped to the width of the field.
+ * breaks (pasted text, Shift+Enter, Alt+Enter); on the screen it is wrapped to the width of the field.
  */
 final class LineEditor {
 
