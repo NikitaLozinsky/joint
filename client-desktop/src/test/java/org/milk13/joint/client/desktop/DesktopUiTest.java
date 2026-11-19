@@ -2,6 +2,7 @@ package org.milk13.joint.client.desktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.within;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -20,9 +22,12 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Hyperlink;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
@@ -45,6 +50,7 @@ import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
+import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -469,7 +475,212 @@ class DesktopUiTest {
         }
     }
 
+    /**
+     * The conversation keeps the newest message in view like a messenger: it opens at the end, an
+     * own message and a message that arrives while the user is at the end scroll down, and reading
+     * the history (scrolled up, or loading earlier messages) is not interrupted. The bubbles have
+     * different heights, which is where a list view scrolls inexactly.
+     */
+    @Test
+    void conversationOpensAtTheEndAndFollowsNewMessages(@TempDir Path scrollData, @TempDir Path scrollConfig)
+            throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, scrollData);
+        ServerAddress address = new ServerAddress("test", "localhost", port);
+        JdkTransport transport = new JdkTransport();
+        String chatterToken = new AuthClient(transport, address).register("chatter", "password-1").token();
+        JointApi chatter = new JointApi(transport, address, chatterToken);
+        long general = chatter.chats().get(0).id();
+        // More than one page of history (50), so that an "earlier messages" link is shown too.
+        int written = ProtocolConstants.DEFAULT_HISTORY_PAGE + 12;
+        BlockingQueue<ChatMessagePayload> chatterReceived = new LinkedBlockingQueue<>();
+        JointDesktopApp app = new JointDesktopApp(new ClientStore(scrollConfig));
+        Stage stage = open(app);
+        try (ChatConnection other = ChatConnection.open(transport, address, chatterToken, new Collecting(chatterReceived))) {
+            for (int i = 1; i <= written; i++) {
+                other.sendMessage(general, historyText(i));
+            }
+            waitFor(chatterReceived, historyText(written));
+
+            waitUntil(app, "search finished", () -> !button(app, "searchAgain").isDisabled());
+            onFx(() -> {
+                text(app, "address").setText("localhost:" + port);
+                button(app, "connectManual").fire();
+                return null;
+            });
+            waitUntil(app, "login screen", () -> node(app, "username") != null);
+            onFx(() -> {
+                text(app, "username").setText("scroll-user");
+                text(app, "password").setText("password-1");
+                button(app, "register").fire();
+                return null;
+            });
+            waitUntil(app, "online", () -> statusText(app).equals("online"));
+            waitUntil(app, "general chat listed", () -> chats(app).size() == 1);
+
+            // 1. Opening the chat shows its end, and it stays there.
+            onFx(() -> {
+                chatList(app).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(app, "history loaded", () -> shownTexts(app).contains(historyText(written)));
+            waitUntil(app, "opened at the newest message", () -> newestInView(app));
+            afterPulses(app, 5);
+            assertThat(onFx(() -> newestInView(app))).as("still at the newest message after opening").isTrue();
+            assertThat(onFx(() -> messageFlow(app).getFirstVisibleCell().getIndex())).as("the history is longer than the window")
+                    .isGreaterThan(5);
+            screenshot(app, "16-chat-opened-at-the-end");
+
+            // 2. An own message scrolls down, also after the server confirmed it.
+            send(app, "My own message");
+            waitUntil(app, "own message shown", () -> shownTexts(app).contains("My own message"));
+            waitFor(chatterReceived, "My own message");
+            waitUntil(app, "own message in view", () -> newestInView(app));
+            afterPulses(app, 5);
+            assertThat(onFx(() -> newestInView(app))).as("still at the own message").isTrue();
+
+            // 3. A message of the other user while the user is at the end: scrolls down.
+            other.sendMessage(general, historyText(written + 1));
+            waitUntil(app, "incoming message shown", () -> shownTexts(app).contains(historyText(written + 1)));
+            waitUntil(app, "incoming message in view", () -> newestInView(app));
+            afterPulses(app, 5);
+            assertThat(onFx(() -> newestInView(app))).as("still at the incoming message").isTrue();
+            screenshot(app, "17-incoming-message-at-the-end");
+
+            // 4. The user reads the history: a new message does not move the view.
+            onFx(() -> {
+                messageList(app).scrollTo(10);
+                return null;
+            });
+            afterPulses(app, 3);
+            String reading = onFx(() -> firstShown(app));
+            assertThat(reading).isNotNull();
+            double readingAt = onFx(() -> shownAt(app, reading));
+            assertThat(onFx(() -> newestInView(app))).isFalse();
+            other.sendMessage(general, historyText(written + 2));
+            waitUntil(app, "message while reading shown", () -> shownTexts(app).contains(historyText(written + 2)));
+            afterPulses(app, 5);
+            assertThat(onFx(() -> shownAt(app, reading))).as("the view stays where the user reads")
+                    .isCloseTo(readingAt, within(1.0));
+            assertThat(onFx(() -> newestInView(app))).isFalse();
+
+            // 5. Loading earlier messages keeps the message that was at the top in place.
+            onFx(() -> {
+                messageList(app).scrollTo(0);
+                return null;
+            });
+            afterPulses(app, 3);
+            String top = onFx(() -> firstShown(app));
+            double topAt = onFx(() -> shownAt(app, top));
+            int before = shownTexts(app).size();
+            onFx(() -> {
+                ((Hyperlink) node(app, "earlier")).fire();
+                return null;
+            });
+            waitUntil(app, "earlier messages loaded", () -> shownTexts(app).contains(historyText(1)));
+            afterPulses(app, 5);
+            assertThat(shownTexts(app).size()).isGreaterThan(before);
+            // The link above it is gone (no more history), the message stays where it was on the screen.
+            assertThat(onFx(() -> shownAt(app, top))).as("the view stays at the message that was at the top")
+                    .isCloseTo(topAt, within(1.0));
+            screenshot(app, "18-earlier-messages-loaded");
+        } finally {
+            close(app, stage);
+            server.stop();
+        }
+    }
+
+    /** Messages of different heights: some wrap, some have several lines. */
+    private static String historyText(int number) {
+        if (number % 4 == 0) {
+            return "History " + number + "\nwith a second line\nand a third one";
+        }
+        if (number % 7 == 0) {
+            return "History " + number + " is long enough to wrap over several lines in the bubble, "
+                    + "because it goes on and on about nothing in particular, ".repeat(3);
+        }
+        return "History " + number;
+    }
+
     // --- helpers ----------------------------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private static ListView<MainView.Row> messageList(JointDesktopApp app) {
+        return (ListView<MainView.Row>) node(app, "messages");
+    }
+
+    private static VirtualFlow<?> messageFlow(JointDesktopApp app) {
+        ListView<MainView.Row> list = messageList(app);
+        return list == null ? null : (VirtualFlow<?>) list.lookup(".virtual-flow");
+    }
+
+    /** Whether the newest message is shown in full at the bottom of the conversation. */
+    private static boolean newestInView(JointDesktopApp app) {
+        VirtualFlow<?> flow = messageFlow(app);
+        if (flow == null) {
+            return false;
+        }
+        int count = messageList(app).getItems().size();
+        IndexedCell<?> last = flow.getLastVisibleCell();
+        return count > 0 && last != null && last.getIndex() == count - 1
+                && last.getLayoutY() + last.getHeight() <= flow.getHeight() + 1;
+    }
+
+    /** The text of the first message at least partly shown at the top of the conversation. */
+    private static String firstShown(JointDesktopApp app) {
+        VirtualFlow<?> flow = messageFlow(app);
+        IndexedCell<?> first = flow == null ? null : flow.getFirstVisibleCell();
+        if (first == null) {
+            return null;
+        }
+        List<MainView.Row> items = messageList(app).getItems();
+        for (int i = first.getIndex(); i < items.size(); i++) {
+            if (!items.get(i).isEarlierLink()) {
+                return items.get(i).line().text();
+            }
+        }
+        return null;
+    }
+
+    /** How far below the top of the conversation a message is shown; NaN if it is not shown. */
+    private static double shownAt(JointDesktopApp app, String text) {
+        VirtualFlow<?> flow = messageFlow(app);
+        IndexedCell<?> first = flow == null ? null : flow.getFirstVisibleCell();
+        IndexedCell<?> last = flow == null ? null : flow.getLastVisibleCell();
+        if (first == null || last == null) {
+            return Double.NaN;
+        }
+        for (int i = first.getIndex(); i <= last.getIndex(); i++) {
+            IndexedCell<?> cell = flow.getVisibleCell(i);
+            if (cell != null && cell.getItem() instanceof MainView.Row row && !row.isEarlierLink()
+                    && row.line().text().equals(text)) {
+                return cell.getLayoutY();
+            }
+        }
+        return Double.NaN;
+    }
+
+    /** Waits until the window has been laid out a number of times (pending scrolling has happened). */
+    private static void afterPulses(JointDesktopApp app, int count) throws Exception {
+        CountDownLatch done = new CountDownLatch(count);
+        Runnable listener = () -> {
+            done.countDown();
+            Platform.requestNextPulse();
+        };
+        onFx(() -> {
+            app.scene().addPostLayoutPulseListener(listener);
+            Platform.requestNextPulse();
+            return null;
+        });
+        try {
+            assertThat(done.await(WAIT.toSeconds(), TimeUnit.SECONDS)).as("layout pulses").isTrue();
+        } finally {
+            onFx(() -> {
+                app.scene().removePostLayoutPulseListener(listener);
+                return null;
+            });
+        }
+    }
 
     /** Whether the user can see a control: it and everything it is inside of are visible. */
     private static boolean shown(JointDesktopApp app, String id) {

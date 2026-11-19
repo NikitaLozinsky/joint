@@ -16,6 +16,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
+import javafx.scene.control.IndexedCell;
 import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -24,6 +25,7 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.input.Clipboard;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.KeyCode;
@@ -75,6 +77,10 @@ final class MainView extends StackPane {
     /** Below this width the chat list and the conversation take turns. */
     private static final double NARROW = 640;
     private static final double SIDEBAR_WIDTH = 330;
+    /** Closer to the end of the conversation than this (pixels) counts as being at the end. */
+    private static final double NEAR_END = 48;
+    /** Layouts in which scrolling to the end is retried while the heights of the bubbles settle. */
+    private static final int SCROLL_TRIES = 5;
 
     /** One row of the conversation: a message, or the link that loads earlier messages. */
     record Row(Line line, String day, boolean showAuthor) {
@@ -103,6 +109,16 @@ final class MainView extends StackPane {
     private boolean ended;
     /** The newest row shown, to notice new messages (then the view scrolls down). */
     private String newestShown;
+    /*
+     * Scrolling the conversation waits for the next layout: only then does the list know the
+     * heights of the bubbles. Either to the end, or so that a message (the key of its row) is
+     * where it was, at the given distance from the top.
+     */
+    private boolean pendingEnd;
+    private String pendingAnchor;
+    private double pendingAnchorY;
+    private int scrollTries;
+    private final Runnable afterLayout = this::scrollAfterLayout;
     /** The role the window shows; a different one later is announced to the user. */
     private String shownRole;
 
@@ -197,6 +213,7 @@ final class MainView extends StackPane {
     /** Connects; call once after the view is in the scene. */
     void start() {
         stage.focusedProperty().addListener(focusListener);
+        getScene().addPostLayoutPulseListener(afterLayout);
         ticker.play();
         messenger.start();
     }
@@ -206,6 +223,9 @@ final class MainView extends StackPane {
         ended = true;
         ticker.stop();
         stage.focusedProperty().removeListener(focusListener);
+        if (getScene() != null) {
+            getScene().removePostLayoutPulseListener(afterLayout);
+        }
         stage.setTitle(Ui.TITLE);
         messenger.closeAndWait(3_000);
     }
@@ -601,33 +621,135 @@ final class MainView extends StackPane {
             previousDay = day;
             previousAuthor = line.author();
         }
-        // Where the view was: the first message that is shown now and will still be there.
-        Row anchor = null;
-        for (Row row : messages.getItems()) {
-            if (!row.isEarlierLink()) {
-                anchor = row;
-                break;
+        // Where the view is before the rows change (unless a scroll is still waiting for a layout):
+        // at the end, or reading from the message at the top.
+        boolean atEnd = pendingEnd || (pendingAnchor == null && isAtEnd());
+        String anchor = pendingAnchor;
+        double anchorY = pendingAnchorY;
+        if (!pendingEnd && anchor == null) {
+            IndexedCell<Row> top = firstMessageCell();
+            if (top != null) {
+                anchor = key(top.getItem().line());
+                anchorY = top.getLayoutY();
             }
         }
+        String oldestBefore = oldestKey(messages.getItems());
+        // Replacing the rows keeps the list at the same index, not at the same message.
         messages.getItems().setAll(rows);
         showMessagesPlaceholder();
 
         String newest = rows.isEmpty() || rows.get(rows.size() - 1).isEarlierLink() ? null : key(rows.get(rows.size() - 1).line());
-        if (!Objects.equals(newest, newestShown)) {
-            // A new message at the end (or another chat): show the end.
-            newestShown = newest;
-            if (!rows.isEmpty()) {
-                messages.scrollTo(rows.size() - 1);
-            }
+        boolean opened = newestShown == null;
+        boolean arrived = !Objects.equals(newest, newestShown);
+        boolean ownArrived = arrived && newest != null && isOwn(rows.get(rows.size() - 1).line());
+        newestShown = newest;
+        boolean olderAdded = oldestBefore != null && !oldestBefore.equals(oldestKey(rows));
+        if (opened || ownArrived || (atEnd && !olderAdded)) {
+            // A chat that opens, an own message, or the user was at the end: show the end.
+            requestScroll(true, null, 0);
         } else if (anchor != null) {
-            // Earlier messages were added above: stay at the message that was at the top.
+            // The user reads the history (or earlier messages were added above): stay at that message.
+            requestScroll(false, anchor, anchorY);
+        }
+    }
+
+    private static String oldestKey(List<Row> rows) {
+        for (Row row : rows) {
+            if (!row.isEarlierLink()) {
+                return key(row.line());
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private VirtualFlow<ListCell<Row>> messageFlow() {
+        VirtualFlow<ListCell<Row>> flow = (VirtualFlow<ListCell<Row>>) messages.lookup(".virtual-flow");
+        return flow == null || flow.getHeight() <= 0 ? null : flow;
+    }
+
+    /** Whether the end of the conversation is shown (or nearly: by less than {@link #NEAR_END}). */
+    private boolean isAtEnd() {
+        VirtualFlow<ListCell<Row>> flow = messageFlow();
+        if (flow == null) {
+            return false;
+        }
+        int count = messages.getItems().size();
+        ListCell<Row> last = flow.getLastVisibleCell();
+        return count == 0 || (last != null && last.getIndex() == count - 1
+                && last.getLayoutY() + last.getHeight() <= flow.getHeight() + NEAR_END);
+    }
+
+    /** The cell of the first message at least partly shown at the top. */
+    private IndexedCell<Row> firstMessageCell() {
+        VirtualFlow<ListCell<Row>> flow = messageFlow();
+        ListCell<Row> first = flow == null ? null : flow.getFirstVisibleCell();
+        if (first == null) {
+            return null;
+        }
+        for (int i = first.getIndex(); i < messages.getItems().size(); i++) {
+            ListCell<Row> cell = flow.getVisibleCell(i);
+            if (cell == null) {
+                return null;
+            }
+            if (cell.getItem() != null && !cell.getItem().isEarlierLink()) {
+                return cell;
+            }
+        }
+        return null;
+    }
+
+    private void requestScroll(boolean end, String anchor, double anchorY) {
+        pendingEnd = end;
+        pendingAnchor = anchor;
+        pendingAnchorY = anchorY;
+        scrollTries = 0;
+        Platform.requestNextPulse();
+    }
+
+    /** After a layout: does the scrolling that {@link #showMessages()} asked for. */
+    private void scrollAfterLayout() {
+        if (!pendingEnd && pendingAnchor == null) {
+            return;
+        }
+        VirtualFlow<ListCell<Row>> flow = messageFlow();
+        if (flow == null) {
+            return; // not shown yet (or hidden in a narrow window): waits for a layout that shows it
+        }
+        List<Row> rows = messages.getItems();
+        if (pendingEnd) {
+            int last = rows.size() - 1;
+            if (last >= 0) {
+                ListCell<Row> cell = flow.getVisibleCell(last);
+                if (cell != null) {
+                    flow.scrollTo(cell); // exact: the cell is laid out
+                } else {
+                    flow.scrollTo(last); // estimated from the heights of other cells
+                }
+                messages.layout();
+                cell = flow.getVisibleCell(last);
+                boolean shown = cell != null && cell.getLayoutY() + cell.getHeight() <= flow.getHeight() + 1;
+                if (!shown && ++scrollTries < SCROLL_TRIES) {
+                    Platform.requestNextPulse(); // the estimate was off: once more after the next layout
+                    return;
+                }
+            }
+        } else {
             for (int i = 0; i < rows.size(); i++) {
-                if (!rows.get(i).isEarlierLink() && key(rows.get(i).line()).equals(key(anchor.line()))) {
-                    messages.scrollTo(i);
+                if (!rows.get(i).isEarlierLink() && key(rows.get(i).line()).equals(pendingAnchor)) {
+                    flow.scrollToTop(i);
+                    messages.layout();
+                    ListCell<Row> cell = flow.getVisibleCell(i);
+                    if (cell != null && Math.abs(cell.getLayoutY() - pendingAnchorY) > 0.5) {
+                        flow.scrollPixels(cell.getLayoutY() - pendingAnchorY);
+                        messages.layout();
+                    }
                     break;
                 }
             }
         }
+        pendingEnd = false;
+        pendingAnchor = null;
     }
 
     private void showMessagesPlaceholder() {
@@ -660,6 +782,8 @@ final class MainView extends StackPane {
             messenger.openChat(chatId);
             input.clear();
         }
+        // An opened chat shows its newest messages.
+        requestScroll(true, null, 0);
         refilling = true;
         for (ChatSummary chat : chatList.getItems()) {
             if (chat.id() == chatId) {
