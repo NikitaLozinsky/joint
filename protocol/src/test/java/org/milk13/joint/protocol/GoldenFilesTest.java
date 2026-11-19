@@ -2,7 +2,7 @@ package org.milk13.joint.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -47,7 +48,10 @@ import org.milk13.joint.protocol.message.UserUpdatedPayload;
  * samples are also the input of the compatibility check on Android.
  *
  * <p>Samples: {@code <RecordName>.json} for each record of {@code protocol.api} and
- * {@code protocol.message}; {@code Envelope.<wire name>.json} for each {@link MessageType}.
+ * {@code protocol.message}, and optionally more variants {@code <RecordName>.<variant>.json}
+ * (e.g. a direct chat besides a group: null fields are not written, so one sample cannot show
+ * them all); every field of a record appears in at least one of its samples.
+ * {@code Envelope.<wire name>.json} for each {@link MessageType}.
  */
 class GoldenFilesTest {
 
@@ -81,24 +85,36 @@ class GoldenFilesTest {
 
     @ParameterizedTest
     @MethodSource("records")
-    void sampleOfEveryRecordSurvivesAReadAndAWrite(Class<? extends Record> type) throws Exception {
-        String sample = golden(type.getSimpleName() + ".json");
+    void samplesOfEveryRecordSurviveAReadAndAWrite(Class<? extends Record> type) throws Exception {
+        for (String name : samplesOf(type)) {
+            String sample = golden(name);
 
-        Object value = codec.fromJson(sample, type);
-        String written = codec.toJson(value);
+            Object value = codec.fromJson(sample, type);
+            String written = codec.toJson(value);
 
-        assertThat(trees.readTree(written)).as("written back").isEqualTo(trees.readTree(sample));
+            assertThat(trees.readTree(written)).as("%s written back", name).isEqualTo(trees.readTree(sample));
+        }
     }
 
+    /**
+     * D7: every component names its JSON field with {@code @JsonProperty}. On the JVM Jackson finds
+     * the names without it, so only this test notices a missing one; Android before API 34 does not.
+     */
     @ParameterizedTest
     @MethodSource("records")
-    void sampleOfEveryRecordNamesEveryField(Class<? extends Record> type) throws Exception {
-        JsonNode sample = trees.readTree(golden(type.getSimpleName() + ".json"));
+    void samplesOfEveryRecordNameEveryField(Class<? extends Record> type) throws Exception {
+        List<String> names = samplesOf(type);
+        Set<String> fields = new TreeSet<>();
+        for (String name : names) {
+            trees.readTree(golden(name)).fieldNames().forEachRemaining(fields::add);
+        }
 
         for (var component : type.getRecordComponents()) {
-            assertThat(sample.has(component.getName()))
-                    .as("%s.json has field %s", type.getSimpleName(), component.getName())
-                    .isTrue();
+            JsonProperty property = type.getDeclaredField(component.getName()).getAnnotation(JsonProperty.class);
+            assertThat(property).as("@JsonProperty on %s.%s (decision D7)", type.getSimpleName(), component.getName())
+                    .isNotNull();
+            assertThat(property.value()).as("JSON name of %s.%s", type.getSimpleName(), component.getName()).isNotEmpty();
+            assertThat(fields).as("fields of %s", names).contains(property.value());
         }
     }
 
@@ -130,15 +146,35 @@ class GoldenFilesTest {
     @Test
     void everySampleBelongsToARecordOrAMessageType() throws Exception {
         Set<String> expected = new TreeSet<>();
-        RECORDS.forEach(type -> expected.add(type.getSimpleName() + ".json"));
+        RECORDS.forEach(type -> expected.addAll(samplesOf(type)));
         for (MessageType type : MessageType.values()) {
             expected.add("Envelope." + type.wireName() + ".json");
         }
 
-        Path dir = Paths.get(GoldenFilesTest.class.getResource("/golden").toURI());
-        try (Stream<Path> files = Files.list(dir)) {
-            Set<String> present = files.map(p -> p.getFileName().toString()).collect(Collectors.toCollection(TreeSet::new));
-            assertThat(present).isEqualTo(expected);
+        assertThat(sampleNames()).isEqualTo(expected);
+    }
+
+    /** {@code Name.json} first, then the variants {@code Name.<variant>.json}. */
+    private static List<String> samplesOf(Class<? extends Record> type) {
+        String main = type.getSimpleName() + ".json";
+        List<String> names = new ArrayList<>(List.of(main));
+        sampleNames().stream()
+                .filter(n -> n.startsWith(type.getSimpleName() + ".") && !n.equals(main)
+                        && n.chars().filter(c -> c == '.').count() == 2)
+                .forEach(names::add);
+        return names;
+    }
+
+    private static Set<String> sampleNames() {
+        try {
+            Path dir = Paths.get(GoldenFilesTest.class.getResource("/golden").toURI());
+            try (Stream<Path> files = Files.list(dir)) {
+                return files.map(p -> p.getFileName().toString()).collect(Collectors.toCollection(TreeSet::new));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException(e);
         }
     }
 

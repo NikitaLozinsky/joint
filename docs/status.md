@@ -38,9 +38,9 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | A client skips WebSocket messages of a type it does not know (a newer server), instead of reporting an error | `JsonCodecTest`, `ChatConnectionTest` |
 | Per-user installation, update, uninstall, no files outside `$HOME` | stage 3 (sandbox run with a test `HOME`); the scripts did not change in stages 4 and 5 |
 | Shared modules use only Android API 26 | animal-sniffer check in `build` |
-| Every DTO and message type has a sample JSON that reads and writes back unchanged; every record component has an explicit `@JsonProperty` name (decision D7) | `GoldenFilesTest` |
-| Every REST path of the server is described in `docs/protocol.md` | `ProtocolDocTest` |
-| No invisible characters in the sources, no Cyrillic string literals outside the listed files | `checkSources` in `build` |
+| Every DTO and message type has a sample JSON that reads and writes back unchanged (variants such as a direct chat as extra samples); every record component has an explicit `@JsonProperty` name (decision D7), and each such name is in a sample | `GoldenFilesTest` |
+| The table of REST paths in `docs/protocol.md` lists exactly the paths of the server (none missing, none left over; a handler without an HTTP method fails) | `ProtocolDocTest` |
+| No invisible characters in the sources (every source set, every text file), no Cyrillic string literals outside the listed files, and there exactly the listed number | `checkSources` in `build` |
 
 Not verified anywhere yet: Windows, Android, two physical machines, the GitHub Actions run,
 the installed programs of stages 4 and 5 (`buildAndInstall` and a manual run), the desktop

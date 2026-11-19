@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
@@ -24,10 +25,13 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
- * Every REST path of the server (method and path template) is described in
- * {@code docs/protocol.md} (card 7.1, pitfall PR8): a new endpoint without documentation breaks
- * the build. Path variables are compared without their names ({@code {chatId}} in the code,
- * {@code {id}} in the document), query strings of the document are ignored.
+ * The table of REST paths in {@code docs/protocol.md} (the one headed "Method and path") lists
+ * exactly the paths of the server, method and path template (card 7.1, pitfall PR8): a new
+ * endpoint without a row, or a row of an endpoint that is gone, breaks the build. A mention
+ * elsewhere in the text does not count. Path variables are compared without their names
+ * ({@code {chatId}} in the code, {@code {id}} in the document), query strings are ignored. A
+ * handler without an HTTP method answers every method and is reported as {@code ANY /path}:
+ * give it a method.
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -35,9 +39,10 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @DirtiesContext
 class ProtocolDocTest {
 
-    /** Method and path in backquotes, as in the tables of the document: {@code `GET /api/chats`}. */
-    private static final Pattern DOCUMENTED =
-            Pattern.compile("`(GET|POST|PUT|PATCH|DELETE) (/[^`?\\s]*)[^`]*`");
+    /** First cell of a row of the table: {@code | `GET /api/chats?q=x` | ...}. */
+    private static final Pattern ROW =
+            Pattern.compile("^\\|\\s*`(GET|POST|PUT|PATCH|DELETE) (/[^`?\\s]*)[^`]*`\\s*\\|");
+    private static final String TABLE_HEADER = "| Method and path";
 
     @TempDir
     static Path dataDir;
@@ -51,12 +56,12 @@ class ProtocolDocTest {
     ApplicationContext context;
 
     @Test
-    void everyPathOfTheServerIsInTheProtocolDocument() throws IOException {
+    void theTableOfPathsInTheProtocolDocumentListsExactlyThePathsOfTheServer() throws IOException {
         Set<String> served = servedPaths();
         Set<String> documented = documentedPaths();
 
         assertThat(served).as("REST paths of the server").isNotEmpty();
-        assertThat(documented).as("paths in %s", protocolDoc()).containsAll(served);
+        assertThat(documented).as("rows of the table '%s' in %s", TABLE_HEADER, protocolDoc()).isEqualTo(served);
     }
 
     /** "METHOD /path" of every handler of the project's own controllers. */
@@ -67,8 +72,12 @@ class ProtocolDocTest {
                 if (!handler.getBeanType().getPackageName().startsWith("org.milk13.joint")) {
                     return; // Spring's own /error
                 }
+                var methods = info.getMethodsCondition().getMethods();
                 for (String pattern : info.getPatternValues()) {
-                    for (var method : info.getMethodsCondition().getMethods()) {
+                    if (methods.isEmpty()) {
+                        paths.add("ANY " + normalize(pattern));
+                    }
+                    for (var method : methods) {
                         paths.add(method.name() + " " + normalize(pattern));
                     }
                 }
@@ -79,8 +88,19 @@ class ProtocolDocTest {
 
     private static Set<String> documentedPaths() throws IOException {
         Set<String> paths = new TreeSet<>();
-        Matcher m = DOCUMENTED.matcher(Files.readString(protocolDoc(), StandardCharsets.UTF_8));
-        while (m.find()) {
+        List<String> lines = Files.readAllLines(protocolDoc(), StandardCharsets.UTF_8);
+        int header = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith(TABLE_HEADER)) {
+                assertThat(header).as("one table '%s' in %s", TABLE_HEADER, protocolDoc()).isEqualTo(-1);
+                header = i;
+            }
+        }
+        assertThat(header).as("table '%s' in %s", TABLE_HEADER, protocolDoc()).isNotEqualTo(-1);
+        // Rows after the header and the |---| line, up to the first line that is not a row.
+        for (int i = header + 2; i < lines.size() && lines.get(i).startsWith("|"); i++) {
+            Matcher m = ROW.matcher(lines.get(i));
+            assertThat(m.find()).as("row %d of the table starts with `METHOD /path`: %s", i + 1, lines.get(i)).isTrue();
             paths.add(m.group(1) + " " + normalize(m.group(2)));
         }
         return paths;

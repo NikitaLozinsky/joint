@@ -63,35 +63,37 @@ tasks.register<Exec>("lanSimulation") {
 }
 
 // Source check (card 7.1, pitfall E7): fails the build when
-//   - a source file under src/main or src/test contains an invisible format character (Unicode
+//   - a source file under src/ (main, test, testFixtures, ...) contains an invisible format character (Unicode
 //     category Cf, e.g. U+202E), a private-use character (Co) or U+FFFD (a broken encoding):
 //     write such characters as \uXXXX escapes;
 //   - a string or character literal in src/main/java contains Cyrillic (also as a \u escape):
 //     interface texts live in the .properties files of both languages.
-// Files allowed to have Cyrillic literals, each with the reason:
+// Files allowed to have Cyrillic literals: the exact number of such literals and the reason.
+// A new Cyrillic literal in such a file, or an entry that is no longer needed, fails the build too.
 val cyrillicLiteralsAllowed = mapOf(
-    "client-tui/src/main/java/org/milk13/joint/client/tui/screen/Keys.java" to
-        "letters of the Russian keyboard layout on the same keys as the Latin ones (Ctrl+T = Ctrl+Т)",
-    "client-tui/src/main/java/org/milk13/joint/client/tui/PlainClient.java" to
-        "\"р\" and \"в\" are accepted as answers r and l with the Russian layout active, in either language",
-    "client-desktop/src/main/java/org/milk13/joint/client/desktop/StartScreen.java" to
-        "a language is named in that language (\"Русский\", like \"English\"), the same in both interface languages",
+    "client-tui/src/main/java/org/milk13/joint/client/tui/screen/Keys.java" to (1 to
+        "letters of the Russian keyboard layout on the same keys as the Latin ones (Ctrl+T = Ctrl+Т)"),
+    "client-tui/src/main/java/org/milk13/joint/client/tui/PlainClient.java" to (2 to
+        "\"р\" and \"в\" are accepted as answers r and l with the Russian layout active, in either language"),
+    "client-desktop/src/main/java/org/milk13/joint/client/desktop/StartScreen.java" to (1 to
+        "a language is named in that language (\"Русский\", like \"English\"), the same in both interface languages"),
 )
 val checkSources = tasks.register("checkSources") {
     group = "verification"
     description = "Checks sources for invisible characters and Cyrillic string literals (see build.gradle.kts)."
     val root = layout.projectDirectory
-    val textExtensions = setOf("java", "kt", "kts", "properties", "json", "css", "fxml", "xml", "sql",
-        "yml", "yaml", "txt", "md", "html", "sh")
-    val sources = subprojects.flatMap { sub ->
-        listOf("src/main", "src/test").map { sub.layout.projectDirectory.dir(it).asFileTree }
-    }.reduce { a, b -> a + b }.matching { include { it.isDirectory || it.file.extension in textExtensions } }
+    // Every file of every source set except binary ones (a new text format is checked without a list).
+    val binaryExtensions = setOf("png", "jpg", "jpeg", "gif", "ico", "webp", "mp4", "jar", "zip", "gz",
+        "ttf", "otf", "woff", "woff2", "class", "so", "dll", "bin", "db")
+    val sources = subprojects.map { sub -> sub.layout.projectDirectory.dir("src").asFileTree }
+        .reduce { a, b -> a + b }.matching { exclude { !it.isDirectory && it.file.extension.lowercase() in binaryExtensions } }
     val allowed = cyrillicLiteralsAllowed
     inputs.files(sources).withPropertyName("sources")
     inputs.property("allowed", allowed)
     doLast {
         val rootDir = root.asFile
         val problems = mutableListOf<String>()
+        val counted = mutableMapOf<String, Int>()
         fun isCyrillic(cp: Int) = cp in 0x0400..0x04FF || cp in 0x0500..0x052F
         for (file in sources.files.sorted()) {
             val rel = file.relativeTo(rootDir).invariantSeparatorsPath
@@ -108,7 +110,7 @@ val checkSources = tasks.register("checkSources") {
                 if (cp == '\n'.code) line++
                 i += Character.charCount(cp)
             }
-            if (file.extension != "java" || "/src/main/java/" !in "/$rel" || rel in allowed) continue
+            if (file.extension != "java" || "/src/main/java/" !in "/$rel") continue
             // Literals of Java code: skip comments, text blocks count as literals.
             line = 1
             i = 0
@@ -127,19 +129,27 @@ val checkSources = tasks.register("checkSources") {
                         val close = if (block) "\"\"\"" else c.toString()
                         val startLine = line
                         var j = i + close.length
-                        val literal = StringBuilder()
+                        var cyrillic = false
                         while (j < text.length && !text.startsWith(close, j)) {
                             if (text[j] == '\\' && j + 1 < text.length) {
-                                literal.append(text, j, j + 2)
-                                j += 2
+                                // \uXXXX is a character; \\ is one backslash, so "\\u0410" is plain text.
+                                var k = j + 1
+                                while (k < text.length && text[k] == 'u') k++
+                                if (k > j + 1 && k + 4 <= text.length) {
+                                    text.substring(k, k + 4).toIntOrNull(16)?.let { if (isCyrillic(it)) cyrillic = true }
+                                    j = k + 4
+                                } else {
+                                    j += 2
+                                }
                                 continue
                             }
                             if (text[j] == '\n') line++
-                            literal.append(text[j])
+                            if (isCyrillic(text[j].code)) cyrillic = true
                             j++
                         }
-                        val escapes = Regex("""\\u+([0-9a-fA-F]{4})""").findAll(literal).map { it.groupValues[1].toInt(16) }
-                        if (literal.codePoints().anyMatch { isCyrillic(it) } || escapes.any { isCyrillic(it) }) {
+                        if (cyrillic && rel in allowed) {
+                            counted[rel] = (counted[rel] ?: 0) + 1
+                        } else if (cyrillic) {
                             problems += "$rel:$startLine: Cyrillic in a literal; move the text to the .properties files" +
                                 " (or list the file in cyrillicLiteralsAllowed with the reason)"
                         }
@@ -147,6 +157,14 @@ val checkSources = tasks.register("checkSources") {
                     }
                     else -> i++
                 }
+            }
+        }
+        for ((rel, entry) in allowed) {
+            val expected = entry.first
+            val found = counted[rel] ?: 0
+            if (found != expected) {
+                problems += "$rel: $found Cyrillic literal(s), cyrillicLiteralsAllowed expects $expected;" +
+                    " move new texts to the .properties files, or correct the number (remove the entry at 0)"
             }
         }
         if (problems.isNotEmpty()) {
