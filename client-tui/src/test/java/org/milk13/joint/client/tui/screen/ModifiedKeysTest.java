@@ -52,7 +52,39 @@ class ModifiedKeysTest {
         KeyStroke altEnter = full(CSI + "13;3u");
         assertThat(altEnter.getKeyType()).isEqualTo(KeyType.Enter);
         assertThat(altEnter.isAltDown()).isTrue();
-        assertThat(full(CSI + "57399u").getKeyType()).as("keypad 0, private use").isEqualTo(KeyType.Unknown);
+        assertThat(full(CSI + "57428u").getKeyType()).as("media play, private use").isEqualTo(KeyType.Unknown);
+    }
+
+    @Test
+    void altEnterAsTerminalsWithoutTheProtocolSendIt() {
+        // ESC CR, which the tty turns into ESC LF; Lanterna alone takes it for Ctrl+Alt+J.
+        for (String sequence : new String[] {"\u001b\r", "\u001b\n"}) {
+            KeyStroke key = full(sequence);
+            assertThat(key.getKeyType()).isEqualTo(KeyType.Enter);
+            assertThat(key.isAltDown()).isTrue();
+        }
+    }
+
+    @Test
+    void keypadKeysAreTheKeysTheyStandFor() {
+        assertThat(full(CSI + "57414u").getKeyType()).as("KP_Enter").isEqualTo(KeyType.Enter);
+        assertThat(full(CSI + "57414;129u").getKeyType()).as("KP_Enter with Num Lock").isEqualTo(KeyType.Enter);
+        assertThat(full(CSI + "57399u").getCharacter()).as("KP_0").isEqualTo('0');
+        assertThat(full(CSI + "57413u").getCharacter()).as("KP_Add").isEqualTo('+');
+        assertThat(full(CSI + "57415u").getCharacter()).as("KP_Equal").isEqualTo('=');
+        assertThat(full(CSI + "57419u").getKeyType()).as("KP_Up").isEqualTo(KeyType.ArrowUp);
+        assertThat(full(CSI + "57426u").getKeyType()).as("KP_Delete").isEqualTo(KeyType.Delete);
+    }
+
+    @Test
+    void keysOfOtherProgramsAndBrokenCodesAreIgnored() {
+        assertThat(full(CSI + "97;9u").getKeyType()).as("Super+A").isEqualTo(KeyType.Unknown);
+        assertThat(full(CSI + "55296u").getKeyType()).as("half of a surrogate pair").isEqualTo(KeyType.Unknown);
+        assertThat(full(CSI + "57441u").getKeyType()).as("left Shift alone").isEqualTo(KeyType.Unknown);
+        assertThat(full(CSI + "91;5u").getKeyType()).as("Ctrl+[").isEqualTo(KeyType.Escape);
+        KeyStroke capsLock = full(CSI + "110;69u");
+        assertThat(capsLock.isCtrlDown()).as("Ctrl+N with Caps Lock").isTrue();
+        assertThat(capsLock.getCharacter()).isEqualTo('n');
     }
 
     @Test
@@ -69,7 +101,7 @@ class ModifiedKeysTest {
     @Test
     void lanternaDecodesAWholeInputWithIt() throws Exception {
         // A real terminal turns Enter (CR) into LF (icrnl); the decoder alone does not.
-        InputDecoder decoder = new InputDecoder(new StringReader("ab" + CSI + "13;2u" + "c\n" + CSI + "1;5A"));
+        InputDecoder decoder = new InputDecoder(new StringReader("ab" + CSI + "13;2u" + "c\n" + CSI + "1;5A" + "\u001b\n"));
         decoder.addProfile(new DefaultKeyDecodingProfile());
         decoder.addProfile(() -> List.of(new ModifiedKeys()));
 
@@ -86,6 +118,8 @@ class ModifiedKeysTest {
         assertThat(keys.get(2).isShiftDown()).as("Shift+Enter").isTrue();
         assertThat(keys.get(4).isShiftDown()).as("plain Enter").isFalse();
         assertThat(keys.get(5).isCtrlDown()).as("Ctrl+Up").isTrue();
+        assertThat(keys.get(6).getKeyType()).as("Alt+Enter, not Ctrl+Alt+J").isEqualTo(KeyType.Enter);
+        assertThat(keys.get(6).isAltDown()).isTrue();
     }
 
     private KeyStroke full(String sequence) {

@@ -69,6 +69,11 @@ final class VirtualScreen implements AutoCloseable {
         });
     }
 
+    /** Any key, for example Shift+Enter as the kitty keyboard protocol reports it. */
+    void press(KeyStroke key) {
+        terminal.addInput(key);
+    }
+
     void press(KeyType type) {
         terminal.addInput(new KeyStroke(type));
     }

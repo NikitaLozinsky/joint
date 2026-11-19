@@ -42,7 +42,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | The table of REST paths in `docs/protocol.md` lists exactly the paths of the server (none missing, none left over; a handler without an HTTP method fails) | `ProtocolDocTest` |
 | No invisible characters in the sources (every source set, every text file), no Cyrillic string literals outside the listed files, and there exactly the listed number | `checkSources` in `build` |
 | **Which build runs** is visible: version, build number and commit on the start screens (not over the card on a small terminal), in the desktop settings and title, in the terminal chat list, by `--version`, and in `GET /api/server` (missing when built without git) | `BuildInfoTest`, `ChatApiTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
-| Terminal client: Shift+Enter starts a new line (kitty keyboard protocol; Alt+Enter in other terminals), Enter sends, Ctrl and Esc keys keep working with the protocol on | `ModifiedKeysTest`; tmux 3.8 with `extended-keys-format csi-u` (manual) |
+| Terminal client: Shift+Enter starts a new line (kitty keyboard protocol or xterm modifyOtherKeys; Alt+Enter in other terminals), Enter sends; Ctrl, Esc and keypad keys keep working with the protocol on | `ModifiedKeysTest`, `ScreenClientTest`; tmux 3.8 with `extended-keys always`, `extended-keys-format csi-u` (manual) |
 
 Not verified anywhere yet: Windows, Android, two physical machines, the GitHub Actions run,
 the installed programs of stages 4 and 5 (`buildAndInstall` and a manual run), the desktop

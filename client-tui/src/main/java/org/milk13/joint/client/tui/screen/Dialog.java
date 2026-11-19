@@ -89,6 +89,9 @@ abstract class Dialog extends View {
             editor.insert(String.valueOf(key.getCharacter()));
         } else if (Keys.plain(key, KeyType.Backspace)) {
             editor.backspace();
+        } else if (Keys.modified(key, KeyType.Backspace)) {
+            // Ctrl+Backspace, Alt+Backspace: the word before the cursor.
+            editor.deleteWordBefore();
         } else if (Keys.plain(key, KeyType.Delete)) {
             editor.delete();
         } else if (key.getKeyType() == KeyType.ArrowLeft) {

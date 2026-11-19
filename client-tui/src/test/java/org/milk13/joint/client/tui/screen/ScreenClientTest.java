@@ -2,6 +2,7 @@ package org.milk13.joint.client.tui.screen;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.googlecode.lanterna.input.KeyStroke;
 import com.googlecode.lanterna.input.KeyType;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,6 +90,19 @@ class ScreenClientTest {
                 assertThat(mine.column()).as("right half of the chat").isGreaterThan(WIDTH / 2 + 10);
                 assertThat(alice.lines().get(mine.row()).stripTrailing()).endsWith("│ │");
                 alice.waitUntil(screen -> alice.right(mine.row() + 1, CHAT_AREA).contains("✓ ─┘"), "the delivery mark");
+
+                // Shift+Enter (kitty keyboard protocol) and Alt+Enter: a new line, not "send".
+                alice.type("Two lines:");
+                alice.press(new KeyStroke(KeyType.Enter, false, false, true));
+                alice.type("second");
+                alice.press(new KeyStroke(KeyType.Enter, false, true));
+                alice.type("third");
+                assertThat(alice.text()).doesNotContain("│ Two lines:");
+                alice.press(KeyType.Enter);
+                alice.waitFor("│ Two lines:");
+                VirtualScreen.Position two = alice.find("Two lines:", CHAT_AREA);
+                assertThat(alice.lines().get(two.row() + 1)).contains("second");
+                assertThat(alice.lines().get(two.row() + 2)).contains("third");
 
                 // A long message is wrapped at spaces inside its frame.
                 String longText = "This is a long message from bob that has to be wrapped inside its frame, at spaces"
