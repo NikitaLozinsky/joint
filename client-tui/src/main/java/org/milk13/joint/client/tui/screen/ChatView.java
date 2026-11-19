@@ -12,13 +12,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.Messenger.Conversation;
 import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
 import org.milk13.joint.client.core.Messenger.State;
+import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.jvm.i18n.Messages;
 import org.milk13.joint.client.tui.Words;
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
@@ -206,7 +207,7 @@ final class ChatView extends View {
     private void sidebar(Canvas c, int x, int w, int h) {
         Paint border = focus == Focus.CHATS ? Paint.ACCENT : Paint.MUTED;
         c.box(x, 0, w, h, border);
-        c.label(x, 0, w, "Joint", border.bold());
+        c.label(x, 0, w, "Joint " + BuildInfo.current().version(), border.bold());
         int left = x + 2;
         int room = w - 4;
         State state = messenger.state();

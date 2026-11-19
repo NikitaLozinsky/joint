@@ -16,6 +16,7 @@ import javafx.scene.shape.SVGPath;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.api.ChatSummary;
 
@@ -24,6 +25,9 @@ import org.milk13.joint.protocol.api.ChatSummary;
  * settings, the network, and small building blocks (icons, avatars, time formats).
  */
 final class Ui {
+
+    /** Window title: the name and the version, so that the running build is visible. */
+    static final String TITLE = "Joint " + BuildInfo.current().version();
 
     static final String DARK = "dark";
     static final String LIGHT = "light";

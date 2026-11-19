@@ -43,6 +43,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
@@ -107,6 +108,9 @@ class DesktopUiTest {
             assertThat(onFx(() -> stage.getIcons().getFirst().getWidth())).isEqualTo(256);
             assertThat(onFx(() -> ((ImageView) node(app, "jointLogo")).getImage().isError())).isFalse();
             screenshot(app, "01-server-selection");
+            // The running build is named on the start screens and in the title.
+            assertThat(onFx(() -> label(app, "version").getText())).startsWith("Version " + BuildInfo.current().version() + " · build ");
+            assertThat(onFx(() -> app.stage().getTitle())).isEqualTo("Joint " + BuildInfo.current().version());
             onFx(() -> {
                 text(app, "address").setText("not an address!");
                 button(app, "connectManual").fire();
@@ -172,7 +176,7 @@ class DesktopUiTest {
                 waitUntil(app, "direct chat with one unread message", () -> chats(app).stream()
                         .anyMatch(chat -> chat.id() == direct && chat.unreadCount() == 1));
                 assertThat(onFx(() -> chats(app).get(0).title())).as("newest chat first").isEqualTo("other-user");
-                assertThat(onFx(stage::getTitle)).isEqualTo("Joint (1)");
+                assertThat(onFx(stage::getTitle)).isEqualTo("Joint " + BuildInfo.current().version() + " (1)");
                 screenshot(app, "04-general-chat-and-unread-direct-chat");
                 onFx(() -> {
                     chatList(app).getSelectionModel().select(0);
@@ -181,7 +185,7 @@ class DesktopUiTest {
                 waitUntil(app, "direct chat read", () -> shownTexts(app).equals(List.of("A private hello"))
                         && chats(app).get(0).unreadCount() == 0);
                 assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("direct chat");
-                assertThat(onFx(stage::getTitle)).isEqualTo("Joint");
+                assertThat(onFx(stage::getTitle)).isEqualTo("Joint " + BuildInfo.current().version());
                 send(app, "A private answer");
                 waitFor(otherReceived, "A private answer");
                 screenshot(app, "05-direct-chat");
@@ -248,6 +252,10 @@ class DesktopUiTest {
             onFx(() -> {
                 button(app, "settings").fire();
                 ((CheckBox) node(app, "darkTheme")).setSelected(true);
+                return null;
+            });
+            assertThat(onFx(() -> label(app, "settingsVersion").getText())).startsWith("Версия " + BuildInfo.current().version());
+            onFx(() -> {
                 button(app, "closeSettings").fire();
                 return null;
             });

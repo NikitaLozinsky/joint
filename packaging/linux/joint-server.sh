@@ -6,6 +6,7 @@
 #   joint-server stop              stops the background server (and waits until it has exited)
 #   joint-server status            is it running?
 #   joint-server log               shows the end of the log and follows it (Ctrl+C to leave)
+#   joint-server version           which build is installed (version, build number, commit)
 #
 # OPTIONS are passed to the server, e.g.  --server.port=9000  --joint.server-name="Lab 3"
 # Data (SQLite database): @JOINT_HOME@/server-data
@@ -145,11 +146,14 @@ case "$command" in
     log)
         exec tail -n 50 -f "$LOG"
         ;;
+    version|--version)
+        exec "$JAVA" -jar "$JAR" --version
+        ;;
     -h|--help|help)
-        sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
         ;;
     *)
-        echo "joint-server: unknown command '$command' (try: run, start, stop, status, log)" >&2
+        echo "joint-server: unknown command '$command' (try: run, start, stop, status, log, version)" >&2
         exit 2
         ;;
 esac

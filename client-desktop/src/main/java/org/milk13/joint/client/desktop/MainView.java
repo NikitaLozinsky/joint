@@ -206,7 +206,7 @@ final class MainView extends StackPane {
         ended = true;
         ticker.stop();
         stage.focusedProperty().removeListener(focusListener);
-        stage.setTitle("Joint");
+        stage.setTitle(Ui.TITLE);
         messenger.closeAndWait(3_000);
     }
 
@@ -550,7 +550,7 @@ final class MainView extends StackPane {
         chatListPlaceholder.setText(ui.t(!filter.isEmpty() ? "chat.noMatch"
                 : messenger.state() == State.ONLINE ? "chat.none" : "chat.loadingList"));
         int unread = messenger.unreadTotal();
-        stage.setTitle(unread > 0 ? "Joint (" + unread + ")" : "Joint");
+        stage.setTitle(unread > 0 ? Ui.TITLE + " (" + unread + ")" : Ui.TITLE);
         showHeader();
     }
 

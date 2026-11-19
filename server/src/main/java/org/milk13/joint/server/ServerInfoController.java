@@ -1,5 +1,6 @@
 package org.milk13.joint.server;
 
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.ServerInfo;
 import org.milk13.joint.server.config.JointProperties;
@@ -16,9 +17,9 @@ public class ServerInfoController {
     private final ServerInfo info;
 
     public ServerInfoController(JointProperties properties) {
-        // The version is in the manifest of the server JAR; when run from classes there is none.
-        String version = JointServerApplication.class.getPackage().getImplementationVersion();
-        this.info = new ServerInfo(properties.serverName(), ProtocolConstants.PROTOCOL_VERSION, version);
+        // Version and build of this server, e.g. 0.7.1+214.47357e5 (BuildInfo).
+        this.info = new ServerInfo(properties.serverName(), ProtocolConstants.PROTOCOL_VERSION,
+                BuildInfo.current().full());
     }
 
     @GetMapping(ProtocolConstants.SERVER_INFO_PATH)

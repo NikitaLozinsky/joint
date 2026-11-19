@@ -7,6 +7,7 @@ import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.i18n.Messages;
 import org.milk13.joint.client.tui.screen.ScreenClient;
+import org.milk13.joint.protocol.BuildInfo;
 
 /**
  * Terminal client: find a server (or enter its address), register or log in, then chat: the
@@ -50,6 +51,9 @@ public final class JointTui {
             String arg = args[i];
             if (arg.equals("--help") || arg.equals("-h")) {
                 help = true;
+            } else if (arg.equals("--version")) {
+                terminal.println(BuildInfo.current().toString());
+                System.exit(0);
             } else if (arg.equals("--discover")) {
                 discover = true;
             } else if (arg.equals("--plain")) {

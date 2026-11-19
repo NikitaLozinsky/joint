@@ -8,6 +8,7 @@ import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.ConnectionProblem;
 import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.protocol.BuildInfo;
 
 /**
  * The texts of the desktop and terminal clients, in English and Russian
@@ -58,6 +59,12 @@ public final class Messages {
 
     public Locale locale() {
         return locale;
+    }
+
+    /** "Version 0.7.1 · build 214 · 47357e5 (2026-11-19)": which build is running (BuildInfo). */
+    public String buildVersion() {
+        BuildInfo build = BuildInfo.current();
+        return get("app.version", build.version(), build.build(), build.commit(), build.date());
     }
 
     /**

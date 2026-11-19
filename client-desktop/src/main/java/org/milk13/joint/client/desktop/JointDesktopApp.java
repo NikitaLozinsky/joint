@@ -45,7 +45,7 @@ public class JointDesktopApp extends Application {
         this.stage = stage;
         ui = new Ui(store, transport, background);
         scene = new Scene(new StackPane(), 1000, 680);
-        stage.setTitle("Joint");
+        stage.setTitle(Ui.TITLE);
         stage.getIcons().add(Branding.icon());
         stage.setScene(scene);
         stage.setMinWidth(420);
@@ -75,6 +75,10 @@ public class JointDesktopApp extends Application {
 
     Scene scene() {
         return scene;
+    }
+
+    Stage stage() {
+        return stage;
     }
 
     private void show(Parent view) {

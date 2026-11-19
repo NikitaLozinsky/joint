@@ -5,6 +5,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.ChoiceBox;
+import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
@@ -25,8 +26,13 @@ final class StartScreen {
         ChoiceBox<String> language = languageChoice(ui, onLanguageChanged);
         StackPane.setAlignment(language, Pos.TOP_RIGHT);
         StackPane.setMargin(language, new Insets(14));
+        Label version = new Label(ui.messages().buildVersion());
+        version.setId("version");
+        version.getStyleClass().addAll("muted", "small");
+        StackPane.setAlignment(version, Pos.BOTTOM_RIGHT);
+        StackPane.setMargin(version, new Insets(8, 14, 8, 14));
         pane.setPadding(new Insets(20));
-        pane.getChildren().setAll(card, language);
+        pane.getChildren().setAll(card, language, version);
     }
 
     /** "System language", English or Russian; the choice is saved and the screen is rebuilt. */

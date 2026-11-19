@@ -18,6 +18,7 @@ import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -68,6 +69,7 @@ class ChatApiTest {
 
         assertThat(info.name()).isEqualTo("Test Lab");
         assertThat(info.protocolVersion()).isEqualTo(ProtocolConstants.PROTOCOL_VERSION);
+        assertThat(info.version()).isEqualTo(BuildInfo.current().full()).doesNotContain("unknown");
     }
 
     @Test

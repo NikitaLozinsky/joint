@@ -46,6 +46,12 @@ final class SettingsSheet extends VBox {
         hint.getStyleClass().addAll("muted", "small");
         hint.setWrapText(true);
 
+        Label versionLabel = new Label(ui.t("settings.version"));
+        versionLabel.getStyleClass().add("heading");
+        Label version = new Label(ui.messages().buildVersion());
+        version.setId("settingsVersion");
+        version.getStyleClass().addAll("muted", "small");
+
         Button logout = new Button(ui.t("settings.logout"));
         logout.setId("logout");
         logout.getStyleClass().add("danger");
@@ -58,6 +64,7 @@ final class SettingsSheet extends VBox {
         HBox.setHgrow(gap, Priority.ALWAYS);
 
         getChildren().addAll(title, languageRow, dark, new VBox(4, accountLabel, account, hint),
+                new VBox(4, versionLabel, version),
                 new HBox(8, logout, gap, close));
     }
 }

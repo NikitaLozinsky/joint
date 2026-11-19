@@ -31,4 +31,12 @@ final class StartScreen {
         c.textCentered(0, top + logo.length, c.width(), Logo.TAGLINE, Paint.MUTED);
         return top + logoRows;
     }
+
+    /** The build that is running, in the bottom right corner of a start screen. */
+    static void version(Canvas c, int rows, String text) {
+        String shown = Cells.fit(text, Math.max(0, c.width() - 2));
+        if (rows > 0) {
+            c.text(Math.max(0, c.width() - Cells.width(shown) - 1), rows - 1, shown, Paint.MUTED);
+        }
+    }
 }
