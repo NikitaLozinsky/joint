@@ -633,7 +633,7 @@ final class MainView extends StackPane {
                 anchorY = top.getLayoutY();
             }
         }
-        String oldestBefore = oldestKey(messages.getItems());
+        List<Row> before = List.copyOf(messages.getItems());
         // Replacing the rows keeps the list at the same index, not at the same message.
         messages.getItems().setAll(rows);
         showMessagesPlaceholder();
@@ -643,8 +643,7 @@ final class MainView extends StackPane {
         boolean arrived = !Objects.equals(newest, newestShown);
         boolean ownArrived = arrived && newest != null && isOwn(rows.get(rows.size() - 1).line());
         newestShown = newest;
-        boolean olderAdded = oldestBefore != null && !oldestBefore.equals(oldestKey(rows));
-        if (opened || ownArrived || (atEnd && !olderAdded)) {
+        if (opened || ownArrived || (atEnd && !earlierAdded(before, rows))) {
             // A chat that opens, an own message, or the user was at the end: show the end.
             requestScroll(true, null, 0);
         } else if (anchor != null) {
@@ -653,13 +652,29 @@ final class MainView extends StackPane {
         }
     }
 
-    private static String oldestKey(List<Row> rows) {
-        for (Row row : rows) {
-            if (!row.isEarlierLink()) {
-                return key(row.line());
+    /**
+     * Whether earlier messages were added above the ones shown before: the oldest message shown
+     * before is still there, further down. (Not when the history was replaced, for example after a
+     * long time offline: then the old oldest message is gone.)
+     */
+    static boolean earlierAdded(List<Row> before, List<Row> after) {
+        String oldest = null;
+        int oldIndex = -1;
+        for (int i = 0; i < before.size() && oldest == null; i++) {
+            if (!before.get(i).isEarlierLink()) {
+                oldest = key(before.get(i).line());
+                oldIndex = i;
             }
         }
-        return null;
+        if (oldest == null) {
+            return false;
+        }
+        for (int i = 0; i < after.size(); i++) {
+            if (!after.get(i).isEarlierLink() && key(after.get(i).line()).equals(oldest)) {
+                return i > oldIndex;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -719,20 +734,23 @@ final class MainView extends StackPane {
         List<Row> rows = messages.getItems();
         if (pendingEnd) {
             int last = rows.size() - 1;
-            if (last >= 0) {
+            boolean shown = last < 0;
+            // Within this pulse, so that no frame shows another place; a message taller than the
+            // view shows its end (its bottom at the bottom of the view).
+            for (int attempt = 0; attempt < 3 && !shown; attempt++) {
                 ListCell<Row> cell = flow.getVisibleCell(last);
                 if (cell != null) {
-                    flow.scrollTo(cell); // exact: the cell is laid out
+                    flow.scrollToBottom(cell); // exact: the cell is laid out
                 } else {
                     flow.scrollTo(last); // estimated from the heights of other cells
                 }
                 messages.layout();
                 cell = flow.getVisibleCell(last);
-                boolean shown = cell != null && cell.getLayoutY() + cell.getHeight() <= flow.getHeight() + 1;
-                if (!shown && ++scrollTries < SCROLL_TRIES) {
-                    Platform.requestNextPulse(); // the estimate was off: once more after the next layout
-                    return;
-                }
+                shown = cell != null && cell.getLayoutY() + cell.getHeight() <= flow.getHeight() + 1;
+            }
+            if (!shown && ++scrollTries < SCROLL_TRIES) {
+                Platform.requestNextPulse(); // still off: once more after the next layout
+                return;
             }
         } else {
             for (int i = 0; i < rows.size(); i++) {
@@ -774,6 +792,7 @@ final class MainView extends StackPane {
     /** Opens a chat in the conversation pane. */
     void select(long chatId) {
         boolean changed = selectedChat == null || selectedChat != chatId;
+        boolean wasHidden = !conversation.isVisible();
         selectedChat = chatId;
         showingList = false;
         if (changed) {
@@ -782,8 +801,10 @@ final class MainView extends StackPane {
             messenger.openChat(chatId);
             input.clear();
         }
-        // An opened chat shows its newest messages.
-        requestScroll(true, null, 0);
+        if (changed || wasHidden) {
+            // An opened chat shows its newest messages; a click on the chat already shown changes nothing.
+            requestScroll(true, null, 0);
+        }
         refilling = true;
         for (ChatSummary chat : chatList.getItems()) {
             if (chat.id() == chatId) {

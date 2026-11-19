@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import javafx.application.Platform;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -29,6 +30,8 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
 import javafx.stage.Stage;
@@ -44,6 +47,7 @@ import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.client.core.JointApi;
+import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
@@ -533,11 +537,25 @@ class DesktopUiTest {
 
             // 2. An own message scrolls down, also after the server confirmed it.
             send(app, "My own message");
-            waitUntil(app, "own message shown", () -> shownTexts(app).contains("My own message"));
+            waitUntil(app, "own message delivered", () -> delivered(app, "My own message"));
             waitFor(chatterReceived, "My own message");
             waitUntil(app, "own message in view", () -> newestInView(app));
             afterPulses(app, 5);
             assertThat(onFx(() -> newestInView(app))).as("still at the own message").isTrue();
+
+            // A message taller than the view: its end is shown in every frame, while it is sent,
+            // confirmed and the chat is updated (not first its top and then its end).
+            String tall = "A tall message" + "\nwith one more line".repeat(45);
+            try (PulseWatch watch = PulseWatch.start(app, () -> !shownTexts(app).contains(tall) || newestInView(app))) {
+                send(app, tall);
+                waitUntil(app, "tall message delivered", () -> delivered(app, tall));
+                waitFor(chatterReceived, tall);
+                afterPulses(app, 5);
+                assertThat(watch.failedFrames()).as("frames that did not show the end of the tall message").isZero();
+                assertThat(watch.frames()).isGreaterThan(5);
+            }
+            assertThat(onFx(() -> messageFlow(app).getLastVisibleCell().getHeight()))
+                    .as("the message is taller than the view").isGreaterThan(onFx(() -> messageFlow(app).getHeight()));
 
             // 3. A message of the other user while the user is at the end: scrolls down.
             other.sendMessage(general, historyText(written + 1));
@@ -563,6 +581,23 @@ class DesktopUiTest {
             assertThat(onFx(() -> shownAt(app, reading))).as("the view stays where the user reads")
                     .isCloseTo(readingAt, within(1.0));
             assertThat(onFx(() -> newestInView(app))).isFalse();
+
+            // A click on the chat that is open already does not interrupt the reading either.
+            onFx(() -> {
+                chatList(app).fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 10, 10, 10, 10, MouseButton.PRIMARY, 1,
+                        false, false, false, false, false, false, false, false, false, true, null));
+                return null;
+            });
+            afterPulses(app, 5);
+            assertThat(onFx(() -> shownAt(app, reading))).as("the view stays after a click on the open chat")
+                    .isCloseTo(readingAt, within(1.0));
+
+            // An own message while reading the history: the view goes to it.
+            send(app, "Own message while reading");
+            waitUntil(app, "own message while reading delivered", () -> delivered(app, "Own message while reading"));
+            waitUntil(app, "own message while reading in view", () -> newestInView(app));
+            afterPulses(app, 5);
+            assertThat(onFx(() -> newestInView(app))).as("still at the own message").isTrue();
 
             // 5. Loading earlier messages keeps the message that was at the top in place.
             onFx(() -> {
@@ -658,6 +693,60 @@ class DesktopUiTest {
             }
         }
         return Double.NaN;
+    }
+
+    /** Whether a message is shown once, confirmed by the server (it has its id). */
+    private static boolean delivered(JointDesktopApp app, String text) {
+        List<MainView.Row> rows = messageList(app).getItems().stream()
+                .filter(row -> !row.isEarlierLink() && row.line().text().equals(text)).toList();
+        return rows.size() == 1 && rows.get(0).line().messageId() != null
+                && rows.get(0).line().delivery() == Messenger.Delivery.DELIVERED;
+    }
+
+    /** Checks a condition after the layout of every frame (after the window has done its scrolling). */
+    private static final class PulseWatch implements AutoCloseable {
+        private final JointDesktopApp app;
+        private final Runnable listener;
+        private final AtomicInteger frames = new AtomicInteger();
+        private final AtomicInteger failed = new AtomicInteger();
+
+        private PulseWatch(JointDesktopApp app, Callable<Boolean> condition) {
+            this.app = app;
+            this.listener = () -> {
+                frames.incrementAndGet();
+                try {
+                    if (!condition.call()) {
+                        failed.incrementAndGet();
+                    }
+                } catch (Exception e) {
+                    failed.incrementAndGet();
+                }
+                Platform.requestNextPulse();
+            };
+        }
+
+        static PulseWatch start(JointDesktopApp app, Callable<Boolean> condition) throws Exception {
+            PulseWatch watch = new PulseWatch(app, condition);
+            onFx(() -> {
+                app.scene().addPostLayoutPulseListener(watch.listener);
+                Platform.requestNextPulse();
+                return null;
+            });
+            return watch;
+        }
+
+        int frames() {
+            return frames.get();
+        }
+
+        int failedFrames() {
+            return failed.get();
+        }
+
+        @Override
+        public void close() {
+            Platform.runLater(() -> app.scene().removePostLayoutPulseListener(listener));
+        }
     }
 
     /** Waits until the window has been laid out a number of times (pending scrolling has happened). */
