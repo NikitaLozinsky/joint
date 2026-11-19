@@ -48,6 +48,7 @@ class ServerAddressTest {
     void schemeIsHttpUnlessHttpsIsGiven() {
         assertThat(new ServerAddress("Lab", "10.0.0.5", 8080).scheme()).isEqualTo("http");
         assertThat(ServerAddress.parse("10.0.0.5:9000")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
+        assertThat(ServerAddress.parse("http://10.0.0.5:9000/")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
         assertThat(ServerAddress.parse("HTTP://10.0.0.5:9000")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
 
         ServerAddress secure = ServerAddress.parse(" https://joint.lan:8443 ");
@@ -64,7 +65,7 @@ class ServerAddressTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "   ", "ftp://host", "https://", "http://host/path", "https://user@host", "host/path", "user@host", "host:abc", "host:0", "host:70000",
+    @ValueSource(strings = {"", "   ", "ftp://host", "https://", "http://host/path", "host//", "/", "https://user@host", "host/path", "user@host", "host:abc", "host:0", "host:70000",
             "two words", "host?x=1", "host:", "[::1]:", "host:#"})
     void rejectsInvalidInput(String input) {
         assertThatThrownBy(() -> ServerAddress.parse(input)).isInstanceOf(IllegalArgumentException.class);

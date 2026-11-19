@@ -41,7 +41,7 @@ public record ServerAddress(String name, String host, int port, String scheme) {
 
     /**
      * Parses an address typed by the user: {@code host}, {@code host:port} or {@code [ipv6]:port},
-     * optionally with {@code http://} or {@code https://} in front. Without a port,
+     * optionally with {@code http://} or {@code https://} in front and one {@code /} at the end. Without a port,
      * {@link ProtocolConstants#DEFAULT_PORT} is used; without a scheme, {@code http}.
      *
      * @throws IllegalArgumentException if the text is not a valid address
@@ -55,6 +55,9 @@ public record ServerAddress(String name, String host, int port, String scheme) {
             input = input.substring(HTTPS.length() + 3);
         } else if (lower.startsWith(HTTP + "://")) {
             input = input.substring(HTTP.length() + 3);
+        }
+        if (input.endsWith("/") && input.indexOf('/') == input.length() - 1) {
+            input = input.substring(0, input.length() - 1); // "http://host:8080/", as copied from a browser
         }
         // "host:" has a colon but no port number; java.net.URI would silently treat it as "no port".
         if (input.isEmpty() || input.endsWith(":") || input.contains("/") || input.contains("@") || input.contains(" ")) {
