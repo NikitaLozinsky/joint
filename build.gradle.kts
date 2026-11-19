@@ -7,9 +7,14 @@ plugins {
     alias(libs.plugins.animalsniffer) apply false
 }
 
+// Version of Joint: 0.<stage>.<card> of docs/plan (0.7.1 = card 7.1 done). Raise it with every
+// card merged into master. The build number (commits on HEAD) and the commit are added at build
+// time (protocol: BuildInfo), so every installed build shows which code it is.
+val jointVersion = "0.7.1"
+
 subprojects {
     group = "org.milk13"
-    version = "0.1.0-SNAPSHOT"
+    version = jointVersion
 
     // Settings shared by every Java module. Each module sets its own Java release level
     // (options.release) in its build file, so the target version is visible there.

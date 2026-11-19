@@ -32,3 +32,38 @@ dependencies {
     testImplementation(libs.assertj.core)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
+
+// Build information for every program (BuildInfo): version, build number, commit and its date.
+// Taken from git when the build runs; "unknown" without git (a source archive). Only the commit
+// changes it, not the time of the build, so a rebuild of the same commit stays up to date.
+fun git(vararg args: String): Provider<String> = providers.exec {
+    commandLine("git", *args)
+    workingDir = rootDir
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim() }
+
+val buildInfoDir = layout.buildDirectory.dir("generated/build-info")
+val generateBuildInfo = tasks.register("generateBuildInfo") {
+    description = "Writes org/milk13/joint/build-info.properties (version, build, commit)."
+    val values = mapOf(
+        "version" to provider { project.version.toString() },
+        "build" to git("rev-list", "--count", "HEAD"),
+        "commit" to git("rev-parse", "--short=7", "HEAD"),
+        "date" to git("log", "-1", "--format=%cs"),
+        // Uncommitted changes of the modules' sources: the build is not exactly that commit.
+        "modified" to git("status", "--porcelain", "--untracked-files=normal", "--", ":(glob)*/src/**").map { (it.isNotEmpty()).toString() },
+    ).mapValues { (_, value) -> value.orElse("unknown") }
+    values.forEach { (key, value) -> inputs.property(key, value) }
+    val out = buildInfoDir
+    outputs.dir(out)
+    doLast {
+        val file = out.get().file("org/milk13/joint/build-info.properties").asFile
+        file.parentFile.mkdirs()
+        file.writeText(values.entries.joinToString("\n", postfix = "\n") { (key, value) ->
+            "$key=" + value.get().ifEmpty { "unknown" }
+        })
+    }
+}
+sourceSets.main {
+    resources.srcDir(generateBuildInfo.map { buildInfoDir })
+}

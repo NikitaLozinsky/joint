@@ -28,6 +28,8 @@ dependencies {
 
 tasks.bootJar {
     archiveBaseName = "joint-server"
+    // joint-server.jar: the name stays the same when the version changes (it is inside: BuildInfo).
+    archiveVersion = ""
 }
 
 // Only the executable JAR (bootJar) is useful; the plain JAR would just be confusing.

@@ -24,7 +24,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-JAR="$(ls "$ROOT"/server/build/libs/joint-server-*.jar 2>/dev/null | head -n 1 || true)"
+JAR="$(ls "$ROOT"/server/build/libs/joint-server*.jar 2>/dev/null | head -n 1 || true)"
 TUI="$ROOT/client-tui/build/install/joint-tui/bin/joint-tui"
 
 if [[ "${1:-}" != "--inside" ]]; then
