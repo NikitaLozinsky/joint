@@ -1,19 +1,30 @@
 package org.milk13.joint.client.jvm;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolException;
@@ -33,17 +44,25 @@ import org.milk13.joint.protocol.ProtocolException;
  *
  * <p><b>Security of the saved accounts.</b> Passwords are never stored. The tokens are stored as
  * plain text in a file that only the user's account may read (permissions {@code rw-------} on
- * Linux and macOS; on Windows the file is in the user's profile). Other programs running as
- * the same user can read it, as with SSH keys or browser profiles; an operating system
- * keyring would be stricter and is not used yet. Logging out removes that one account and
- * revokes its token on the server; a token expires by itself after 30 days.
+ * Linux and macOS, in a directory with {@code rwx------} when the store creates it; on Windows
+ * the file is in the user's profile). Other programs running as the same user can read it, as
+ * with SSH keys or browser profiles; an operating system keyring would be stricter and is not
+ * used yet. Logging out removes that one account and revokes its token on the server; a token
+ * expires by itself after 30 days.
+ *
+ * <p><b>Several clients at once.</b> A desktop and a terminal client (or several of them) may use
+ * the same directory at the same time. Every public method works under a lock: inside this
+ * process a {@link ReentrantLock} per directory, between processes a file lock on {@code .lock}
+ * in the directory. Under the lock the files are read again, changed and written; each file is written
+ * to a temporary file of its own (created with {@code rw-------}) and moved over the old one, so
+ * a reader never sees half a file and no change of another client is lost.
  *
  * <p><b>Files of version 1.</b> Before version 2 the servers were a list in {@code settings.json}
  * and there was one session in {@code session.json}. They are taken over the first time the new
- * files are read: the servers get ids, the session becomes an account. {@code session.json} is
- * then renamed to {@code session.json.bak} (keeping its permissions) and {@code settings.json}
- * is copied to {@code settings.json.bak}, so nothing disappears without a trace; the
- * {@code .bak} files are not read again.
+ * files are read: the servers get ids, the session becomes an account. Then {@code settings.json}
+ * is written again without the servers (the old file is kept as {@code settings.json.bak}), and
+ * {@code session.json} is replaced by {@code session.json.bak}: the same content without the
+ * token, which now lives in {@code accounts.json} only. The {@code .bak} files are not read again.
  *
  * <p>The directory is, in this order: the system property {@code joint.configDir}, the
  * environment variable {@code JOINT_CONFIG_DIR}, {@code %APPDATA%\Joint} on Windows,
@@ -51,7 +70,7 @@ import org.milk13.joint.protocol.ProtocolException;
  * or {@code ~/.config/joint}.
  *
  * <p>Problems with these files never stop the client: an unreadable file counts as empty (it is
- * kept as {@code NAME.broken} for a look later), a failed write is logged.
+ * kept as {@code NAME.broken} for a look later), a failed write or lock is logged.
  */
 public final class ClientStore {
 
@@ -65,6 +84,7 @@ public final class ClientStore {
     static final String SERVERS = "servers.json";
     static final String ACCOUNTS = "accounts.json";
     static final String LEGACY_SESSION = "session.json";
+    static final String LOCK = ".lock";
     private static final int FORMAT = 2;
 
     /**
@@ -207,10 +227,25 @@ public final class ClientStore {
     private static final System.Logger log = System.getLogger(ClientStore.class.getName());
 
     private final Path directory;
+    private final Clock clock;
     private final JsonCodec codec = new JsonCodec();
+    /**
+     * Inside this process, one lock per directory, shared by all stores of that directory: the
+     * file lock belongs to the whole process (a second one would fail with
+     * OverlappingFileLockException), so it is taken only by the outermost call holding this lock.
+     */
+    private static final ConcurrentMap<Path, ReentrantLock> LOCKS = new ConcurrentHashMap<>();
+    private final ReentrantLock lock;
 
     public ClientStore(Path directory) {
+        this(directory, Clock.systemUTC());
+    }
+
+    /** For tests: the clock that stamps {@link SavedAccount#lastUsedAt()}. */
+    public ClientStore(Path directory, Clock clock) {
         this.directory = directory;
+        this.clock = clock;
+        this.lock = LOCKS.computeIfAbsent(directory.toAbsolutePath().normalize(), key -> new ReentrantLock());
     }
 
     /** The store in the user's configuration directory (see the class description). */
@@ -243,73 +278,66 @@ public final class ClientStore {
     // --- settings ------------------------------------------------------------------------------
 
     public Settings settings() {
-        return read(SETTINGS, Settings.class, false).orElseGet(Settings::defaults);
+        return locked(false, this::readSettings);
     }
 
-    public synchronized void saveSettings(Settings settings) {
-        migrate(); // the servers of version 1 are still in settings.json until they are taken over
-        write(SETTINGS, settings, false);
+    public void saveSettings(Settings settings) {
+        locked(true, () -> {
+            migrate(); // the servers of version 1 are still in settings.json until they are taken over
+            write(SETTINGS, settings);
+            return null;
+        });
     }
 
     // --- servers -------------------------------------------------------------------------------
 
     /** The servers used, the most recently used first. */
-    public synchronized List<SavedServer> servers() {
-        migrate();
-        return read(SERVERS, ServersFile.class, true).map(ServersFile::servers).orElse(List.of());
+    public List<SavedServer> servers() {
+        return locked(false, () -> {
+            migrate();
+            return readServers();
+        });
     }
 
     /**
      * Puts a server at the top of the servers used, under the name given; returns it with its id
      * (a server already known keeps its id and stored fingerprint and route).
      */
-    public synchronized SavedServer rememberServer(ServerAddress address) {
-        List<SavedServer> known = servers();
-        SavedServer existing = known.stream().filter(server -> server.sameServer(address)).findFirst().orElse(null);
-        SavedServer saved = existing == null ? SavedServer.of(address)
-                : new SavedServer(existing.id(), address.name(), address.host(), address.port(), address.scheme(),
-                        existing.certSha256(), existing.route());
-        List<SavedServer> servers = new ArrayList<>();
-        servers.add(saved);
-        List<SavedAccount> accounts = rawAccounts();
-        int withoutAccount = 1;
-        for (SavedServer server : known) {
-            if (server.id().equals(saved.id())) {
-                continue;
-            }
-            boolean hasAccount = accounts.stream().anyMatch(account -> account.serverId().equals(server.id()));
-            if (hasAccount || withoutAccount < MAX_SERVERS) {
-                servers.add(server);
-                withoutAccount += hasAccount ? 0 : 1;
-            }
-        }
-        write(SERVERS, new ServersFile(FORMAT, servers), false);
-        return saved;
+    public SavedServer rememberServer(ServerAddress address) {
+        return locked(true, () -> {
+            migrate();
+            return remember(address);
+        });
     }
 
     /** Forgets a server and all its accounts (their tokens stay valid on the server until they expire). */
-    public synchronized void removeServer(UUID serverId) {
-        List<SavedServer> servers = new ArrayList<>(servers());
-        servers.removeIf(server -> server.id().equals(serverId));
-        List<SavedAccount> accounts = new ArrayList<>(rawAccounts());
-        accounts.removeIf(account -> account.serverId().equals(serverId));
-        write(ACCOUNTS, new AccountsFile(FORMAT, accounts), true);
-        write(SERVERS, new ServersFile(FORMAT, servers), false);
+    public void removeServer(UUID serverId) {
+        locked(true, () -> {
+            migrate();
+            List<SavedServer> servers = new ArrayList<>(readServers());
+            servers.removeIf(server -> server.id().equals(serverId));
+            write(SERVERS, new ServersFile(FORMAT, servers));
+            writeAccounts(readAccounts(), servers);
+            return null;
+        });
     }
 
     // --- accounts ------------------------------------------------------------------------------
 
     /** The saved accounts with their servers, the most recently used first (also those that need the password again). */
-    public synchronized List<Profile> accounts() {
-        List<SavedServer> servers = servers();
-        List<Profile> profiles = new ArrayList<>();
-        for (SavedAccount account : rawAccounts()) {
-            servers.stream().filter(server -> server.id().equals(account.serverId())).findFirst()
-                    .ifPresent(server -> profiles.add(new Profile(server, account)));
-        }
-        profiles.sort(Comparator.comparing((Profile profile) -> profile.account().lastUsedAt(),
-                Comparator.nullsLast(Comparator.reverseOrder())));
-        return profiles;
+    public List<Profile> accounts() {
+        return locked(false, () -> {
+            migrate();
+            List<SavedServer> servers = readServers();
+            List<Profile> profiles = new ArrayList<>();
+            for (SavedAccount account : readAccounts()) {
+                servers.stream().filter(server -> server.id().equals(account.serverId())).findFirst()
+                        .ifPresent(server -> profiles.add(new Profile(server, account)));
+            }
+            profiles.sort(Comparator.comparing((Profile profile) -> profile.account().lastUsedAt(),
+                    Comparator.nullsLast(Comparator.reverseOrder())));
+            return profiles;
+        });
     }
 
     /** The account used last, if any (it may need the password again: see {@link Profile#usable()}). */
@@ -326,106 +354,174 @@ public final class ClientStore {
      * Saves an account after a login or registration (replacing the one with the same name on
      * that server) and marks it as used now; the server is remembered too.
      */
-    public synchronized Profile saveAccount(ServerAddress address, String username, String token, Instant expiresAt) {
-        SavedServer server = rememberServer(address);
-        SavedAccount account = new SavedAccount(server.id(), username, token, expiresAt, Instant.now());
-        List<SavedAccount> accounts = new ArrayList<>(rawAccounts());
-        accounts.removeIf(known -> known.belongsTo(server.id(), username));
-        accounts.add(0, account);
-        write(ACCOUNTS, new AccountsFile(FORMAT, accounts), true);
-        return new Profile(server, account);
+    public Profile saveAccount(ServerAddress address, String username, String token, Instant expiresAt) {
+        return locked(true, () -> {
+            migrate();
+            SavedServer server = remember(address);
+            SavedAccount account = new SavedAccount(server.id(), username, token, expiresAt, clock.instant());
+            List<SavedAccount> accounts = new ArrayList<>(readAccounts());
+            accounts.removeIf(known -> known.belongsTo(server.id(), username));
+            accounts.add(0, account);
+            writeAccounts(accounts, readServers());
+            return new Profile(server, account);
+        });
     }
 
     /** Marks an account as used now (it was continued without the password); its server moves to the top. */
-    public synchronized void touch(Profile profile) {
-        rememberServer(profile.address());
-        replace(profile, account -> new SavedAccount(account.serverId(), account.username(), account.token(),
-                account.expiresAt(), Instant.now()));
+    public void touch(Profile profile) {
+        locked(true, () -> {
+            migrate();
+            remember(profile.address());
+            replace(profile, false, account -> new SavedAccount(account.serverId(), account.username(), account.token(),
+                    account.expiresAt(), clock.instant()));
+            return null;
+        });
     }
 
     /**
      * The server no longer accepts the account's token: the account stays in the list (with its
-     * name, for the next login), but without the token.
+     * name, for the next login), but without the token. A newer token saved meanwhile (another
+     * client logged in again) is kept.
      */
-    public synchronized void forgetToken(Profile profile) {
-        replace(profile, account -> new SavedAccount(account.serverId(), account.username(), null, account.expiresAt(),
-                account.lastUsedAt()));
+    public void forgetToken(Profile profile) {
+        locked(true, () -> {
+            migrate();
+            replace(profile, true, account -> new SavedAccount(account.serverId(), account.username(), null,
+                    account.expiresAt(), account.lastUsedAt()));
+            return null;
+        });
     }
 
-    /** Removes one account (logging out, or "remove" in the list); the other accounts stay. */
-    public synchronized void removeAccount(Profile profile) {
-        List<SavedAccount> accounts = new ArrayList<>(rawAccounts());
-        if (accounts.removeIf(account -> account.belongsTo(profile.server().id(), profile.username()))) {
-            write(ACCOUNTS, new AccountsFile(FORMAT, accounts), true);
-        }
+    /**
+     * Removes one account (logging out, or "remove" in the list); the other accounts stay. An
+     * account that was logged in again meanwhile with a new token (another client) is kept.
+     */
+    public void removeAccount(Profile profile) {
+        locked(true, () -> {
+            migrate();
+            List<SavedAccount> accounts = new ArrayList<>(readAccounts());
+            if (accounts.removeIf(account -> same(account, profile, true))) {
+                writeAccounts(accounts, readServers());
+            }
+            return null;
+        });
     }
 
-    private void replace(Profile profile, java.util.function.UnaryOperator<SavedAccount> change) {
-        List<SavedAccount> accounts = new ArrayList<>(rawAccounts());
+    // --- under the lock --------------------------------------------------------------------------
+
+    private static boolean same(SavedAccount account, Profile profile, boolean sameToken) {
+        return account.belongsTo(profile.server().id(), profile.username())
+                && (!sameToken || Objects.equals(account.token(), profile.token()));
+    }
+
+    private void replace(Profile profile, boolean sameToken, UnaryOperator<SavedAccount> change) {
+        List<SavedAccount> accounts = new ArrayList<>(readAccounts());
         boolean changed = false;
         for (int i = 0; i < accounts.size(); i++) {
-            if (accounts.get(i).belongsTo(profile.server().id(), profile.username())) {
+            if (same(accounts.get(i), profile, sameToken)) {
                 accounts.set(i, change.apply(accounts.get(i)));
                 changed = true;
             }
         }
         if (changed) {
-            write(ACCOUNTS, new AccountsFile(FORMAT, accounts), true);
+            writeAccounts(accounts, readServers());
         }
     }
 
-    private List<SavedAccount> rawAccounts() {
-        migrate();
+    private SavedServer remember(ServerAddress address) {
+        List<SavedServer> known = readServers();
+        SavedServer existing = known.stream().filter(server -> server.sameServer(address)).findFirst().orElse(null);
+        SavedServer saved = existing == null ? SavedServer.of(address)
+                : new SavedServer(existing.id(), address.name(), address.host(), address.port(), address.scheme(),
+                        existing.certSha256(), existing.route());
+        List<SavedServer> servers = new ArrayList<>();
+        servers.add(saved);
+        List<SavedAccount> accounts = readAccounts();
+        int withoutAccount = 1;
+        for (SavedServer server : known) {
+            if (server.id().equals(saved.id())) {
+                continue;
+            }
+            boolean hasAccount = accounts.stream().anyMatch(account -> account.serverId().equals(server.id()));
+            if (hasAccount || withoutAccount < MAX_SERVERS) {
+                servers.add(server);
+                withoutAccount += hasAccount ? 0 : 1;
+            }
+        }
+        write(SERVERS, new ServersFile(FORMAT, servers));
+        boolean orphans = accounts.stream()
+                .anyMatch(account -> servers.stream().noneMatch(server -> server.id().equals(account.serverId())));
+        if (orphans) {
+            writeAccounts(accounts, servers);
+        }
+        return saved;
+    }
+
+    /** Writes the accounts, leaving out those whose server is no longer known (their tokens would be invisible). */
+    private void writeAccounts(List<SavedAccount> accounts, List<SavedServer> servers) {
+        List<SavedAccount> kept = accounts.stream()
+                .filter(account -> servers.stream().anyMatch(server -> server.id().equals(account.serverId()))).toList();
+        write(ACCOUNTS, new AccountsFile(FORMAT, kept));
+    }
+
+    private Settings readSettings() {
+        return read(SETTINGS, Settings.class, false).orElseGet(Settings::defaults);
+    }
+
+    private List<SavedServer> readServers() {
+        return read(SERVERS, ServersFile.class, true).map(ServersFile::servers).orElse(List.of());
+    }
+
+    private List<SavedAccount> readAccounts() {
         return read(ACCOUNTS, AccountsFile.class, true).map(AccountsFile::accounts).orElse(List.of());
     }
 
     // --- version 1 -----------------------------------------------------------------------------
 
-    /** Takes over the files of version 1 once: see the class description. */
+    /** Takes over the files of version 1 once: see the class description. Does nothing when there is nothing to take over. */
     private void migrate() {
-        Path servers = directory.resolve(SERVERS);
-        Path accounts = directory.resolve(ACCOUNTS);
-        Path session = directory.resolve(LEGACY_SESSION);
-        boolean takeServers = !Files.exists(servers);
-        boolean takeSession = !Files.exists(accounts) && Files.isRegularFile(session);
-        if (!takeServers && !takeSession) {
+        boolean takeServers = !Files.exists(directory.resolve(SERVERS));
+        boolean takeSession = !Files.exists(directory.resolve(ACCOUNTS)) && Files.isRegularFile(directory.resolve(LEGACY_SESSION));
+        List<ServerAddress> oldServers = new ArrayList<>();
+        if (takeServers) {
+            read(SETTINGS, LegacySettings.class, false).map(LegacySettings::servers).ifPresent(list -> list.stream()
+                    .map(ClientStore::legacyAddress).filter(Objects::nonNull).forEach(oldServers::add));
+        }
+        if (oldServers.isEmpty() && !takeSession) {
             return;
         }
-        List<SavedServer> known = new ArrayList<>();
-        if (!takeServers) {
-            read(SERVERS, ServersFile.class, true).ifPresent(file -> known.addAll(file.servers()));
-        } else {
-            Optional<LegacySettings> legacy = read(SETTINGS, LegacySettings.class, false);
-            if (legacy.isPresent() && legacy.get().servers() != null && !legacy.get().servers().isEmpty()) {
-                for (LegacyServer old : legacy.get().servers()) {
-                    ServerAddress address = legacyAddress(old);
-                    if (address != null && known.stream().noneMatch(server -> server.sameServer(address))) {
-                        known.add(SavedServer.of(address));
-                    }
-                }
-                copy(SETTINGS, SETTINGS + ".bak");
+        List<SavedServer> known = new ArrayList<>(takeServers ? List.of() : readServers());
+        for (ServerAddress address : oldServers) {
+            if (known.stream().noneMatch(server -> server.sameServer(address))) {
+                known.add(SavedServer.of(address));
             }
         }
         List<SavedAccount> taken = new ArrayList<>();
-        if (takeSession) {
-            Optional<LegacySession> old = read(LEGACY_SESSION, LegacySession.class, false);
-            ServerAddress address = old.map(s -> legacyAddress(s.server())).orElse(null);
-            if (address != null && old.get().username() != null && old.get().token() != null) {
-                SavedServer server = known.stream().filter(s -> s.sameServer(address)).findFirst().orElse(null);
-                if (server == null) {
-                    server = SavedServer.of(address);
-                    known.add(0, server);
-                }
-                taken.add(new SavedAccount(server.id(), old.get().username(), old.get().token(), old.get().expiresAt(),
-                        Instant.now()));
+        Optional<LegacySession> session = takeSession ? read(LEGACY_SESSION, LegacySession.class, false) : Optional.empty();
+        ServerAddress sessionServer = session.map(old -> legacyAddress(old.server())).orElse(null);
+        if (sessionServer != null && session.get().username() != null && session.get().token() != null) {
+            SavedServer server = known.stream().filter(s -> s.sameServer(sessionServer)).findFirst().orElse(null);
+            if (server == null) {
+                server = SavedServer.of(sessionServer);
+                known.add(0, server);
             }
+            taken.add(new SavedAccount(server.id(), session.get().username(), session.get().token(), session.get().expiresAt(),
+                    clock.instant()));
         }
         if (!known.isEmpty()) {
-            write(SERVERS, new ServersFile(FORMAT, known), false);
+            write(SERVERS, new ServersFile(FORMAT, known));
+        }
+        if (!oldServers.isEmpty()) {
+            // The servers live in servers.json now: settings.json without them, the old one kept aside.
+            copy(SETTINGS, SETTINGS + ".bak");
+            write(SETTINGS, readSettings());
         }
         if (takeSession) {
-            write(ACCOUNTS, new AccountsFile(FORMAT, taken), true);
-            move(LEGACY_SESSION, LEGACY_SESSION + ".bak");
+            writeAccounts(taken, known);
+            // The token lives in accounts.json only; the old file is kept without it.
+            session.ifPresent(old -> write(LEGACY_SESSION + ".bak",
+                    new LegacySession(old.server(), old.username(), null, old.expiresAt())));
+            delete(LEGACY_SESSION);
         }
         log.log(System.Logger.Level.INFO, "Took over the client files of version 1 in " + directory);
     }
@@ -441,7 +537,63 @@ public final class ClientStore {
         }
     }
 
-    // --- files ---------------------------------------------------------------------------------
+    // --- locks and files -------------------------------------------------------------------------
+
+    /**
+     * Runs a public operation under the lock of this process and, for the outermost call, the file
+     * lock shared with other processes. Without the directory (nothing saved yet) a read needs no
+     * file lock and creates nothing; a write creates the directory first.
+     */
+    private <T> T locked(boolean writes, Supplier<T> operation) {
+        lock.lock();
+        FileChannel channel = null;
+        FileLock fileLock = null;
+        try {
+            if (lock.getHoldCount() == 1) {
+                try {
+                    if (writes) {
+                        createDirectory();
+                    }
+                    if (Files.isDirectory(directory)) {
+                        channel = FileChannel.open(directory.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                        fileLock = channel.lock();
+                    }
+                } catch (IOException | RuntimeException e) {
+                    log.log(System.Logger.Level.WARNING, "Working without the file lock in " + directory + ": " + e);
+                }
+            }
+            return operation.get();
+        } finally {
+            try {
+                if (fileLock != null) {
+                    fileLock.release();
+                }
+                if (channel != null) {
+                    channel.close();
+                }
+            } catch (IOException e) {
+                log.log(System.Logger.Level.WARNING, "Could not release the file lock in " + directory, e);
+            } finally {
+                lock.unlock();
+            }
+        }
+    }
+
+    /** Creates the directory, readable by its owner only on POSIX systems. */
+    private void createDirectory() throws IOException {
+        if (Files.isDirectory(directory)) {
+            return;
+        }
+        if (posix()) {
+            Files.createDirectories(directory, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
+        } else {
+            Files.createDirectories(directory);
+        }
+    }
+
+    private static boolean posix() {
+        return FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+    }
 
     /**
      * Reads a file; a missing one is empty. An unreadable one is empty too; with {@code keepBroken}
@@ -463,26 +615,36 @@ public final class ClientStore {
         }
     }
 
-    /** Writes a new file and moves it over the old one, so that a crash never leaves half a file. */
-    private void write(String name, Object value, boolean secret) {
+    /**
+     * Writes a temporary file of its own ({@code rw-------} from the start) and moves it over the
+     * old one, so that a crash never leaves half a file and no other writer's file is touched.
+     */
+    private void write(String name, Object value) {
+        Path temporary = null;
         try {
-            Files.createDirectories(directory);
+            createDirectory();
             Path target = directory.resolve(name);
-            Path temporary = directory.resolve(name + ".tmp");
-            Files.deleteIfExists(temporary);
-            boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
-            if (secret && posix) {
-                // Created with its final permissions: the tokens are never readable by others.
-                Files.createFile(temporary, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            }
+            FileAttribute<?>[] ownerOnly = posix()
+                    ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
+                    : new FileAttribute<?>[0];
+            temporary = Files.createTempFile(directory, name + ".", ".tmp", ownerOnly);
             Files.writeString(temporary, codec.toJson(value), StandardCharsets.UTF_8);
             try {
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
+            temporary = null;
         } catch (IOException | RuntimeException e) {
             log.log(System.Logger.Level.WARNING, "Could not save " + name + " in " + directory, e);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (IOException e) {
+                    log.log(System.Logger.Level.WARNING, "Could not delete " + temporary, e);
+                }
+            }
         }
     }
 
@@ -500,6 +662,14 @@ public final class ClientStore {
                     StandardCopyOption.COPY_ATTRIBUTES);
         } catch (IOException e) {
             log.log(System.Logger.Level.WARNING, "Could not copy " + from + " in " + directory, e);
+        }
+    }
+
+    private void delete(String name) {
+        try {
+            Files.deleteIfExists(directory.resolve(name));
+        } catch (IOException e) {
+            log.log(System.Logger.Level.WARNING, "Could not delete " + name + " in " + directory, e);
         }
     }
 }

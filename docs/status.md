@@ -26,7 +26,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | A client that stops reading does not slow down the others | `SlowReceiverTest` |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
 | Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |
-| **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
+| **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
 | Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (stored only; TLS and routes are later stages); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **English and Russian** in the desktop and terminal clients: system language or saved choice, errors included | `MessagesTest` (same keys and placeholders in both files), `TuiProcessTest`, `DesktopUiTest` |
 | mDNS discovery between machines on one link | LAN simulation S1 (network namespaces). **Fails on the developer's Arch machine** (see below) |
@@ -111,9 +111,8 @@ was not examined again in stages 4 and 5.
 ## Technical debt
 
 * No TLS; unauthenticated WebSocket connections are not closed by a timeout; no login rate limit.
-* The saved session tokens are a plain file (`accounts.json`, `rw-------`), not in an operating
-  system keyring. Two clients running at the same time with the same configuration directory
-  write the files one after the other; the last write wins (no lock between processes).
+* The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
+  `rwx------`), not in an operating system keyring.
 * A message whose `ack` was lost can be stored twice when the user retries it (no idempotency key).
 * The read mark is not pushed to the user's other devices (they see it after the next chat list).
 * No presence (who is online), no typing indicator, no desktop notifications.

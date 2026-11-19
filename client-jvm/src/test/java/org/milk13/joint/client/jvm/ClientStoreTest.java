@@ -5,8 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -53,12 +59,13 @@ class ClientStoreTest {
     }
 
     @Test
-    void twoAccountsOnOneServerAreKeptApartAndOrderedByLastUse() throws Exception {
-        ClientStore store = new ClientStore(directory);
+    void twoAccountsOnOneServerAreKeptApartAndOrderedByLastUse() {
+        TestClock clock = new TestClock();
+        ClientStore store = new ClientStore(directory, clock);
         Profile alice = store.saveAccount(LAB, "alice", "token-a", LATER);
-        Thread.sleep(5);
+        clock.advance();
         Profile bob = store.saveAccount(LAB.withName("Lab renamed"), "bob", "token-b", LATER);
-        Thread.sleep(5);
+        clock.advance();
         store.saveAccount(new ServerAddress("Home", "localhost", 9000), "alice", "token-home", LATER);
 
         assertThat(store.servers()).as("one entry per server, renamed in place").extracting(SavedServer::name)
@@ -69,7 +76,7 @@ class ClientStoreTest {
         assertThat(store.accountsOn(LAB)).extracting(Profile::username).containsExactly("bob", "alice");
 
         // Continuing alice moves her to the top; a new login of "ALICE" replaces her token (names ignore case).
-        Thread.sleep(5);
+        clock.advance();
         store.touch(store.accountsOn(LAB).get(1));
         assertThat(store.lastAccount().orElseThrow().username()).isEqualTo("alice");
         assertThat(store.lastAccount().orElseThrow().address().port()).isEqualTo(8080);
@@ -134,13 +141,124 @@ class ClientStoreTest {
 
         // The old files are kept aside, not read again; the session file keeps its token out of sight.
         assertThat(directory.resolve("session.json")).doesNotExist();
-        assertThat(directory.resolve("session.json.bak")).exists();
-        assertThat(directory.resolve("settings.json.bak")).exists();
+        assertThat(directory.resolve("session.json.bak")).content().contains("alice").doesNotContain("old-token");
+        assertThat(directory.resolve("settings.json.bak")).content().contains("Lab 3");
+        assertThat(Files.readString(directory.resolve("settings.json"))).as("rewritten without the servers")
+                .doesNotContain("servers").contains("dark");
         store.removeAccount(alice);
         assertThat(new ClientStore(directory).accounts()).as("not taken over twice").isEmpty();
         store.saveSettings(store.settings().withLanguage("en"));
         assertThat(new ClientStore(directory).servers()).hasSize(2);
         assertThat(Files.readString(directory.resolve("settings.json"))).doesNotContain("servers");
+    }
+
+    @Test
+    void nothingToTakeOverWritesNothingAndALostServersFileDoesNotBringBackOldServers() throws Exception {
+        Files.writeString(directory.resolve("settings.json"), "{\"language\":\"ru\"}");
+        ClientStore store = new ClientStore(directory);
+        assertThat(store.accounts()).isEmpty();
+        assertThat(store.servers()).isEmpty();
+        try (var files = Files.list(directory)) {
+            assertThat(files.map(file -> file.getFileName().toString()).filter(name -> !name.equals(".lock")))
+                    .containsExactly("settings.json");
+        }
+
+        Files.writeString(directory.resolve("settings.json"), """
+                {"language":"ru","servers":[{"name":"Lab 3","host":"192.168.1.10","port":8080}]}""");
+        assertThat(store.servers()).hasSize(1);
+        store.saveAccount(LAB, "alice", "t", LATER);
+        Files.delete(directory.resolve("servers.json"));
+        assertThat(store.servers()).as("the old servers were taken over once").isEmpty();
+        assertThat(store.accounts()).isEmpty();
+        store.rememberServer(new ServerAddress("Home", "localhost", 9000));
+        assertThat(Files.readString(directory.resolve("accounts.json"))).as("orphaned accounts are not kept")
+                .doesNotContain("alice");
+    }
+
+    @Test
+    void aStaleProfileDoesNotRemoveOrForgetANewerToken() {
+        ClientStore store = new ClientStore(directory);
+        Profile old = store.saveAccount(LAB, "alice", "old-token", LATER);
+        store.saveAccount(LAB, "alice", "new-token", LATER); // another client logged in again
+        store.forgetToken(old);
+        store.removeAccount(old);
+        assertThat(store.accounts()).singleElement().satisfies(profile -> assertThat(profile.token()).isEqualTo("new-token"));
+        store.removeAccount(store.lastAccount().orElseThrow());
+        assertThat(store.accounts()).isEmpty();
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void severalClientsWritingAtOnceLoseNothingAndKeepTheFilePrivate() throws Exception {
+        Path shared = directory.resolve("shared");
+        int perWriter = 40;
+        // Two other processes (the file lock) and, in this one, two stores with two threads each.
+        List<Process> processes = new ArrayList<>();
+        for (String name : List.of("p1", "p2")) {
+            processes.add(new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Xmx96m",
+                    "-cp", System.getProperty("java.class.path"), ConcurrentWriter.class.getName(), shared.toString(), name,
+                    String.valueOf(perWriter)).inheritIO().start());
+        }
+        List<Thread> threads = new ArrayList<>();
+        for (String name : List.of("a", "b", "c", "d")) {
+            ClientStore store = new ClientStore(shared);
+            Thread thread = new Thread(() -> ConcurrentWriter.write(store, name, perWriter));
+            threads.add(thread);
+            thread.start();
+        }
+        for (Thread thread : threads) {
+            thread.join(60_000);
+        }
+        for (Process process : processes) {
+            assertThat(process.waitFor(60, TimeUnit.SECONDS)).isTrue();
+            assertThat(process.exitValue()).isZero();
+        }
+        assertThat(new ClientStore(shared).accounts()).hasSize(6 * perWriter);
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(shared.resolve("accounts.json"))))
+                .isEqualTo("rw-------");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(shared))).isEqualTo("rwx------");
+        try (var files = Files.list(shared)) {
+            assertThat(files.map(file -> file.getFileName().toString())).noneMatch(name -> name.endsWith(".tmp"));
+        }
+    }
+
+    /** Saves accounts one by one, as many clients logging in would; also run as a separate process. */
+    static final class ConcurrentWriter {
+
+        public static void main(String[] args) {
+            write(new ClientStore(Path.of(args[0])), args[1], Integer.parseInt(args[2]));
+        }
+
+        static void write(ClientStore store, String name, int count) {
+            for (int i = 0; i < count; i++) {
+                store.saveAccount(new ServerAddress("s" + (i % 3), "host" + (i % 3), 8080), name + "-" + i, "token-" + name + i, LATER);
+            }
+        }
+    }
+
+    /** A clock that moves only when told to. */
+    private static final class TestClock extends Clock {
+
+        private Instant now = Instant.parse("2026-11-01T10:00:00Z");
+
+        void advance() {
+            now = now.plusSeconds(1);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     @Test
