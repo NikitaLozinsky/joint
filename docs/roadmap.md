@@ -24,6 +24,8 @@ or a measurement, not a description.
 
 ## Next stages, in order
 
+The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`).
+
 ### 1. Task boards (server, desktop, terminal): the next stage
 
 * **Model:** board → columns → cards (title, description, assignee, position); a board belongs
