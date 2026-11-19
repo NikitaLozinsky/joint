@@ -2,16 +2,21 @@ package org.milk13.joint.client.core;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Locale;
 import org.milk13.joint.protocol.ProtocolConstants;
 
 /**
  * Where a Joint server can be reached: found via mDNS discovery or entered by the user.
  *
- * @param name display name (the server name for discovered servers, the host for manual entries)
- * @param host host name or IP address (IPv6 without brackets)
- * @param port HTTP/WebSocket port
+ * @param name   display name (the server name for discovered servers, the host for manual entries)
+ * @param host   host name or IP address (IPv6 without brackets)
+ * @param port   HTTP/WebSocket port
+ * @param scheme {@code "http"} or {@code "https"}; WebSocket connections use {@code ws} or {@code wss} to match
  */
-public record ServerAddress(String name, String host, int port) {
+public record ServerAddress(String name, String host, int port, String scheme) {
+
+    public static final String HTTP = "http";
+    public static final String HTTPS = "https";
 
     public ServerAddress {
         if (host == null || host.trim().isEmpty()) {
@@ -23,16 +28,34 @@ public record ServerAddress(String name, String host, int port) {
         if (name == null || name.trim().isEmpty()) {
             name = host;
         }
+        scheme = scheme == null ? HTTP : scheme.toLowerCase(Locale.ROOT);
+        if (!scheme.equals(HTTP) && !scheme.equals(HTTPS)) {
+            throw new IllegalArgumentException("Scheme must be http or https, got '" + scheme + "'");
+        }
+    }
+
+    /** An address without TLS ({@code http}), as all addresses were before the scheme was added. */
+    public ServerAddress(String name, String host, int port) {
+        this(name, host, port, HTTP);
     }
 
     /**
-     * Parses an address typed by the user: {@code host}, {@code host:port} or {@code [ipv6]:port}.
-     * Without a port, {@link ProtocolConstants#DEFAULT_PORT} is used.
+     * Parses an address typed by the user: {@code host}, {@code host:port} or {@code [ipv6]:port},
+     * optionally with {@code http://} or {@code https://} in front. Without a port,
+     * {@link ProtocolConstants#DEFAULT_PORT} is used; without a scheme, {@code http}.
      *
      * @throws IllegalArgumentException if the text is not a valid address
      */
     public static ServerAddress parse(String text) {
         String input = text == null ? "" : text.trim();
+        String scheme = HTTP;
+        String lower = input.toLowerCase(Locale.ROOT);
+        if (lower.startsWith(HTTPS + "://")) {
+            scheme = HTTPS;
+            input = input.substring(HTTPS.length() + 3);
+        } else if (lower.startsWith(HTTP + "://")) {
+            input = input.substring(HTTP.length() + 3);
+        }
         // "host:" has a colon but no port number; java.net.URI would silently treat it as "no port".
         if (input.isEmpty() || input.endsWith(":") || input.contains("/") || input.contains("@") || input.contains(" ")) {
             throw invalid(text);
@@ -52,17 +75,32 @@ public record ServerAddress(String name, String host, int port) {
             host = host.substring(1, host.length() - 1);
         }
         int port = uri.getPort() == -1 ? ProtocolConstants.DEFAULT_PORT : uri.getPort();
-        return new ServerAddress(host, host, port);
+        return new ServerAddress(host, host, port, scheme);
+    }
+
+    /** The same address under another display name. */
+    public ServerAddress withName(String newName) {
+        return new ServerAddress(newName, host, port, scheme);
+    }
+
+    /** Whether TLS is used ({@code https}). */
+    public boolean secure() {
+        return scheme.equals(HTTPS);
+    }
+
+    /** Whether both name the same server: the same scheme, host (ignoring case) and port; the name does not count. */
+    public boolean sameServer(ServerAddress other) {
+        return other != null && scheme.equals(other.scheme) && host.equalsIgnoreCase(other.host) && port == other.port;
     }
 
     /** For example {@code http://192.0.2.10:8080/api/auth/login}. */
     public URI httpUri(String path) {
-        return URI.create("http://" + authority() + path);
+        return URI.create(scheme + "://" + authority() + path);
     }
 
-    /** For example {@code ws://192.0.2.10:8080/ws}. */
+    /** For example {@code ws://192.0.2.10:8080/ws} ({@code wss://} with https). */
     public URI webSocketUri() {
-        return URI.create("ws://" + authority() + ProtocolConstants.WEBSOCKET_PATH);
+        return URI.create((secure() ? "wss" : "ws") + "://" + authority() + ProtocolConstants.WEBSOCKET_PATH);
     }
 
     /** {@code host:port}, with brackets around IPv6 addresses. */
@@ -70,9 +108,14 @@ public record ServerAddress(String name, String host, int port) {
         return (host.contains(":") ? "[" + host + "]" : host) + ":" + port;
     }
 
+    /** {@code host:port}, or {@code https://host:port} with TLS: what the user would type. */
+    public String typed() {
+        return secure() ? HTTPS + "://" + authority() : authority();
+    }
+
     @Override
     public String toString() {
-        return name.equals(host) ? authority() : name + " (" + authority() + ")";
+        return name.equals(host) ? typed() : name + " (" + typed() + ")";
     }
 
     private static IllegalArgumentException invalid(String text) {
