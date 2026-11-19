@@ -21,6 +21,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.client.jvm.TickingClock;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.Roles;
@@ -278,18 +279,18 @@ class ScreenClientTest {
         ServerAddress address = ServerAddress.parse("localhost:" + port);
         try {
             // Two accounts on one server, saved by earlier logins (bob the latest).
-            ClientStore store = new ClientStore(aliceConfig);
+            // (The test's clock is an hour behind: what the client does later is newer.)
+            ClientStore store = new ClientStore(aliceConfig, new TickingClock());
             AuthResponse alice = new AuthClient(transport, address).register("alice", "password-1");
             store.saveAccount(address.withName("Joint Server"), alice.username(), alice.token(), alice.expiresAt());
-            Thread.sleep(5);
             AuthResponse bob = new AuthClient(transport, address).register("bob", "password-2");
             store.saveAccount(address.withName("Joint Server"), bob.username(), bob.token(), bob.expiresAt());
 
             try (VirtualScreen screen = VirtualScreen.start(aliceConfig, "en", null)) {
                 // Several accounts: the start offers them, the latest first.
                 screen.waitFor("─ Saved accounts ─");
-                VirtualScreen.Position first = screen.find("Joint Server · bob", 0);
-                assertThat(screen.find("Joint Server · alice", 0).row()).isEqualTo(first.row() + 1);
+                VirtualScreen.Position first = screen.find("bob · Joint Server", 0);
+                assertThat(screen.find("alice · Joint Server", 0).row()).isEqualTo(first.row() + 1);
                 assertThat(screen.bottomLine()).contains("Enter Log in", "Del remove", "Esc quit");
                 screen.save("09-saved-accounts");
 
@@ -302,7 +303,7 @@ class ScreenClientTest {
                 // F3: the accounts again (alice first now); bob, again without the password.
                 screen.press(KeyType.F3);
                 screen.waitFor("─ Saved accounts ─");
-                assertThat(screen.find("Joint Server · alice", 0).row()).isLessThan(screen.find("Joint Server · bob", 0).row());
+                assertThat(screen.find("alice · Joint Server", 0).row()).isLessThan(screen.find("bob · Joint Server", 0).row());
                 screen.press(KeyType.ArrowDown);
                 screen.press(KeyType.Enter);
                 screen.waitFor("member · online");
@@ -315,8 +316,8 @@ class ScreenClientTest {
                 screen.waitFor("─ Log out ─");
                 screen.press(KeyType.Enter);
                 screen.waitFor("Logged out of Joint Server · bob");
-                screen.waitFor("Joint Server · alice");
-                assertThat(screen.text()).doesNotContain("Joint Server · bob ");
+                screen.waitFor("alice · Joint Server");
+                assertThat(screen.text()).doesNotContain("bob · Joint Server");
                 assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
                 assertThatThrownBy(() -> new JointApi(transport, address, bob.token()).me())
                         .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("unauthorized"));
@@ -336,18 +337,71 @@ class ScreenClientTest {
                 screen.waitFor("owner · online");
                 assertThat(store.lastAccount().orElseThrow().usable()).isTrue();
 
-                // /accounts in the input field does what F3 does; Del removes; with none left, the server choice.
+                // An account whose token has expired here (the server would still accept it).
+                AuthResponse carol = new AuthClient(transport, address).register("carol", "password-3");
+                store.saveAccount(address.withName("Joint Server"), carol.username(), carol.token(),
+                        java.time.Instant.now().minusSeconds(60));
+
+                // /accounts in the input field does what F3 does.
                 screen.type("/accounts");
                 screen.press(KeyType.Enter);
                 screen.waitFor("─ Saved accounts ─");
+                screen.waitFor("carol · Joint Server");
+                assertThat(screen.lines().get(screen.find("carol · Joint Server", 0).row())).contains("password needed");
+
+                // A small terminal: the buttons wrap inside the frame, the names stay readable.
+                screen.resize(44, 12);
+                screen.waitFor("[ Other server ]");
+                assertThat(screen.text()).contains("alice · Joint", "carol · Joint", "[ Log in ]");
+                VirtualScreen.Position otherServer = screen.find("[ Other server ]", 0);
+                assertThat(otherServer.column() + "[ Other server ]".length()).as("inside the frame").isLessThan(43);
+                screen.save("12-saved-accounts-44x12");
+                screen.resize(WIDTH, 32);
+
+                // Choosing carol: the login with her name, without asking the server.
+                screen.press(KeyType.ArrowDown);
+                screen.press(KeyType.Enter);
+                screen.waitFor("User name: [carol");
+                screen.waitFor("Your session has ended. Please log in again.");
+
+                // F3 back; Del twice removes one account only (nothing is chosen after the first).
+                screen.press(KeyType.F3);
+                screen.waitFor("─ Saved accounts ─");
+                screen.press(KeyType.ArrowDown);
+                screen.press(KeyType.Delete);
+                screen.press(KeyType.Delete);
+                screen.waitFor("Joint Server · carol was removed");
+                assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+                waitUntilRefused(address, carol.token());
+
+                // The last one removed: the server choice.
+                screen.press(KeyType.ArrowDown);
                 screen.press(KeyType.Delete);
                 screen.waitFor("─ Choose a server ─");
                 assertThat(store.accounts()).isEmpty();
+                waitUntilRefused(address, alice.token());
                 screen.press(KeyType.Escape);
                 assertThat(screen.ended(Duration.ofSeconds(10))).isTrue();
             }
         } finally {
             server.stop();
+        }
+    }
+
+    /** Waits until the server refuses a token (it was revoked in the background). */
+    private void waitUntilRefused(ServerAddress address, String token) throws Exception {
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (true) {
+            try {
+                new JointApi(transport, address, token).me();
+            } catch (ApiException e) {
+                assertThat(e.code()).isEqualTo("unauthorized");
+                return;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("The token was not revoked on the server");
+            }
+            Thread.sleep(100);
         }
     }
 

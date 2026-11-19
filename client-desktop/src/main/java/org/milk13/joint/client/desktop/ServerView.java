@@ -133,8 +133,9 @@ final class ServerView extends StackPane {
         boolean hasAccounts = !ui.store.accounts().isEmpty();
         savedAccounts.setVisible(hasAccounts);
         savedAccounts.setManaged(hasAccounts);
-        Region gap = new Region();
-        HBox.setHgrow(gap, Priority.ALWAYS);
+        for (Button button : new Button[] {connectSelected, searchAgain, connectManual, savedAccounts}) {
+            button.setMinWidth(Region.USE_PREF_SIZE); // the whole label, never "..."
+        }
 
         Label found = new Label(ui.t("server.list"));
         found.getStyleClass().add("heading");
@@ -142,11 +143,13 @@ final class ServerView extends StackPane {
                 header,
                 found,
                 servers,
-                new HBox(8, connectSelected, searchAgain, gap, savedAccounts),
+                new HBox(8, connectSelected, searchAgain),
                 details,
                 manual,
                 new HBox(8, address, connectManual),
-                error);
+                error,
+                // Back to the saved accounts, in a row of its own (narrow windows).
+                savedAccounts);
         showServers(List.of());
         updateButtons();
         servers.getSelectionModel().selectedItemProperty().addListener((observable, before, now) -> updateButtons());

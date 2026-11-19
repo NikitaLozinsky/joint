@@ -52,6 +52,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.client.jvm.TickingClock;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -633,10 +634,9 @@ class DesktopUiTest {
         ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
         JdkTransport transport = new JdkTransport();
         // Two accounts on one server, saved by earlier logins on this computer (bob the latest).
-        ClientStore store = new ClientStore(accountsConfig);
+        ClientStore store = new ClientStore(accountsConfig, new TickingClock());
         var alice = new AuthClient(transport, address).register("alice", "password-1");
         store.saveAccount(address, alice.username(), alice.token(), alice.expiresAt());
-        Thread.sleep(5);
         var bob = new AuthClient(transport, address).register("bob", "password-2");
         store.saveAccount(address, bob.username(), bob.token(), bob.expiresAt());
         JointDesktopApp app = new JointDesktopApp(store);
@@ -646,6 +646,35 @@ class DesktopUiTest {
             waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
             assertThat(onFx(() -> accountNames(app))).containsExactly("bob", "alice");
             screenshot(app, "20-saved-accounts");
+
+            // A window of 420 pixels, in Russian: every button keeps its whole label (U7).
+            onFx(() -> {
+                stage.setWidth(420);
+                startLanguage(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "narrow accounts in Russian", () -> node(app, "accounts") != null
+                    && button(app, "continueAccount").getText().equals("Войти")
+                    && whole(app, "continueAccount", "removeAccount", "otherAccount", "otherServer"));
+            screenshot(app, "24-saved-accounts-420-ru");
+            onFx(() -> {
+                button(app, "otherServer").fire();
+                return null;
+            });
+            waitUntil(app, "narrow server choice", () -> node(app, "address") != null
+                    && whole(app, "connectSelected", "searchAgain", "connectManual", "savedAccounts"));
+            screenshot(app, "25-server-choice-420-ru");
+            onFx(() -> {
+                button(app, "savedAccounts").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts again", () -> node(app, "accounts") != null);
+            onFx(() -> {
+                startLanguage(app).setValue("en");
+                stage.setWidth(1020);
+                return null;
+            });
+            waitUntil(app, "wide and English again", () -> button(app, "continueAccount").getText().equals("Log in"));
 
             // 2. Alice without the password.
             onFx(() -> {
@@ -715,11 +744,33 @@ class DesktopUiTest {
                     && label(app, "currentUser").getText().equals("alice"));
             assertThat(store.lastAccount().orElseThrow().usable()).isTrue();
 
-            // 6. "Other account" leads to an empty login on the same server; "Remove" forgets the
-            // last account and leads to the server choice.
+            // 6. An account whose token has expired here: the login with its name, without asking the
+            // server (the token itself would still be accepted there).
+            var carol = new AuthClient(transport, address).register("carol", "password-3");
+            store.saveAccount(address, carol.username(), carol.token(), java.time.Instant.now().minusSeconds(60));
             onFx(() -> {
                 button(app, "settings").fire();
                 button(app, "switchAccount").fire();
+                return null;
+            });
+            waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
+            assertThat(onFx(() -> accountNames(app))).containsExactly("carol", "alice");
+            onFx(() -> {
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "login with carol's name", () -> node(app, "username") != null
+                    && text(app, "username").getText().equals("carol")
+                    && label(app, "loginError").getText().equals("Your session has ended. Please log in again."));
+
+            // 7. "Other account" leads to an empty login on the same server.
+            onFx(() -> {
+                button(app, "back").fire();
+                return null;
+            });
+            waitUntil(app, "server choice", () -> node(app, "savedAccounts") != null && node(app, "savedAccounts").isVisible());
+            onFx(() -> {
+                button(app, "savedAccounts").fire();
                 return null;
             });
             waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
@@ -739,7 +790,24 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "saved accounts", () -> node(app, "accounts") != null);
+
+            // 8. "Remove" pressed twice removes one account: nothing is chosen after the first.
             onFx(() -> {
+                button(app, "removeAccount").fire();
+                button(app, "removeAccount").fire();
+                return null;
+            });
+            assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+            assertThat(onFx(() -> button(app, "removeAccount").isDisabled() && button(app, "continueAccount").isDisabled()))
+                    .as("nothing chosen after removing").isTrue();
+            // Removing ends the session on the server too (in the background).
+            waitUntilRefused(transport, address, carol.token());
+            // (alice logged in again in step 5: her token is the one saved then)
+            assertThat(new JointApi(transport, address, store.accounts().get(0).token()).me().username()).isEqualTo("alice");
+
+            // 9. The last account removed: the server choice, without the way back to accounts.
+            onFx(() -> {
+                accountList(app).getSelectionModel().select(0);
                 button(app, "removeAccount").fire();
                 return null;
             });
@@ -967,6 +1035,55 @@ class DesktopUiTest {
     @SuppressWarnings("unchecked")
     private static ListView<ChatSummary> chatList(JointDesktopApp app) {
         return (ListView<ChatSummary>) node(app, "chatList");
+    }
+
+    /** The language choice of a start screen (the settings sheet has its own). */
+    @SuppressWarnings("unchecked")
+    private static ChoiceBox<String> startLanguage(JointDesktopApp app) {
+        return (ChoiceBox<String>) node(app, "language");
+    }
+
+    /**
+     * Whether each button shows its whole label (it got at least the width it asked for) and lies
+     * inside its containers, at least 16 pixels from the edges of the window.
+     */
+    private static boolean whole(JointDesktopApp app, String... ids) {
+        for (String id : ids) {
+            Button button = button(app, id);
+            if (button == null || button.getWidth() + 0.5 < button.prefWidth(-1)) {
+                return false;
+            }
+            // Inside every container, and the card keeps its margin to the window (a row too wide
+            // for the card pushes it to the edges of the window).
+            var bounds = button.localToScene(button.getBoundsInLocal());
+            double right = bounds.getMaxX();
+            if (bounds.getMinX() < 16 || right > app.scene().getWidth() - 16) {
+                return false;
+            }
+            for (javafx.scene.Parent parent = button.getParent(); parent != null; parent = parent.getParent()) {
+                if (right > parent.localToScene(parent.getLayoutBounds()).getMaxX() + 0.5) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Waits until the server refuses a token (it was revoked in the background). */
+    private static void waitUntilRefused(JdkTransport transport, ServerAddress address, String token) throws Exception {
+        long deadline = System.nanoTime() + WAIT.toNanos();
+        while (true) {
+            try {
+                new JointApi(transport, address, token).me();
+            } catch (ApiException e) {
+                assertThat(e.code()).isEqualTo("unauthorized");
+                return;
+            }
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("The token was not revoked on the server");
+            }
+            Thread.sleep(100);
+        }
     }
 
     @SuppressWarnings("unchecked")

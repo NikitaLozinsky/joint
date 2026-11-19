@@ -50,6 +50,7 @@ final class AccountsView extends StackPane {
 
         Label title = new Label(ui.t("accounts.title"));
         title.getStyleClass().add("title");
+        title.setWrapText(true); // "Сохранённые аккаунты" is long for a window of 420 pixels
         Label subtitle = new Label(ui.t("accounts.subtitle"));
         subtitle.getStyleClass().add("muted");
         subtitle.setWrapText(true);
@@ -65,6 +66,11 @@ final class AccountsView extends StackPane {
         empty.getStyleClass().add("muted");
         accounts.setPlaceholder(empty);
         accounts.setCellFactory(list -> new ListCell<>() {
+            {
+                // As wide as the list, never wider: long names end in "..." instead of a scroll bar.
+                setPrefWidth(0);
+            }
+
             @Override
             protected void updateItem(Profile profile, boolean isEmpty) {
                 super.updateItem(profile, isEmpty);
@@ -72,14 +78,21 @@ final class AccountsView extends StackPane {
                     setGraphic(null);
                     return;
                 }
-                Label name = new Label(ui.t("accounts.row", profile.server().name(), profile.username()));
+                // The user name first (it tells the accounts apart), then server and address.
+                Label name = new Label(profile.username());
                 name.getStyleClass().add("heading");
-                String where = profile.address().typed();
+                name.setMinWidth(0);
+                String where = profile.server().name() + "  ·  " + profile.address().typed();
                 Label details = new Label(profile.usable() ? where : where + "  ·  " + ui.t("accounts.needsPassword"));
                 details.getStyleClass().addAll("muted", "small");
-                HBox row = new HBox(10, Ui.avatar(profile.username(), false, 34), new VBox(1, name, details));
+                details.setMinWidth(0);
+                VBox text = new VBox(1, name, details);
+                text.setMinWidth(0);
+                HBox.setHgrow(text, Priority.ALWAYS);
+                HBox row = new HBox(10, Ui.avatar(profile.username(), false, 34), text);
                 row.getStyleClass().add("row");
                 row.setAlignment(Pos.CENTER_LEFT);
+                row.setMinWidth(0);
                 setGraphic(row);
             }
         });
@@ -109,8 +122,13 @@ final class AccountsView extends StackPane {
         otherServer.setId("otherServer");
         otherServer.getStyleClass().add("ghost");
         otherServer.setOnAction(event -> choice.otherServer());
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
+        for (Button button : new Button[] {continueButton, remove, otherAccount, otherServer}) {
+            button.setMinWidth(Region.USE_PREF_SIZE); // the whole label, never "..."
+        }
+        // The actions on the chosen account, and below them the ways to another one: two rows
+        // that also fit a window of 420 pixels.
+        HBox chosenActions = new HBox(8, continueButton, remove);
+        HBox otherActions = new HBox(8, otherAccount, otherServer);
 
         message.setId("accountsMessage");
         message.setWrapText(true);
@@ -121,15 +139,18 @@ final class AccountsView extends StackPane {
         StartScreen.arrange(this, ui, onLanguageChanged,
                 header,
                 accounts,
-                new HBox(8, continueButton, remove, spacer, otherAccount, otherServer),
+                chosenActions,
+                otherActions,
                 message);
         accounts.getSelectionModel().selectedItemProperty().addListener((observable, before, now) -> updateButtons());
-        refresh();
+        refresh(true);
     }
 
-    private void refresh() {
+    /** Shows the saved accounts; the first is chosen unless {@code chooseFirst} is false. */
+    private void refresh(boolean chooseFirst) {
         accounts.getItems().setAll(ui.store.accounts());
-        if (!accounts.getItems().isEmpty()) {
+        accounts.getSelectionModel().clearSelection();
+        if (chooseFirst && !accounts.getItems().isEmpty()) {
             accounts.getSelectionModel().selectFirst();
         }
         updateButtons();
@@ -159,7 +180,8 @@ final class AccountsView extends StackPane {
             }, done -> { }, failure -> { });
         }
         message.setText(ui.t("accounts.removed", ui.t("accounts.row", selected.server().name(), selected.username())));
-        refresh();
+        // Nothing is chosen afterwards: a second press of "Remove" must not remove the next account.
+        refresh(false);
         if (accounts.getItems().isEmpty()) {
             choice.noAccountsLeft();
         }
