@@ -53,14 +53,25 @@ public final class BuildInfo {
         return date;
     }
 
-    /** {@code 0.7.1+214.47357e5}: version with the build as semantic-versioning metadata. */
+    /** Whether the build found git: build number and commit are known. */
+    public boolean known() {
+        return !"unknown".equals(build) && !"unknown".equals(commit);
+    }
+
+    /**
+     * {@code 0.7.1+61.47357e5}: version with build and commit as semantic-versioning build
+     * metadata; {@code .dirty} is added for uncommitted changes, nothing without git.
+     */
     public String full() {
-        return version + "+" + build + "." + commit();
+        if (!known()) {
+            return version;
+        }
+        return version + "+" + build + "." + commit + (modified ? ".dirty" : "");
     }
 
     @Override
     public String toString() {
-        return "Joint " + full() + " (" + date + ")";
+        return "Joint " + full() + (known() ? " (" + date + ")" : "");
     }
 
     private static BuildInfo load() {

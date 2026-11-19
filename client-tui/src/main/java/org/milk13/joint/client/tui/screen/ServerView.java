@@ -110,11 +110,11 @@ final class ServerView extends View {
     void render(Canvas c, int rows) {
         int width = Math.min(76, c.width() - 4);
         int x = (c.width() - width) / 2;
-        StartScreen.version(c, rows, m().buildVersion());
         int y = StartScreen.logo(c, rows, 24);
         List<Entry> entries = entries();
         int height = Math.min(rows - y, 14 + Math.max(1, entries.size()));
         c.box(x, y, width, height, Paint.ACCENT);
+        StartScreen.version(c, rows, y + height, m().buildVersion());
         c.label(x, y, width, m().get("server.title"), Paint.ACCENT.bold());
         int left = x + 2;
         int room = width - 4;

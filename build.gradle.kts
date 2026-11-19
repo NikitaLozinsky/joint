@@ -16,6 +16,14 @@ subprojects {
     group = "org.milk13"
     version = jointVersion
 
+    // build-info.properties changes with every commit; tests do not depend on its content, so
+    // a new commit (e.g. documents only) does not rerun them. The JARs still get the new values.
+    normalization {
+        runtimeClasspath {
+            ignore("org/milk13/joint/build-info.properties")
+        }
+    }
+
     // Settings shared by every Java module. Each module sets its own Java release level
     // (options.release) in its build file, so the target version is visible there.
     plugins.withType<JavaPlugin> {
@@ -89,7 +97,8 @@ val checkSources = tasks.register("checkSources") {
     val root = layout.projectDirectory
     // Every file of every source set except binary ones (a new text format is checked without a list).
     val binaryExtensions = setOf("png", "jpg", "jpeg", "gif", "ico", "webp", "mp4", "jar", "zip", "gz",
-        "ttf", "otf", "woff", "woff2", "class", "so", "dll", "bin", "db")
+        "ttf", "otf", "woff", "woff2", "class", "so", "dll", "bin", "db",
+        "p12", "pfx", "jks", "keystore", "bks", "der")
     val sources = subprojects.map { sub -> sub.layout.projectDirectory.dir("src").asFileTree }
         .reduce { a, b -> a + b }.matching { exclude { !it.isDirectory && it.file.extension.lowercase() in binaryExtensions } }
     val allowed = cyrillicLiteralsAllowed

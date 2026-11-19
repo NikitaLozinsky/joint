@@ -17,6 +17,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.AuthResponse;
@@ -55,6 +56,8 @@ class ScreenClientTest {
             try (VirtualScreen alice = VirtualScreen.start(aliceConfig, "en", address)) {
                 // Login screen: register with the keyboard only.
                 alice.waitFor("User name:");
+                // The running build at the bottom right, below the card.
+                alice.waitFor("Version " + BuildInfo.current().version());
                 alice.type("alice");
                 alice.press(KeyType.Tab);
                 alice.type("password-1");
@@ -64,7 +67,8 @@ class ScreenClientTest {
                 alice.press(KeyType.Enter);
                 alice.waitFor("owner · online");
                 alice.waitFor("# general");
-                assertThat(alice.text()).contains("● alice", "─ Chats ─", "─ Message ─");
+                assertThat(alice.text()).contains("● alice", "─ Chats ─", "─ Message ─",
+                        "Joint " + BuildInfo.current().version());
                 assertThat(alice.bottomLine()).contains("Tab panel", "Enter send", "Ctrl+N new chat", "Ctrl+L log out",
                         "F1 help", "Esc quit");
 
@@ -188,6 +192,12 @@ class ScreenClientTest {
                 // No session, no address: the server choice, with the server used before.
                 carol.waitFor("─ Выберите сервер ─");
                 carol.waitFor("использовался раньше");
+                carol.waitFor("Версия " + BuildInfo.current().version());
+                // A small terminal: the version gives way to the card, never covers its frame.
+                carol.resize(44, 12);
+                carol.waitUntil(screen -> !screen.contains("Версия "), "the version gone on 44x12");
+                carol.resize(WIDTH, 32);
+                carol.waitFor("Версия " + BuildInfo.current().version());
                 carol.save("06-server-choice-ru");
                 carol.press(KeyType.ArrowDown);
                 carol.press(KeyType.Enter);

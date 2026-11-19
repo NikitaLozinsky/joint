@@ -1,3 +1,6 @@
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+
 plugins {
     `java-library`
     alias(libs.plugins.animalsniffer)
@@ -34,13 +37,37 @@ dependencies {
 }
 
 // Build information for every program (BuildInfo): version, build number, commit and its date.
-// Taken from git when the build runs; "unknown" without git (a source archive). Only the commit
-// changes it, not the time of the build, so a rebuild of the same commit stays up to date.
-fun git(vararg args: String): Provider<String> = providers.exec {
-    commandLine("git", *args)
-    workingDir = rootDir
-    isIgnoreExitValue = true
-}.standardOutput.asText.map { it.trim() }
+// Taken from git when the build runs; "unknown" without git (a source archive, or no git
+// installed). Only the commit changes it, not the time of the build, so a rebuild of the same
+// commit stays up to date.
+abstract class GitOutput : ValueSource<String, GitOutput.Params> {
+    interface Params : ValueSourceParameters {
+        val args: ListProperty<String>
+        val dir: DirectoryProperty
+    }
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    // null (then "unknown") when git is missing, fails, or this is not a git repository.
+    override fun obtain(): String? = try {
+        val out = ByteArrayOutputStream()
+        val result = exec.exec {
+            commandLine(listOf("git", "--no-optional-locks") + parameters.args.get())
+            workingDir = parameters.dir.get().asFile
+            standardOutput = out
+            errorOutput = ByteArrayOutputStream()
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue == 0) out.toString(Charsets.UTF_8).trim() else null
+    } catch (e: Exception) {
+        null
+    }
+}
+fun git(vararg args: String): Provider<String> = providers.of(GitOutput::class.java) {
+    parameters.args.set(args.toList())
+    parameters.dir.set(rootProject.layout.projectDirectory)
+}
 
 val buildInfoDir = layout.buildDirectory.dir("generated/build-info")
 val generateBuildInfo = tasks.register("generateBuildInfo") {
@@ -50,8 +77,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
         "build" to git("rev-list", "--count", "HEAD"),
         "commit" to git("rev-parse", "--short=7", "HEAD"),
         "date" to git("log", "-1", "--format=%cs"),
-        // Uncommitted changes of the modules' sources: the build is not exactly that commit.
-        "modified" to git("status", "--porcelain", "--untracked-files=normal", "--", ":(glob)*/src/**").map { (it.isNotEmpty()).toString() },
+        // Uncommitted changes of what goes into the programs (sources, build scripts, library
+        // versions, installed scripts): the build is not exactly that commit. Not documents.
+        "modified" to git("status", "--porcelain", "--untracked-files=normal", "--", ":(glob)*/src/**",
+            ":(glob)**/*.gradle.kts", "gradle/libs.versions.toml", ":(glob)packaging/**")
+            .map { (it.isNotEmpty()).toString() },
     ).mapValues { (_, value) -> value.orElse("unknown") }
     values.forEach { (key, value) -> inputs.property(key, value) }
     val out = buildInfoDir

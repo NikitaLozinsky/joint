@@ -32,10 +32,13 @@ final class StartScreen {
         return top + logoRows;
     }
 
-    /** The build that is running, in the bottom right corner of a start screen. */
-    static void version(Canvas c, int rows, String text) {
+    /**
+     * The build that is running, in the bottom right corner of a start screen; only when the
+     * last row is free (below {@code firstFreeRow}), so that it never covers the card.
+     */
+    static void version(Canvas c, int rows, int firstFreeRow, String text) {
         String shown = Cells.fit(text, Math.max(0, c.width() - 2));
-        if (rows > 0) {
+        if (rows > 0 && firstFreeRow <= rows - 1) {
             c.text(Math.max(0, c.width() - Cells.width(shown) - 1), rows - 1, shown, Paint.MUTED);
         }
     }

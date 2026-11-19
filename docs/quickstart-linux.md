@@ -43,9 +43,10 @@ Running `./gradlew buildAndInstall` again **updates** the installation; the serv
 build. **Which build runs** is shown at the bottom right of the start screens (desktop and
 terminal), in the desktop settings and window title, in the chat list header of the terminal
 client, and by `joint --version`, `joint-tui --version`, `joint-server version`; for example
-`Joint 0.7.1+214.47357e5 (2026-11-19)`: version 0.7.1 (card 7.1 of the plan), build 214 (the
-number of commits), commit 47357e5 and its date. A `+` after the commit means the build had
-uncommitted changes.
+`Joint 0.7.1+61.47357e5 (2026-11-19)`: version 0.7.1 (card 7.1 of the plan), build 61 (the
+number of commits), commit 47357e5 and its date. `.dirty` (on the screens: `+` after the
+commit) means the build had uncommitted changes of sources, build scripts or installed scripts.
+Built without git (a source archive), only the version is shown.
 When the new version needs a newer database layout (as stages 4 and 5 do: chats, roles), the
 server converts the database at its next start and first saves a copy in
 `~/.local/share/joint/server-data/backups/`. A server that is still running keeps using the

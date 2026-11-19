@@ -89,10 +89,11 @@ answers `not_found`.
 ```
 GET /api/server
 
-{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+214.47357e5" }
+{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5" }
 ```
 
-`version` (of the server program) is missing when unknown. A client that needs another
+`version` (of the server program: version, build number, commit, `.dirty` for a build with
+uncommitted changes) is missing when unknown (built without git). A client that needs another
 `protocolVersion` tells the user to update instead of trying to log in.
 
 ### 2.3 Accounts and sessions

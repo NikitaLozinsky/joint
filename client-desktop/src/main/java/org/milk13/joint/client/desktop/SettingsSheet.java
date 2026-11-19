@@ -48,7 +48,7 @@ final class SettingsSheet extends VBox {
 
         Label versionLabel = new Label(ui.t("settings.version"));
         versionLabel.getStyleClass().add("heading");
-        Label version = new Label(ui.messages().buildVersion());
+        Label version = new Label(ui.messages().buildText());
         version.setId("settingsVersion");
         version.getStyleClass().addAll("muted", "small");
 

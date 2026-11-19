@@ -21,7 +21,7 @@ TASKS=(build)
 for arg in "$@"; do
     case "$arg" in
         --gui) TASKS+=(:client-desktop:guiTest) ;;
-        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "iteration-build: unknown option '$arg' (try --gui, --help)" >&2; exit 2 ;;
     esac
 done

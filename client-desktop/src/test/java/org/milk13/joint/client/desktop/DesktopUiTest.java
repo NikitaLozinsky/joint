@@ -254,7 +254,7 @@ class DesktopUiTest {
                 ((CheckBox) node(app, "darkTheme")).setSelected(true);
                 return null;
             });
-            assertThat(onFx(() -> label(app, "settingsVersion").getText())).startsWith("Версия " + BuildInfo.current().version());
+            assertThat(onFx(() -> label(app, "settingsVersion").getText())).startsWith(BuildInfo.current().version() + " · сборка ");
             onFx(() -> {
                 button(app, "closeSettings").fire();
                 return null;

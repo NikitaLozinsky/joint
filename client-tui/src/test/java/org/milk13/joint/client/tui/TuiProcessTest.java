@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.jvm.ServerProcess;
+import org.milk13.joint.protocol.BuildInfo;
 
 /**
  * The server and terminal clients as separate processes (like on several computers, but on
@@ -295,18 +296,22 @@ class TuiProcessTest {
     void explainsWrongArgumentsAndUnreachableServers() throws Exception {
         TuiProcess wrongOption = TuiProcess.startEnglish(aliceConfig, "--no-such-option");
         TuiProcess help = TuiProcess.startEnglish(aliceConfig, "--help");
+        TuiProcess version = TuiProcess.startEnglish(aliceConfig, "--version");
         TuiProcess nobodyThere = TuiProcess.startEnglish(aliceConfig, "localhost:" + ServerProcess.freePort());
         try {
             wrongOption.waitFor("Usage: joint-tui");
             assertThat(wrongOption.waitForExit(Duration.ofSeconds(15))).isEqualTo(2);
             help.waitFor("Usage: joint-tui");
             assertThat(help.waitForExit(Duration.ofSeconds(15))).isZero();
+            version.waitFor(BuildInfo.current().toString());
+            assertThat(version.waitForExit(Duration.ofSeconds(15))).isZero();
             // Nothing listens on that port: the reason is printed and the server list is offered.
             nobodyThere.waitFor("! Cannot reach localhost:");
             nobodyThere.waitFor("m) enter the address manually");
         } finally {
             wrongOption.kill();
             help.kill();
+            version.kill();
             nobodyThere.kill();
         }
     }

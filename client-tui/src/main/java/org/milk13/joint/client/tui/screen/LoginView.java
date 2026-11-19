@@ -48,10 +48,10 @@ final class LoginView extends View {
         List<String> hint = Cells.wrap(m().get("login.hint"), room);
         List<String> warning = Cells.wrap(m().get("login.unencrypted"), room);
         int height = 12 + hint.size() + warning.size();
-        StartScreen.version(c, rows, m().buildVersion());
         int y = StartScreen.logo(c, rows, height);
         height = Math.min(height, rows - y);
         c.box(x, y, width, height, Paint.ACCENT);
+        StartScreen.version(c, rows, y + height, m().buildVersion());
         c.label(x, y, width, m().get("login.title"), Paint.ACCENT.bold());
         int row = y + 1;
         c.text(left, row++, Cells.fit(m().get("tui.server", Cells.oneLine(server.toString())), room), Paint.TEXT);

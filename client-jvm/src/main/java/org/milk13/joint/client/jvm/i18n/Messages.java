@@ -61,10 +61,18 @@ public final class Messages {
         return locale;
     }
 
-    /** "Version 0.7.1 · build 214 · 47357e5 (2026-11-19)": which build is running (BuildInfo). */
-    public String buildVersion() {
+    /** "0.7.1 · build 61 · 47357e5 (2026-11-19)": which build is running (BuildInfo). */
+    public String buildText() {
         BuildInfo build = BuildInfo.current();
-        return get("app.version", build.version(), build.build(), build.commit(), build.date());
+        if (!build.known()) {
+            return build.version();
+        }
+        return get("app.build", build.version(), build.build(), build.commit(), build.date());
+    }
+
+    /** "Version 0.7.1 · build 61 · 47357e5 (2026-11-19)", for the start screens. */
+    public String buildVersion() {
+        return get("app.version", buildText());
     }
 
     /**
