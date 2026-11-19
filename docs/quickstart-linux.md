@@ -39,6 +39,13 @@ export PATH="$HOME/.local/bin:$PATH"
 without this.
 
 Running `./gradlew buildAndInstall` again **updates** the installation; the server data stays.
+`scripts/iteration-build.sh` does the same after a full build and then prints the installed
+build. **Which build runs** is shown at the bottom right of the start screens (desktop and
+terminal), in the desktop settings and window title, in the chat list header of the terminal
+client, and by `joint --version`, `joint-tui --version`, `joint-server version`; for example
+`Joint 0.7.1+214.47357e5 (2026-11-19)`: version 0.7.1 (card 7.1 of the plan), build 214 (the
+number of commits), commit 47357e5 and its date. A `+` after the commit means the build had
+uncommitted changes.
 When the new version needs a newer database layout (as stages 4 and 5 do: chats, roles), the
 server converts the database at its next start and first saves a copy in
 `~/.local/share/joint/server-data/backups/`. A server that is still running keeps using the

@@ -55,7 +55,12 @@ and Android in the same repository: [`docs/platforms.md`](docs/platforms.md).
 ./gradlew build             # compile, unit + integration tests, Android API check (about a minute)
 ./gradlew buildAndInstall   # the same, then install for the current user (Linux)
 ./gradlew uninstallJoint    # remove the installation (keeps the server data)
+scripts/iteration-build.sh  # build + tests + install, then print the installed build (version)
 ```
+
+**Version.** `0.<stage>.<card>` of the plan in `docs/plan/` (set in `build.gradle.kts`), plus
+the build number and commit, which the build reads from git (`BuildInfo`). Every program shows
+it; see `docs/quickstart-linux.md`. The server JAR is `server/build/libs/joint-server.jar`.
 
 `build` has no side effects; only `buildAndInstall` writes to your home directory. All test
 levels (unit, integration, multi-process, simulated LAN, UI) and their commands:
@@ -95,7 +100,7 @@ Both clients keep their settings and the last session in `~/.config/joint` (Wind
 user on the same computer: `JOINT_CONFIG_DIR=/tmp/second joint-tui localhost:8080`.
 
 The server JAR: `./gradlew :server:bootJar`, then
-`java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`.
+`java -jar server/build/libs/joint-server.jar`.
 
 ### Server configuration
 

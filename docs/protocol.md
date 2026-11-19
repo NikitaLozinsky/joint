@@ -89,7 +89,7 @@ answers `not_found`.
 ```
 GET /api/server
 
-{ "name": "Lab 3", "protocolVersion": 3, "version": "0.1.0-SNAPSHOT" }
+{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+214.47357e5" }
 ```
 
 `version` (of the server program) is missing when unknown. A client that needs another

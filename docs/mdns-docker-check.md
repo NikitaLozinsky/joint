@@ -44,14 +44,14 @@ Build the server JAR and the TUI first:
 ./gradlew :server:bootJar :client-tui:installDist
 ```
 
-The JAR is `server/build/libs/joint-server-0.1.0-SNAPSHOT.jar`, the TUI start script is
+The JAR is `server/build/libs/joint-server.jar`, the TUI start script is
 `client-tui/build/install/joint-tui/bin/joint-tui` (`joint-tui.bat` on Windows).
 
 ## 2. Plain network (no Docker)
 
 1. On machine A, start the server:
    ```bash
-   java -jar server/build/libs/joint-server-0.1.0-SNAPSHOT.jar
+   java -jar server/build/libs/joint-server.jar
    ```
    The log must contain, for every network interface, a line like
    `Advertising 'Joint Server' via mDNS (_joint._tcp.local.) on 192.0.2.10:8080`
@@ -86,7 +86,7 @@ container, so no Joint image is needed (building an image is out of scope for no
 
 ```bash
 docker run --rm --name joint-bridge -p 8080:8080 \
-  -v "$PWD/server/build/libs/joint-server-0.1.0-SNAPSHOT.jar:/app/joint-server.jar:ro" \
+  -v "$PWD/server/build/libs/joint-server.jar:/app/joint-server.jar:ro" \
   eclipse-temurin:21-jre java -jar /app/joint-server.jar --joint.data-dir=/tmp/joint-data
 ```
 
@@ -105,7 +105,7 @@ Expected:
 
 ```bash
 docker run --rm --name joint-host --network host \
-  -v "$PWD/server/build/libs/joint-server-0.1.0-SNAPSHOT.jar:/app/joint-server.jar:ro" \
+  -v "$PWD/server/build/libs/joint-server.jar:/app/joint-server.jar:ro" \
   eclipse-temurin:21-jre java -jar /app/joint-server.jar --joint.data-dir=/tmp/joint-data
 ```
 
