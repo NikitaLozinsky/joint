@@ -1,17 +1,17 @@
 # Graph Report - joint  (2026-11-19)
 
 ## Corpus Check
-- 210 files · ~140,348 words
+- 212 files · ~140,947 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 10 file(s) not represented in the graph (top: .properties 5, (none) 4, .css 1)
 
 ## Summary
-- 3202 nodes · 10666 edges · 110 communities (82 shown, 28 thin omitted)
+- 3203 nodes · 10661 edges · 113 communities (85 shown, 28 thin omitted)
 - Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 1488 edges (avg confidence: 0.85)
 - Token cost: 112,303 input · 12,623 output
 
 ## Graph Freshness
-- Built from commit: `ad36f6ff`
+- Built from commit: `76aced16`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -27,31 +27,32 @@
 - ScreenClient
 - TUI: отрисовка Canvas
 - ClientStore
-- UserSummary
-- Задание для Fable 5.2: развитие Joint
+- ChatSummary
+- ChatController.java
 - Пользователи и история
 - Messenger в client-core
-- com.googlecode.lanterna.input.KeyStroke
+- ChatView
 - docs/testing.md
-- DTO и стек сервера
-- list
+- server
+- ScreenClient.java
 - Messages
 - TUI: построчный клиент
-- Безопасность: пароли и токены
-- JsonCodec
+- TokenService
+- Карточка 8.1 Модуль client-okhttp и контракт транспорта (P0, сложность высокая, риск высокий)
 - AuthService
-- TUI: ChatView
+- .get
 - Десктоп: MainView
 - REST: чаты и доставка
-- JVM HTTP/WebSocket
-- RolesTest
+- WebSocketChannel
+- org.junit.jupiter.api.Test
+- Десктоп: окна и листы
 - MulticastSelfTest
 - TUI: группы
 - Установка и быстрый старт Linux
 - Серверный WebSocket
 - .width
 - Отчёт mDNS на хосте
-- ServerAddress
+- JointApi
 - MdnsAdvertiser
 - База данных и соединения
 - CI: Qodana
@@ -71,51 +72,53 @@
 - README: устройство
 - Roadmap: next stages towards the thesis
 - ServerView
-- Тесты ChatConnection
+- .open
 - MessagesTest.java
 - Ui
 - Тестовый WebSocket-сервер
 - UserService
-- ChatSummary
-- .showLogin
+- .submit
+- ServerAddress
 - Десктоп: лист пользователя
 - Этапы и карточки задач (docs/plan/stages.md)
 - ChatListener
 - Отчёт этапа 1 и проверка
 - application.yml
-- Joint mDNS host check (отчёт о хосте)
-- Этап 15. Вложения и Git
+- P0. MVP (обязательно)
+- GoldenFilesTest
 - Симуляция LAN
 - Схема БД V1
 - .decode
 - Override
 - project-map.py
 - 🗺️ Карта проекта Joint
-- ConnectionProblem
-- PeopleDialog
-- Override
-- Collecting
+- Branding
+- Disconnect
+- .messagesAndUsersSurviveRestart
 - Десктоп: выбор сервера
 - TUI: терминал
 - State
-- LanAddresses
+- ChatController
 - .showMessages
 - Медленные клиенты
-- Delivery
-- .updateItem
-- ServerDiscovery
+- list
+- PeopleSheet
+- DesktopUiTest.java
 - BuildInfo
 - Words
-- ChatWebSocketHandler.java
+- AuthClient
 - Скрипт joint-server.sh
 - Qodana: настройки
 - StringConverter<>
-- TUI: фокус
+- MigrationTest
 - Скрипт mdns-host-check
 - iteration-build.sh
 - install.sh
 - uninstall.sh
 - git
+- LoginView
+- P1. Если останется время
+- Запуск: исполняемый JAR (основной) и Docker-образ (дополнительный)
 
 ## God Nodes (most connected - your core abstractions)
 1. `Подводные камни (docs/plan/pitfalls.md)` - 135 edges
@@ -130,16 +133,16 @@
 10. `client-core` - 75 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `guiTest: PASS, брендинг сохранился` --references--> `DesktopUiTest`  [EXTRACTED]
-  STAGE3_LOCAL_VERIFICATION_2026-11-15.md → client-desktop/src/test/java/org/milk13/joint/client/desktop/DesktopUiTest.java
-- `guiTest без дисплея: PASS, 2 сценария, 15 снимков` --references--> `DesktopUiTest`  [EXTRACTED]
-  STAGE5_ROLES_2026-11-15.md → client-desktop/src/test/java/org/milk13/joint/client/desktop/DesktopUiTest.java
-- `DesktopUiTest: FAIL из-за ошибки теста (кнопка в скрытом контейнере), затем PASS` --references--> `DesktopUiTest`  [EXTRACTED]
-  STAGE5_ROLES_2026-11-15.md → client-desktop/src/test/java/org/milk13/joint/client/desktop/DesktopUiTest.java
 - `Соглашения REST: JSON UTF-8, null-поля опускаются, неизвестные поля игнорируются, время ISO-8601 UTC` --references--> `JsonCodec`  [EXTRACTED]
   docs/protocol.md → protocol/src/main/java/org/milk13/joint/protocol/JsonCodec.java
 - `Jackson 2.x в protocol` --references--> `JsonCodec`  [EXTRACTED]
   README.md → protocol/src/main/java/org/milk13/joint/protocol/JsonCodec.java
+- `Тексты других пользователей очищаются от escape-последовательностей` --references--> `Terminal`  [INFERRED]
+  README.md → client-tui/src/main/java/org/milk13/joint/client/tui/Terminal.java
+- `joint-tui --discover — что mDNS находит на каждом интерфейсе` --references--> `ServerDiscovery`  [EXTRACTED]
+  docs/quickstart-linux.md → client-core/src/main/java/org/milk13/joint/client/core/ServerDiscovery.java
+- `Лог «mDNS announcement sent» не доказывает приём; фильтр может отбрасывать multicast` --references--> `MdnsAdvertiser`  [INFERRED]
+  README.md → server/src/main/java/org/milk13/joint/server/discovery/MdnsAdvertiser.java
 
 ## Import Cycles
 - None detected.
@@ -161,147 +164,155 @@
 - **Отсутствие TLS как сквозной риск** — review_report_2026_11_15_finding_p1_no_tls, stage4_chats_2026_11_15_risk_no_tls, stage5_roles_2026_11_15_limit_no_tls [INFERRED 0.85]
 - **Цепочка доверия: отпечаток TLS, краткий отпечаток, приглашение, следование за адресом** — docs_plan_architecture_d11, docs_plan_architecture_d21, docs_plan_architecture_d22, docs_plan_contracts_c9_1, docs_plan_contracts_c9_3, docs_plan_contracts_trust_state_table [INFERRED 0.85]
 
-## Communities (110 total, 28 thin omitted)
+## Communities (113 total, 28 thin omitted)
 
 ### Community 0 - "VPN, прокси и маршруты"
 Cohesion: 0.03
-Nodes (89): D8: транспорт принимает SocketFactory и разрешение имён (Android Wi-Fi без интернета, L10), D12: для socks5 имя узла передаётся прокси неразрешённым (.onion), Поправки к прежним решениям (17.11.2026): D8, D11, D12, D13, D14, Уведомления без облака: необязательный сервис переднего плана, Токен шифруется ключом Android Keystore (AES-GCM), пароль не хранится, Сообщения несут author, сервер добавляет authorName; аватар — цвет и инициалы; контакты, Ответ маяка — подсказка, не доверие: доверие даёт только отпечаток, Клиентское правило: version ≤ известной — игнор, +1 — применить, иначе перечитать (+81 more)
+Nodes (79): D8: транспорт принимает SocketFactory и разрешение имён (Android Wi-Fi без интернета, L10), D12: для socks5 имя узла передаётся прокси неразрешённым (.onion), Поправки к прежним решениям (17.11.2026): D8, D11, D12, D13, D14, Уведомления без облака: необязательный сервис переднего плана, Токен шифруется ключом Android Keystore (AES-GCM), пароль не хранится, Ответ маяка — подсказка, не доверие: доверие даёт только отпечаток, ClientStore v2: серверы и аккаунты, Позиции колонок плотные 0..n-1 (+71 more)
 
 ### Community 1 - "Подключение без настройки (D19–D25)"
 Cohesion: 0.04
-Nodes (74): Порт занят — следующие девять; константы в ProtocolConstants, Один сервер на каталог данных (блокировка файла); в интерфейсе — «пространство», UDP-маяк: запрос-ответ широковещательно и обход подсети; сервер сам не рассылает, Протокол маяка: один UDP-порт, запрос со случайным числом, ответ на адрес отправителя (id, имя, порт TCP, TLS, краткий отпечаток, версия, режим), Блокировка каталога данных: второй сервер на тех же данных не стартует, Подключение без настройки (docs/plan/connectivity.md), Та же машина в роли сервера не примет входящие, пока владелец не разрешит порт — приложение распознаёт и подсказывает, Отчёт mDNS на машине владельца: не получает даже свои многоадресные пакеты; правила nf_tables загружены (+66 more)
+Nodes (77): mDNS на хосте владельца не работает: входящие рассылки отбрасывает фильтр пакетов, mDNS на хосте владельца не работает: входящие рассылки отбрасывает фильтр пакетов, Класс Fingerprints в protocol (C9), UUID в <data-dir>/server-id, отдаётся в ServerInfo.serverId и ответе маяка, Этап 17 своих миграций не добавляет (server-id — файл, заявки в V8), UDP-маяк: запрос-ответ широковещательно и обход подсети; сервер сам не рассылает, Протокол маяка: один UDP-порт, запрос со случайным числом, ответ на адрес отправителя (id, имя, порт TCP, TLS, краткий отпечаток, версия, режим), Блокировка каталога данных: второй сервер на тех же данных не стартует (+69 more)
+
+### Community 2 - "DesktopUiTest"
+Cohesion: 0.06
+Nodes (11): Background, JointDesktopApp, MainView.Exit, DesktopUiTest, Collecting, ServerProcess, ScreenClientTest, TuiProcess (+3 more)
 
 ### Community 3 - "Правила для агентов"
 Cohesion: 0.04
-Nodes (72): AGENTS.md: контекст для агента, Брендинг: joint-icon.png, joint-logo.jpg; ASCII-логотип TUI переработать, Порядок чтения: план ВКР, README, docs/*, свежий STAGE-отчёт, В конце — инструкция и сценарий демонстрации, оставшиеся пункты ВКР, Текущее устройство: Gradle multi-project, общий Java 17, граница Transport, Цель: мессенджер + доски + Git для команд в LAN без интернета и облака, CLAUDE.md: контекст для агента, Брендинг: joint-icon.png, joint-logo.jpg; ASCII-логотип TUI переработать (+64 more)
+Nodes (61): Android-шаблон отдельно в jointandroid; цель — модуль client-android, AGENTS.md: контекст для агента, Брендинг: joint-icon.png, joint-logo.jpg; ASCII-логотип TUI переработать, Порядок чтения: план ВКР, README, docs/*, свежий STAGE-отчёт, В конце — инструкция и сценарий демонстрации, оставшиеся пункты ВКР, Текущее устройство: Gradle multi-project, общий Java 17, граница Transport, Цель: мессенджер + доски + Git для команд в LAN без интернета и облака, Android-шаблон отдельно в jointandroid; цель — модуль client-android (+53 more)
 
 ### Community 4 - "Доски задач: решения и контракты"
-Cohesion: 0.05
-Nodes (71): Значение из командной строки/окружения сильнее базы, «задано конфигурацией», Миграция V8 — настройки, журнал, приглашения, заявки, Режимы регистрации open/invite/closed (позже approval), роль новых, лимиты — в server_settings, Найти людей, чаты, группы: раздел «Люди», открытые группы с «Вступить», ссылка в группу (P1), Таблица режимов open / approval / invite / closed × без/с приглашением, GET /api/admin/addresses, настройка joint.public-addresses, BoardPatch(boardId, chatId, version, actor, summary, deleted, resync, columns, cards, removed…), Запросы досок: CreateBoard/UpdateBoard/CreateColumn/UpdateColumn/MoveColumn/CreateCard/UpdateCard/MoveCard (+63 more)
+Cohesion: 0.03
+Nodes (99): Сообщения несут author, сервер добавляет authorName; аватар — цвет и инициалы; контакты, Клиентское правило: version ≤ известной — игнор, +1 — применить, иначе перечитать, Права доски: гость читает, участник — карточки, управляющий группой — доски и колонки, BoardService.change: права → транзакция (изменение + version+1 + активность) → board.changed, BoardStore (планируемый класс client-core), Значение из командной строки/окружения сильнее базы, «задано конфигурацией», Поле ServerInfo.features (boards, profiles, tls, attachments, git, admin), Ссылка joint://j?… и QR-код (ZXing core); подтверждение отпечатка не спрашивается (+91 more)
 
 ### Community 5 - "Подводные камни (docs/plan/pitfalls.md)"
-Cohesion: 0.09
-Nodes (55): Уровень D: общей сети нет — создать/найти/войти в сеть на Android, Linux, Windows, A1: Неизвестно, собирается ли шаблон Android на этой машине, A10: Хранение токена устаревшей библиотекой или открытым текстом, A11: ResourceBundle на Android читает .properties не как UTF-8 [знание], A12: SLF4J без привязки пишет предупреждение, A13: Проверено только на эмуляторе, а заявлено «работает на Android», A2: AGP 9 сам включает Kotlin, плагина kotlin-android нет [код], A3: Модуль Android ломает сборку без SDK (+47 more)
+Cohesion: 0.07
+Nodes (74): Сценарий: «Создать сеть» → точка Joint-XXXX → QR с сетью, паролем и приглашением; обычный QR Wi-Fi для гостя без приложения, Уровень D: общей сети нет — создать/найти/войти в сеть на Android, Linux, Windows, A1: Неизвестно, собирается ли шаблон Android на этой машине, A10: Хранение токена устаревшей библиотекой или открытым текстом, A12: SLF4J без привязки пишет предупреждение, A13: Проверено только на эмуляторе, а заявлено «работает на Android», A2: AGP 9 сам включает Kotlin, плагина kotlin-android нет [код], A3: Модуль Android ломает сборку без SDK (+66 more)
 
 ### Community 6 - "Честное состояние и чаты"
 Cohesion: 0.06
-Nodes (68): Честное состояние: этапы 1–6 есть; нет Android, TLS, досок, контактов, Git, мастера, VPN, Честное состояние: этапы 1–6 есть; нет Android, TLS, досок, контактов, Git, мастера, VPN, Результаты в песочнице (eth0 192.0.2.2 + docker0): JAR и lanSimulation работают, bridge на eth0 — ничего, host network — найден, Основа плана: master @ d9f64aa (тег stage-6-tui), сборка проверена 17.11.2026, Виды чатов: general (все, ровно один), direct (ровно двое, один на пару), group (создатель-владелец + добавленные), Общие модули — только Android API 26 (animal-sniffer), Status (после этапа 6), mDNS между машинами в симуляции LAN S1; на машине разработчика — нет (+60 more)
+Nodes (64): Честное состояние: этапы 1–6 есть; нет Android, TLS, досок, контактов, Git, мастера, VPN, Честное состояние: этапы 1–6 есть; нет Android, TLS, досок, контактов, Git, мастера, VPN, Основа плана: master @ d9f64aa (тег stage-6-tui), сборка проверена 17.11.2026, Виды чатов: general (все, ровно один), direct (ровно двое, один на пару), group (создатель-владелец + добавленные), Общие модули — только Android API 26 (animal-sniffer), Status (после этапа 6), mDNS между машинами в симуляции LAN S1; на машине разработчика — нет, TUI полноэкранный — ScreenClientTest, tmux (+56 more)
 
 ### Community 7 - "Серверные тесты и ошибки API"
-Cohesion: 0.08
-Nodes (7): ApiException, JdkTransport, ChatMessagePayload, ErrorPayload, ProtocolConstants, SlowReceiverTest, SmallSendBuffer
+Cohesion: 0.10
+Nodes (7): ApiException, JdkTransport, Медленные клиенты: очередь на соединение; отключение 1011 при 500 сообщениях или блокировке записи 20 с, ErrorCodes, RestartPersistenceTest, SlowReceiverTest, SmallSendBuffer
 
 ### Community 8 - "ScreenClient"
-Cohesion: 0.07
-Nodes (8): ConfirmDialog, Dialog, HelpDialog, ScreenClient, View, Hint, Диалоги: личный чат, группа, добавить участника, люди и роли, подтверждение выхода, справка, Строка клавиш внизу; в узком окне подсказки убираются
+Cohesion: 0.06
+Nodes (7): ConfirmDialog, Dialog, ScreenClient, Toast, View, Hint, Диалоги: личный чат, группа, добавить участника, люди и роли, подтверждение выхода, справка
 
 ### Community 9 - "TUI: отрисовка Canvas"
-Cohesion: 0.11
-Nodes (5): Canvas, Area, Paint, Toast, StartScreen
+Cohesion: 0.12
+Nodes (3): Canvas, Area, Paint
 
 ### Community 10 - "ClientStore"
-Cohesion: 0.10
-Nodes (5): ClientStore, SavedServer, SavedSession, Settings, ClientStoreTest
+Cohesion: 0.06
+Nodes (11): ServerDiscovery, InterfaceReport, Result, ServiceListener, ClientStore, SavedServer, SavedSession, Settings (+3 more)
 
-### Community 11 - "UserSummary"
+### Community 11 - "ChatSummary"
 Cohesion: 0.08
-Nodes (17): GET /api/me — пользователь токена и его текущая роль (проверка сессии при переподключении), POST /api/auth/login — вход, возвращает новый токен, POST /api/auth/logout — отзыв токена (204), закрытие WebSocket с кодом 1008, POST /api/auth/register — регистрация (201), возвращает токен, AddMemberRequest, AuthRequest, AuthResponse, CreateChatRequest (+9 more)
+Nodes (19): AddMemberRequest, ChatSummary, CreateChatRequest, ReadRequest, RoleRequest, ServerInfo, UserSummary, AckPayload (+11 more)
 
-### Community 12 - "Задание для Fable 5.2: развитие Joint"
-Cohesion: 0.07
-Nodes (38): Android-шаблон отдельно в jointandroid; цель — модуль client-android, Android-шаблон отдельно в jointandroid; цель — модуль client-android, Права доски: гость читает, участник — карточки, управляющий группой — доски и колонки, Миграция V6 — активность досок, C4. Доски (этап 10, миграция V5), C4.5 Событие WebSocket board.changed (BoardChangedPayload); >200 карточек → resync, C4.6 Правило применения патча на клиенте (BoardStore), C4.7 Активность и сводка: board_activity, GET /api/boards/{id}/activity, /api/activity (+30 more)
+### Community 12 - "ChatController.java"
+Cohesion: 0.13
+Nodes (3): POST /api/auth/logout — отзыв токена (204), закрытие WebSocket с кодом 1008, AuthController, ServerInfoController
 
 ### Community 13 - "Пользователи и история"
-Cohesion: 0.10
-Nodes (6): Правила добавления участника: владелец группы или участник-админ сервера; general/direct — bad_request; повтор ничего не меняет, Правила POST /api/chats: существующий личный чат возвращается; чат с собой — bad_request; группа 1–64 символа; гость не создаёт, Отметка прочтения не движется назад и не дальше новейшего сообщения, User, ChatException, ChatService
+Cohesion: 0.09
+Nodes (7): Пагинация истории: limit 1–200 (50), before — назад (новейшие), after — догон без пропусков, User, ChatException, ChatRepository, Chat, Member, ChatService
 
 ### Community 14 - "Messenger в client-core"
-Cohesion: 0.08
-Nodes (10): Disconnect, Messenger, Events, History, Listener, Pending, Request, Клиент: Messenger — один рабочий поток, снимки и Listener; сначала WebSocket, потом REST (+2 more)
-
-### Community 15 - "com.googlecode.lanterna.input.KeyStroke"
 Cohesion: 0.12
-Nodes (7): GroupDialog, Keys, UserPicker, Клавиши TUI: Tab, ↑/↓, Enter, Ctrl+N, Ctrl+G, Ctrl+A, Ctrl+P, F2 язык, F1 справка, Ctrl+L выход, Esc, Полноэкранный TUI: список чатов слева, чат справа, поле ввода, строка клавиш внизу, Клавиши: Tab, стрелки, Ctrl+N/G/A/P/L/R/K, F1, F2, Esc, Ограничение: Ctrl-сочетания при русской раскладке зависят от терминала
+Nodes (5): Messenger, History, Listener, Request, Клиент: Messenger — один рабочий поток, снимки и Listener; сначала WebSocket, потом REST
+
+### Community 15 - "ChatView"
+Cohesion: 0.09
+Nodes (8): ChatView, Focus, CHATS, HISTORY, INPUT, Keys, Клавиши: Tab, стрелки, Ctrl+N/G/A/P/L/R/K, F1, F2, Esc, Ограничение: Ctrl-сочетания при русской раскладке зависят от терминала
 
 ### Community 16 - "docs/testing.md"
-Cohesion: 0.09
-Nodes (18): Опыт для диплома: матрица «условие сети × способ» в пространствах имён (lan-sim.sh), Таблица прав: кто что может (отказ — forbidden и ничего не меняется), ChatPermissionTest: эксперимент «доступ без прав» — код ошибки и неизменность БД, Симуляция LAN в своих user/net/PID namespaces — при завершении ядро всё убирает, Требования: util-linux, iproute2, непривилегированные user namespaces (linux-hardened их отключает), scripts/lan-sim.sh: server 10.77.0.1, alice 10.77.0.2, bob 10.77.0.3 на мосту br0, Уровень 6. UI: ./gradlew :client-desktop:guiTest — JavaFX без дисплея (Monocle), -Pjoint.gui.display для окон; скриншоты, Уровень 7. Установка: ./gradlew buildAndInstall + шаги quickstart-linux.md (вручную) (+10 more)
+Cohesion: 0.08
+Nodes (22): Статус на Arch-машине разработчика: 0 seen на veth_host и wlan0, lanSimulation проходит, причина не определена; пока — ручной адрес, ./gradlew lanSimulation: три машины в netns, независимо от файрвола и Wi-Fi, Heartbeat: WebSocket ping каждые 15 с, нет pong 10 с — соединение мёртвое, Таблица прав: кто что может (отказ — forbidden и ничего не меняется), ChatPermissionTest: эксперимент «доступ без прав» — код ошибки и неизменность БД, Симуляция LAN в своих user/net/PID namespaces — при завершении ядро всё убирает, Требования: util-linux, iproute2, непривилегированные user namespaces (linux-hardened их отключает), scripts/lan-sim.sh: server 10.77.0.1, alice 10.77.0.2, bob 10.77.0.3 на мосту br0 (+14 more)
 
-### Community 17 - "DTO и стек сервера"
-Cohesion: 0.10
-Nodes (43): Сервер: Java 21, Spring Boot 4.1.2, SQLite (WAL, BEGIN IMMEDIATE), Flyway V1–V3, B1: Spring Boot 4.1 разбит на модули — другие пакеты [код], DB1: Правка слитой миграции V1–V3 ломает контрольную сумму, DB2: ALTER TABLE в SQLite не добавляет внешние ключи; NOT NULL требует DEFAULT, DB3: Все транзакции — BEGIN IMMEDIATE [код: DatabaseConfig], DB4: «Проверил, потом вставил» двумя запросами — гонка, DB5: Тест миграции строит старую базу копированием файла, DB6: COLLATE NOCASE и LIKE без учёта регистра только для латиницы [знание] (+35 more)
-
-### Community 18 - "list"
-Cohesion: 0.03
-Nodes (3): ChatKinds, ProtocolException, Roles
+### Community 17 - "server"
+Cohesion: 0.07
+Nodes (54): Порт занят — следующие девять; константы в ProtocolConstants, Один сервер на каталог данных (блокировка файла); в интерфейсе — «пространство», Контейнер: в сети-мосте маяк не слышен; --network host или приглашение; joint.public-addresses, Файрвол: раздел «Другие не видят меня?» с командами ufw/firewalld/nftables и шагами Windows; sudo не вызывается, Уровень C: пространство в один щелчок — «Найти», «Создать пространство», «У меня приглашение», Перенос пространства на другой компьютер: зашифрованный паролем экспорт каталога данных (P1), POST /api/admin/shutdown — только владелец с обратной петли, C10. Локальный хост: пространство в один щелчок (карточка 17.5) (+46 more)
 
 ### Community 19 - "Messages"
-Cohesion: 0.11
+Cohesion: 0.10
 Nodes (8): Line, Messages, MessagesTest, Bubbles, Row, Segment, BubblesTest, Тексты в messages.properties и messages_ru.properties; MessagesTest сверяет ключи
 
 ### Community 20 - "TUI: построчный клиент"
+Cohesion: 0.13
+Nodes (6): Conversation, PlainClient, Events, Outcome, LOG_IN_AGAIN, QUIT
+
+### Community 21 - "TokenService"
 Cohesion: 0.11
-Nodes (7): Conversation, PlainClient, Events, Outcome, LOG_IN_AGAIN, QUIT, Session
+Nodes (4): BearerTokenFilter, TokenService, IssuedToken, REST с Bearer: /api/server, /api/me, /api/users, /api/chats…, /api/auth/logout
 
-### Community 21 - "Безопасность: пароли и токены"
-Cohesion: 0.07
-Nodes (6): Пароли хранятся как BCrypt-хэши (BCryptPasswordEncoder), BearerTokenFilter, SecurityErrorWriter, TokenService, IssuedToken, SecurityConfig
-
-### Community 22 - "JsonCodec"
-Cohesion: 0.08
-Nodes (13): ChatConnection, WebSocketChannel, Listener, Первая веха Android: connectedCheck — регистрация через AuthClient, ChatConnection, история, сообщение, JsonCodec, Heartbeat: WebSocket ping каждые 15 с, нет pong 10 с — соединение мёртвое, Протокол Joint, версия 3, WS chat.message: клиент chatId,text; сервер добавляет messageId, author, sentAt; text 1–2000, Неизвестный тип WS считался битым сообщением; теперь UnknownMessageTypeException (+5 more)
+### Community 22 - "Карточка 8.1 Модуль client-okhttp и контракт транспорта (P0, сложность высокая, риск высокий)"
+Cohesion: 0.12
+Nodes (25): Условие замены JdkTransport: контрактные тесты, ChatConnectionTest, integrationTest, TuiProcessTest, guiTest, lanSimulation, Цена OkHttp: Kotlin stdlib и Okio (~3 МБ), перенос тонкостей завершающего события и ping, Запасной путь D8: JdkTransport на десктопе, OkHttp на Android, SOCKS на десктопе не поддерживается, C6. TLS и доверие (этап 11), Порядок пробы: HTTPS с RecordingTrust, при ответе открытым текстом — HTTP; ошибка соединения второй попытки не даёт, joint.tls.enabled (true), <data-dir>/tls/joint.p12, server.ssl.*; mDNS TXT tls=1; --print-fingerprint, TrustPolicy: PinnedTrust, RecordingTrust; ProbeResult, Раздел ловушек: Сеть, TLS, прокси (+17 more)
 
 ### Community 23 - "AuthService"
-Cohesion: 0.14
-Nodes (4): Правила имени (3–32 символа, A-Z a-z цифры . _ -, уникально без учёта регистра) и пароля (8+ символов, ≤72 байт UTF-8), AuthService, UserRepository, StoredUser
+Cohesion: 0.18
+Nodes (3): AuthService, UserRepository, StoredUser
+
+### Community 24 - ".get"
+Cohesion: 0.09
+Nodes (6): GroupDialog, HelpDialog, PeopleDialog, UserPicker, Клавиши TUI: Tab, ↑/↓, Enter, Ctrl+N, Ctrl+G, Ctrl+A, Ctrl+P, F2 язык, F1 справка, Ctrl+L выход, Esc, Полноэкранный TUI: список чатов слева, чат справа, поле ввода, строка клавиш внизу
 
 ### Community 25 - "Десктоп: MainView"
-Cohesion: 0.11
-Nodes (5): MainView, ChatCell, Exit, PeopleSheet, PersonCell
+Cohesion: 0.15
+Nodes (3): MainView, ChatCell, Exit
 
 ### Community 26 - "REST: чаты и доставка"
-Cohesion: 0.09
-Nodes (33): После реализации раздел переносится в docs/protocol.md на английском, Заголовок Authorization: Bearer <токен> для всех эндпоинтов, кроме первых трёх, ChatSummary: id, kind, title, peer, owner, members, memberCount, lastMessage, unreadCount, lastReadMessageId, Сценарий обмена: login → WebSocket → auth/ack → GET /api/chats → история → chat.message → ack, Конверт WebSocket: type, id (UUID), timestamp, payload; неверный — error bad_request, Код ошибки bad_request (400/405), Код ошибки forbidden (403), Формат ошибки {code, message}: клиент ветвится по code и показывает свой локализованный текст (+25 more)
+Cohesion: 0.07
+Nodes (34): ChatConnection, После реализации раздел переносится в docs/protocol.md на английском, Правила добавления участника: владелец группы или участник-админ сервера; general/direct — bad_request; повтор ничего не меняет, ChatSummary: id, kind, title, peer, owner, members, memberCount, lastMessage, unreadCount, lastReadMessageId, Сценарий обмена: login → WebSocket → auth/ack → GET /api/chats → история → chat.message → ack, Правила POST /api/chats: существующий личный чат возвращается; чат с собой — bad_request; группа 1–64 символа; гость не создаёт, Правила имени (3–32 символа, A-Z a-z цифры . _ -, уникально без учёта регистра) и пароля (8+ символов, ≤72 байт UTF-8), Конверт WebSocket: type, id (UUID), timestamp, payload; неверный — error bad_request (+26 more)
 
-### Community 28 - "RolesTest"
-Cohesion: 0.21
-Nodes (3): Правила смены роли: владелец даёт admin/member/guest; админ только member↔guest; свою роль и роль owner никто не меняет, RolePermissionTest: 4×4×4 комбинаций смены ролей против таблицы 13 разрешённых изменений, RolesTest
+### Community 27 - "WebSocketChannel"
+Cohesion: 0.09
+Nodes (6): WebSocketChannel, Listener, Channel, ListenerAdapter, Link, Messenger.Listener
+
+### Community 28 - "org.junit.jupiter.api.Test"
+Cohesion: 0.12
+Nodes (4): Правила смены роли: владелец даёт admin/member/guest; админ только member↔guest; свою роль и роль owner никто не меняет, RolePermissionTest: 4×4×4 комбинаций смены ролей против таблицы 13 разрешённых изменений, RolesTest, ChatApiTest
 
 ### Community 30 - "MulticastSelfTest"
 Cohesion: 0.17
 Nodes (8): MulticastSelfTest, Check, Outcome, CANNOT_LISTEN, ERROR, NOT_RECEIVED, RECEIVED, SEND_FAILED
 
 ### Community 31 - "TUI: группы"
-Cohesion: 0.14
-Nodes (3): LineEditor, LoginView, LineEditorTest
+Cohesion: 0.13
+Nodes (7): LineEditor, HintsTest, LineEditorTest, TerminalTest, ./gradlew build = уровни 1+2+3; то, что запускает CI на Linux и Windows, Уровень 1. Unit: ./gradlew test (~10 с), Модульные тесты CellsTest, LineEditorTest, BubblesTest, HintsTest, TerminalTest: PASS, 13 тестов
 
 ### Community 32 - "Установка и быстрый старт Linux"
-Cohesion: 0.08
-Nodes (24): ./gradlew buildAndInstall: сборка, все тесты, установка, Пути установки: ~/.local/share/joint/app, ~/.local/bin (joint, joint-tui, joint-server), меню, иконка, server-data, server.log (уважает XDG_*), Требование: JDK 21 (sudo pacman -S jdk21-openjdk) — единственный шаг с root; Joint ставится только для пользователя, Второй пользователь на той же машине: JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:8080, joint-server run или пункт меню Joint Server (local) — сервер в своём окне, joint-server start / status: ждёт готовности (~15 с), затем проверяет mDNS-обнаружение и печатает адреса, Команды строкового режима: /dm, /group, /add, /role, /whoami, /lang, /reconnect, Вывод «mDNS check» и детали в ~/.local/state/joint/discovery-check.txt; ручные адреса localhost:8080 и LAN-IP (+16 more)
+Cohesion: 0.07
+Nodes (27): ./gradlew buildAndInstall: сборка, все тесты, установка, Язык по системе, настройки: язык, тёмная тема, выход; закрытие окна сохраняет сессию, Пути установки: ~/.local/share/joint/app, ~/.local/bin (joint, joint-tui, joint-server), меню, иконка, server-data, server.log (уважает XDG_*), Требование: JDK 21 (sudo pacman -S jdk21-openjdk) — единственный шаг с root; Joint ставится только для пользователя, Второй пользователь на той же машине: JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:8080, joint-server run или пункт меню Joint Server (local) — сервер в своём окне, joint-server start / status: ждёт готовности (~15 с), затем проверяет mDNS-обнаружение и печатает адреса, Команды строкового режима: /dm, /group, /add, /role, /whoami, /lang, /reconnect (+19 more)
 
 ### Community 33 - "Серверный WebSocket"
-Cohesion: 0.17
-Nodes (3): ChatWebSocketHandler, ClientConnection, Outgoing
+Cohesion: 0.15
+Nodes (4): Сервер: ChatService под synchronized сохраняет и раскладывает по очередям; ClientConnection — очередь 500 и свой поток, ChatWebSocketHandler, ClientConnection, Outgoing
 
 ### Community 34 - ".width"
-Cohesion: 0.17
-Nodes (8): Cells, Layout, CellsTest, HintsTest, TerminalTest, ./gradlew build = уровни 1+2+3; то, что запускает CI на Linux и Windows, Уровень 1. Unit: ./gradlew test (~10 с), Модульные тесты CellsTest, LineEditorTest, BubblesTest, HintsTest, TerminalTest: PASS, 13 тестов
+Cohesion: 0.19
+Nodes (5): Cells, Layout, CellsTest, Найдено вручную: эмодзи как ?? (Lanterna 3.1.5 кодирует по одному char) — исправлено, Ограничение: ширина некоторых эмодзи различается в терминалах
 
 ### Community 35 - "Отчёт mDNS на хосте"
-Cohesion: 0.17
-Nodes (17): Этап 3 (выполнен), P1. Обнаружение mDNS не проходит в текущей среде, Резервная ветка backup/pre-stage3-2026-11-15 и снимок незакоммиченной работы, buildAndInstall: PASS, guiTest: PASS, брендинг сохранился, lanSimulation: PASS, 10 из 10, client-core mdnsTest: FAIL (ожидаемый локальный сбой), joint-server start на 8080: FAIL — порт занят сервером пользователя (+9 more)
+Cohesion: 0.11
+Nodes (24): 1. Клиент Joint на этом компьютере: joint-tui --discover — Servers found: none (exit 1), Joint mDNS host check (отчёт о хосте), Группа 224.0.0.251 подписана на wlan0, veth_host, amn0 (ip maddress, /proc/net/igmp), 2. Интерфейсы: wlan0 192.0.2.10, veth_host 198.51.100.1, amn0 (VPN) 203.0.113.2, docker0 down, Без обнаружения подключаться по адресу, например localhost:8080, 5. Фильтр пакетов: загружены nf_tables (683), nft_compat, nft_reject_inet, nf_conntrack; ufw/firewalld/nftables/iptables inactive, docker active, 4. Маршрутизация: правило iif veth_host lookup 200; маршрут к 224.0.0.251 по умолчанию через amn0 (VPN), 3. UDP 5353 держит adb (pid 783833) и ещё сокет без имени (+16 more)
 
-### Community 36 - "ServerAddress"
-Cohesion: 0.08
-Nodes (10): AuthClient, JointApi, ServerAddress, Transport, HttpResult, 3. TLS: самоподписанный сертификат, доверие при первом подключении (как SSH), AuthApiTest, MigrationTest (+2 more)
+### Community 36 - "JointApi"
+Cohesion: 0.16
+Nodes (4): JointApi, Transport, HttpResult, Первая веха Android: connectedCheck — регистрация через AuthClient, ChatConnection, история, сообщение, JsonCodec
 
 ### Community 37 - "MdnsAdvertiser"
-Cohesion: 0.12
-Nodes (8): Проверка в обычной сети: сервер на A, joint-tui --discover на B, сверка avahi/dns-sd, смена ОС, Первый зарегистрированный — владелец; остальные member или guest при joint.default-role=guest, joint-server start --joint.default-role=guest — новые пользователи гости (только member/guest), RoleConfigurationTest: --joint.default-role=guest, роли переживают рестарт, неверное значение — сервер не стартует, JointProperties, MdnsAdvertiser, Настройка joint.default-role (member или guest; иначе сервер не стартует), Сервер: UserService, UserController, AuthService (первый — владелец, joint.default-role), ограничения ChatService для гостя
+Cohesion: 0.10
+Nodes (6): LanAddresses, LanAddress, Scan, Проверка в обычной сети: сервер на A, joint-tui --discover на B, сверка avahi/dns-sd, смена ОС, LanAddresses, MdnsAdvertiser
 
 ### Community 38 - "База данных и соединения"
 Cohesion: 0.10
-Nodes (4): Два канала клиента: REST/HTTP (/api/...) и WebSocket (/ws), DatabaseConfig, WebSocketConfig, Миграция V2__chats.sql: chats, chat_members, копия базы в backups перед миграцией
+Nodes (6): Пароли хранятся как BCrypt-хэши (BCryptPasswordEncoder), Два канала клиента: REST/HTTP (/api/...) и WebSocket (/ws), DatabaseConfig, SecurityConfig, WebSocketConfig, Миграция V2__chats.sql: chats, chat_members, копия базы в backups перед миграцией
 
 ### Community 39 - "CI: Qodana"
 Cohesion: 0.07
@@ -309,51 +320,51 @@ Nodes (27): QODANA_TOKEN, jobs, qodana, name, on, pull_request, push, workflow_d
 
 ### Community 40 - "Отчёт этапа 5: роли"
 Cohesion: 0.10
-Nodes (23): clean build: PASS (67 обычных, 56 интеграционных), guiTest без дисплея: PASS, 2 сценария, 15 снимков, lanSimulation: PASS, 12 из 12, MigrationTest: схемы 1 и 2 обновляются до 3 — PASS, RolePermissionTest.whoMayGiveWhichRole: 64 сочетания, разрешены ровно 13 — PASS, JavaFX: роль под именем, окно «Люди и роли», у гостя скрыты кнопки и отключён ввод в общем чате, DesktopUiTest: FAIL из-за ошибки теста (кнопка в скрытом контейнере), затем PASS, Joint stage 5: роли сервера (владелец, администратор, участник, гость) (+15 more)
+Nodes (21): clean build: PASS (67 обычных, 56 интеграционных), guiTest без дисплея: PASS, 2 сценария, 15 снимков, lanSimulation: PASS, 12 из 12, RolePermissionTest.whoMayGiveWhichRole: 64 сочетания, разрешены ровно 13 — PASS, client-core: JointApi.setRole, Messenger.role(), onRoleChanged; пропуск неизвестных типов сообщений, DesktopUiTest: FAIL из-за ошибки теста (кнопка в скрытом контейнере), затем PASS, Joint stage 5: роли сервера (владелец, администратор, участник, гость), Git: ничего не закоммичено, сервер и данные пользователя не затрагивались (+13 more)
 
 ### Community 41 - "docs/mdns-docker-check.md"
-Cohesion: 0.09
-Nodes (20): Блокирует multicast: файрвол — разрешить UDP 5353 и TCP 8080 (Windows private network, firewalld, ufw), Блокирует: разные подсети/VLAN — multicast не маршрутизируется, Блокирует: VPN на одной из машин может перехватывать трафик, Блокирует: изоляция клиентов Wi-Fi (гостевые и университетские сети) — помогает только ручной адрес, Таблица причин: исходящий фильтр (SEND FAILED), входящий фильтр, правило только для 5353, эксклюзивный UDP 5353, общий 5353 (adb) — работает, Статус на Arch-машине разработчика: 0 seen на veth_host и wlan0, lanSimulation проходит, причина не определена; пока — ручной адрес, Docker bridge -p 8080:8080: анонс 192.0.2.2, другие машины ничего не находят; ручной адрес хоста работает, Docker Desktop (Windows/macOS): контейнеры в VM, обнаружение не ожидается; работает ручной адрес с -p (+12 more)
+Cohesion: 0.08
+Nodes (21): ServerDiscoveryTest, Блокирует multicast: файрвол — разрешить UDP 5353 и TCP 8080 (Windows private network, firewalld, ufw), Блокирует: разные подсети/VLAN — multicast не маршрутизируется, Блокирует: VPN на одной из машин может перехватывать трафик, Блокирует: изоляция клиентов Wi-Fi (гостевые и университетские сети) — помогает только ручной адрес, Сборка: ./gradlew :server:bootJar :client-tui:installDist → joint-server-0.1.0-SNAPSHOT.jar и joint-tui, Таблица причин: исходящий фильтр (SEND FAILED), входящий фильтр, правило только для 5353, эксклюзивный UDP 5353, общий 5353 (adb) — работает, Docker bridge -p 8080:8080: анонс 192.0.2.2, другие машины ничего не находят; ручной адрес хоста работает (+13 more)
 
 ### Community 42 - "Отчёт этапа 2: TUI и поиск"
 Cohesion: 0.10
-Nodes (21): Logo, Резервная ветка backup/pre-stage2-2026-11-15, Брендинг GUI и TUI: joint-icon.png, joint-logo.jpg, PNG 256, ASCII-логотип, Проверка buildAndInstall: PASS (joint, joint-tui, joint-server, .desktop), Проверка client-desktop guiTest: PASS (1 JavaFX UI-тест, скриншоты), Установленный joint-server start/status/stop: PASS, Ручной обмен двух пользователей в TUI: PASS по сообщению владельца, Проверка uninstallJoint и переустановки: PASS, SQLite сохранена (+13 more)
+Nodes (26): JointTui, Результаты в песочнице (eth0 192.0.2.2 + docker0): JAR и lanSimulation работают, bridge на eth0 — ничего, host network — найден, joint-tui --discover: поиск 3 с, отчёт по интерфейсам (seen, resolved, ошибки), код 0 при находке, Построчный режим joint-tui --plain (автоматически в pipe, скрипте, TERM=dumb, Windows), Этап 2 (выполнен), Резервная ветка backup/pre-stage2-2026-11-15, Проверка buildAndInstall: PASS (joint, joint-tui, joint-server, .desktop), Проверка clean build: PASS (42 + 15 интеграционных, animal-sniffer API 26) (+18 more)
 
 ### Community 43 - "Spring Web контроллеры"
-Cohesion: 0.20
-Nodes (3): ApiError, AuthException, RestErrorHandler
+Cohesion: 0.11
+Nodes (5): JointException(code, message) (планируется), ApiError, AuthException, RestErrorHandler, SecurityErrorWriter
 
 ### Community 44 - "org.junit.jupiter.api.Test"
-Cohesion: 0.07
-Nodes (9): Уровень 3. Integration: ./gradlew integrationTest — реальный сервер с клиентами (~75 с), ChatApiTest, ChatIntegrationTest, ChatPermissionTest, RecordingListener, RestartPersistenceTest, RoleConfigurationTest, RolePermissionTest (+1 more)
+Cohesion: 0.10
+Nodes (6): Уровень 3. Integration: ./gradlew integrationTest — реальный сервер с клиентами (~75 с), ChatIntegrationTest, ChatPermissionTest, RecordingListener, RolePermissionTest, TestUser
 
 ### Community 45 - "Отправка и повтор сообщений"
-Cohesion: 0.13
-Nodes (5): Карточка 7.4b Досылка после обрыва (P1, сложность средняя, риск средний), MessengerIntegrationTest, FlakyNetwork, Messenger.Listener, Messenger.Listener
+Cohesion: 0.22
+Nodes (3): MessengerIntegrationTest, FlakyNetwork, Messenger.Listener
 
 ### Community 46 - "План ВКР v2: автономная система для команд разработчиков"
-Cohesion: 0.06
-Nodes (53): Docker/Podman: образ, compose с томом и health check; mDNS только --network host, Git на десктопе отсутствует, JAR готов; мастер и образ — нет, TLS отсутствует, TUI — полноэкранный клиент в этапе 6, Доска задач отсутствует, Поиск сервера: готово, но mDNS не работает на машине разработчика, Роли и права — готово в этапе 5; нет закрытой регистрации и передачи владения (+45 more)
+Cohesion: 0.09
+Nodes (25): План ВКР v2: автономная система для команд разработчиков, P2. Возможное развитие (только в тексте диплома), Git-функции на Android, Работа без сервера и синхронизация (Rust для ядра), Общие документы, код-ревью в чате, Встроенный терминал, сетевые инструменты, туннели, Вариант A: Kotlin + Jetpack Compose (рекомендуется), Вариант B: Android на Java 17 (XML-разметка) (+17 more)
 
 ### Community 47 - "client-desktop"
-Cohesion: 0.23
-Nodes (21): Раздел ловушек: Интерфейс, U1: Переименован id элемента — DesktopUiTest падает или перестаёт проверять, U10: Снимки экрана сделаны, но никто не посмотрел, U2: Строка прямо в коде, U3: Изменение интерфейса из чужого потока, U4: Класс стиля совпал со встроенным JavaFX [было: .sheet], U5: Эмодзи в JavaFX квадратами или одноцветно, U6: Перетаскивание нельзя проверить без дисплея (+13 more)
+Cohesion: 0.17
+Nodes (26): Строка пространства: имя, замок или «без шифрования», «вы здесь уже были», режим входа, Стартовый экран без аккаунтов: Найти / Создать пространство / У меня приглашение + строка для опытных, Раздел ловушек: Интерфейс, U1: Переименован id элемента — DesktopUiTest падает или перестаёт проверять, U10: Снимки экрана сделаны, но никто не посмотрел, U2: Строка прямо в коде, U3: Изменение интерфейса из чужого потока, U4: Класс стиля совпал со встроенным JavaFX [было: .sheet] (+18 more)
 
 ### Community 48 - "TUI: журнал"
-Cohesion: 0.12
+Cohesion: 0.14
 Nodes (4): Handler, OutputStream, QuietTerminal, SessionEvents
 
 ### Community 49 - "Отчёт этапа 6: TUI"
-Cohesion: 0.11
-Nodes (22): Найдено вручную: эмодзи как ?? (Lanterna 3.1.5 кодирует по одному char) — исправлено, lanSimulation 12/12 и guiTest без дисплея: PASS, Ручная проверка в tmux, два клиента: PASS, TuiProcessTest построчного режима: PASS, 5 сценариев, Коммиты этапа: 0fe485b, d8f84d4, 118fd3d, 2b34e41, d9f64aa, Joint stage 6: полноэкранный терминальный клиент, Полноэкранный joint-tui на Lanterna 3.1.5 (слой Screen), Git: feature/chats-and-roles и feature/tui-fullscreen перенесены в master fast-forward, теги stage-5-roles, stage-6-tui (+14 more)
+Cohesion: 0.12
+Nodes (21): StartScreen, lanSimulation 12/12 и guiTest без дисплея: PASS, Ручная проверка в tmux, два клиента: PASS, TuiProcessTest построчного режима: PASS, 5 сценариев, Коммиты этапа: 0fe485b, d8f84d4, 118fd3d, 2b34e41, d9f64aa, Joint stage 6: полноэкранный терминальный клиент, Полноэкранный joint-tui на Lanterna 3.1.5 (слой Screen), Строка клавиш внизу; в узком окне подсказки убираются (+13 more)
 
 ### Community 50 - "Отчёт этапа 4 и ревью"
 Cohesion: 0.10
-Nodes (21): P1. Транспорт передаёт пароль и сообщения открытым текстом, ChatService проверяет членство в каждой операции; рассылка только участникам, guiTest без дисплея: PASS, 12 снимков, lanSimulation: PASS, 12 из 12, Проверка «тесты прав умеют падать»: без requireMember падают ChatPermissionTest и MessengerIntegrationTest, client-jvm: ClientStore (settings.json, session.json rw-------) и Messages (ru/en), Joint stage 4: чаты, личные диалоги, группы, Ограничение среды: около 1 ГБ свободной памяти, сторож памяти, Android не собирался (+13 more)
+Nodes (22): P1. Транспорт передаёт пароль и сообщения открытым текстом, ChatService проверяет членство в каждой операции; рассылка только участникам, clean build после изменений: PASS (57 обычных, 44 интеграционных), guiTest без дисплея: PASS, 12 снимков, lanSimulation: PASS, 12 из 12, Проверка «тесты прав умеют падать»: без requireMember падают ChatPermissionTest и MessengerIntegrationTest, client-jvm: ClientStore (settings.json, session.json rw-------) и Messages (ru/en), Joint stage 4: чаты, личные диалоги, группы (+14 more)
 
 ### Community 51 - "VirtualScreen"
-Cohesion: 0.05
-Nodes (12): ServerAddressTest, ServerProcess, ScreenClientTest, Messenger.Listener, VirtualScreen, Position, TuiProcess, TuiProcessTest (+4 more)
+Cohesion: 0.14
+Nodes (3): VirtualScreen, Position, ScreenClientTest на виртуальном терминале 110×32: PASS после двух исправлений теста
 
 ### Community 52 - "CI: сборка"
 Cohesion: 0.09
@@ -361,59 +372,51 @@ Nodes (22): name, runs-on, steps, strategy, jobs, build, os, name (+14 more)
 
 ### Community 53 - "README: устройство"
 Cohesion: 0.09
-Nodes (14): Пароли BCrypt; токены 256 бит, хранятся SHA-256 хеши, README Joint, Логотип и значок в branding/ (joint-icon-256.png, joint-logo-512.png), Перед сменой схемы БД копия в <data-dir>/backups/, Таблица документации, Запуск: :server:bootRun, joint-tui (--lang, --plain, --discover), :client-desktop:run, Настройки и сессия клиента в ~/.config/joint (JOINT_CONFIG_DIR), Настройки сервера: server.port, joint.server-name, data-dir, mdns-enabled, default-role (+6 more)
+Nodes (15): Пароли BCrypt; токены 256 бит, хранятся SHA-256 хеши, README Joint, Логотип и значок в branding/ (joint-icon-256.png, joint-logo-512.png), Перед сменой схемы БД копия в <data-dir>/backups/, Таблица документации, Запуск: :server:bootRun, joint-tui (--lang, --plain, --discover), :client-desktop:run, Клавиши TUI: Tab, Enter, Ctrl+N/G/A/P/L, F2 язык, F1, Esc; команды строчного режима, Настройки и сессия клиента в ~/.config/joint (JOINT_CONFIG_DIR) (+7 more)
 
 ### Community 54 - "Roadmap: next stages towards the thesis"
-Cohesion: 0.10
-Nodes (26): Проверка Android: assembleDebug, connectedCheck к 10.0.2.2, декодирование всех сообщений, CRDT для доски при редактировании без сервера, Roadmap: next stages towards the thesis, E2EE личных чатов (X25519 + AES-GCM), сначала модель угроз; не путать с TLS, Установщики с вшитой средой (jpackage); PostgreSQL только при измеренной нужде, Проверка TLS: wss://, закрепление отпечатка, второй сертификат отклонён, TUI: доски, мышь, профили нескольких аккаунтов, Модель доски: board → columns → cards; шаблоны scrum/waterfall (+18 more)
+Cohesion: 0.11
+Nodes (23): Проверка Android: assembleDebug, connectedCheck к 10.0.2.2, декодирование всех сообщений, CRDT для доски при редактировании без сервера, Roadmap: next stages towards the thesis, Установщики с вшитой средой (jpackage); PostgreSQL только при измеренной нужде, Проверка TLS: wss://, закрепление отпечатка, второй сертификат отклонён, TUI: доски, мышь, профили нескольких аккаунтов, Модель доски: board → columns → cards; шаблоны scrum/waterfall, Права досок: гость читает, участник меняет карточки, управляющий группой — доски и колонки (+15 more)
 
 ### Community 55 - "ServerView"
-Cohesion: 0.30
-Nodes (3): ServerView, Entry, ServerProblem
+Cohesion: 0.21
+Nodes (4): LoginView, ServerView, Entry, ServerProblem
 
-### Community 56 - "Тесты ChatConnection"
-Cohesion: 0.19
-Nodes (5): ChatConnectionTest, IgnoringListener, AckPayload, Envelope, JsonCodecTest
-
-### Community 58 - "Ui"
-Cohesion: 0.08
-Nodes (7): Background, Branding, LoginView, StartScreen, Ui, Десктоп-клиент: адрес localhost:8080 → Connect, регистрация (первый — владелец), #general, Enter отправляет, Брендинг: joint-logo-512.png с прозрачным фоном, пересозданный joint-icon-256.png
+### Community 57 - "MessagesTest.java"
+Cohesion: 0.11
+Nodes (10): ConnectionProblem, CLOSED, CONNECTION_LOST, NO_ANSWER, REJECTED, SERVER_ERROR, SERVER_STOPPED, UNREACHABLE (+2 more)
 
 ### Community 59 - "Тестовый WebSocket-сервер"
-Cohesion: 0.14
+Cohesion: 0.16
 Nodes (3): FakeWebSocketServer, Connection, Script
 
 ### Community 60 - "UserService"
-Cohesion: 0.24
-Nodes (4): GET /api/users?q= — другие пользователи с ролями (до 200, не для гостей), PUT /api/users/{name}/role — смена роли пользователя, UserController, UserService
-
-### Community 61 - "ChatSummary"
-Cohesion: 0.17
-Nodes (5): Пагинация истории: limit 1–200 (50), before — назад (новейшие), after — догон без пропусков, ChatSummary, ChatRepository, Chat, Member
+Cohesion: 0.15
+Nodes (10): Первый зарегистрированный — владелец; остальные member или guest при joint.default-role=guest, GET /api/users?q= — другие пользователи с ролями (до 200, не для гостей), PUT /api/users/{name}/role — смена роли пользователя, joint-server start --joint.default-role=guest — новые пользователи гости (только member/guest), RoleConfigurationTest: --joint.default-role=guest, роли переживают рестарт, неверное значение — сервер не стартует, UserController, UserService, JointProperties (+2 more)
 
 ### Community 63 - "Десктоп: лист пользователя"
-Cohesion: 0.25
+Cohesion: 0.20
 Nodes (6): UserSheet, Purpose, ADD_MEMBER, NEW_CHAT, NEW_GROUP, UserCell
 
 ### Community 64 - "Этапы и карточки задач (docs/plan/stages.md)"
 Cohesion: 0.07
-Nodes (58): mDNS на хосте владельца не работает: входящие рассылки отбрасывает фильтр пакетов, mDNS на хосте владельца не работает: входящие рассылки отбрасывает фильтр пакетов, «Первый зарегистрировавшийся — владелец» только для разработки, с предупреждением, UUID в <data-dir>/server-id, отдаётся в ServerInfo.serverId и ответе маяка, Этап 17 своих миграций не добавляет (server-id — файл, заявки в V8), Своё второе устройство: QR на две минуты, вход тем же пользователем без пароля (P1), VPN-оверлей (WireGuard, ZeroTier, Tailscale, Headscale): работает уже — адрес VPN в приглашении, C6. TLS и доверие (этап 11) (+50 more)
+Nodes (44): Вложения потоком в <data-dir>/blobs/<sha256>, сообщение ссылается attachmentId, Git-ветка как вложение git-bundle (JGit), fetch в joint/<отправитель>/<ветка>, Распознать закрытый порт: маяк ответил, TCP нет → «на сервере закрыт порт», E7: Инструмент записи превращает \uXXXX в символ [было] (U+202E в тесте), Привязка к плану ВКР по месяцам: ноябрь–апрель, заморозка функций в апреле, scripts/android-check.sh (планируется), Карточка 14.5 Диагностика ConnectionDiagnostics (P0, сложность средняя, риск низкий), Карточка 14.6 Ручные сценарии сети docs/network-scenarios.md (P0, сложность низкая, риск низкий) (+36 more)
+
+### Community 65 - "ChatListener"
+Cohesion: 0.31
+Nodes (3): Receiver, ChatListener, JsonCodec
 
 ### Community 66 - "Отчёт этапа 1 и проверка"
-Cohesion: 0.16
-Nodes (15): clean build: успешно, 30 задач, пять модулей, test javadoc: успешно, много предупреждений о недостающих описаниях, Запуск серверного JAR: регистрация 201, вход 200, client-tui installDist и запуск TUI: успешно, неверный адрес отклонён, Joint: проверка проекта и задание на доработку, P2. Медленный получатель может задерживать всю комнату (один монитор в ChatService), P2. Ошибочный ответ WebSocket при входе приводит к ожиданию тайм-аута 10 с, P3. Адрес host: принимается как порт по умолчанию 8080 (+7 more)
+Cohesion: 0.14
+Nodes (17): Этап 1 (выполнен), clean build: успешно, 30 задач, пять модулей, test javadoc: успешно, много предупреждений о недостающих описаниях, Запуск серверного JAR: регистрация 201, вход 200, client-tui installDist и запуск TUI: успешно, неверный адрес отклонён, Joint: проверка проекта и задание на доработку, P2. Медленный получатель может задерживать всю комнату (один монитор в ChatService), P2. Ошибочный ответ WebSocket при входе приводит к ожиданию тайм-аута 10 с (+9 more)
 
 ### Community 67 - "application.yml"
 Cohesion: 0.11
 Nodes (17): name, default-property-inclusion, joint, data-dir, default-role, mdns-enabled, server-name, javax.jmdns (+9 more)
 
-### Community 68 - "Joint mDNS host check (отчёт о хосте)"
-Cohesion: 0.18
-Nodes (13): JointTui, joint-tui --discover: поиск 3 с, отчёт по интерфейсам (seen, resolved, ошибки), код 0 при находке, Построчный режим joint-tui --plain (автоматически в pipe, скрипте, TERM=dumb, Windows), 1. Клиент Joint на этом компьютере: joint-tui --discover — Servers found: none (exit 1), Joint mDNS host check (отчёт о хосте), Группа 224.0.0.251 подписана на wlan0, veth_host, amn0 (ip maddress, /proc/net/igmp), 2. Интерфейсы: wlan0 192.0.2.10, veth_host 198.51.100.1, amn0 (VPN) 203.0.113.2, docker0 down, Без обнаружения подключаться по адресу, например localhost:8080 (+5 more)
-
-### Community 69 - "Этап 15. Вложения и Git"
-Cohesion: 0.18
-Nodes (16): Вложения потоком в <data-dir>/blobs/<sha256>, сообщение ссылается attachmentId, Git-ветка как вложение git-bundle (JGit), fetch в joint/<отправитель>/<ветка>, C7. Вложения и Git (этап 15, миграция V9), Имя файла — только для показа; сервер не строит путь; непривязанные старше суток удаляются, meta git-bundle: branch, head, commits, Таблица attachments (kind file|git-bundle, sha256, meta) + messages.attachment_id, Transport получает upload и download с пределом размера, Привязка к плану ВКР по месяцам: ноябрь–апрель, заморозка функций в апреле (+8 more)
+### Community 68 - "P0. MVP (обязательно)"
+Cohesion: 0.14
+Nodes (20): Git на десктопе отсутствует, JAR готов; мастер и образ — нет, TLS отсутствует, TUI — полноэкранный клиент в этапе 6, Доска задач отсутствует, Поиск сервера: готово, но mDNS не работает на машине разработчика, Роли и права — готово в этапе 5; нет закрытой регистрации и передачи владения, Где стоит P0 после этапа 6 (+12 more)
 
 ### Community 70 - "Симуляция LAN"
 Cohesion: 0.25
@@ -424,8 +427,8 @@ Cohesion: 0.23
 Nodes (13): auth_tokens, idx_auth_tokens_user, idx_messages_room, messages, rooms, users, chat_members, chats (+5 more)
 
 ### Community 72 - ".decode"
-Cohesion: 0.08
-Nodes (8): MessageType, ACK, AUTH, CHAT_MESSAGE, CHAT_UPDATED, ERROR, USER_UPDATED, Payload
+Cohesion: 0.14
+Nodes (7): MessageType, ACK, AUTH, CHAT_MESSAGE, CHAT_UPDATED, ERROR, USER_UPDATED
 
 ### Community 73 - "Override"
 Cohesion: 0.17
@@ -439,41 +442,45 @@ Nodes (8): card_info(), card_table(), cut(), decisions_diagram(), num(), q(), sh
 Cohesion: 0.12
 Nodes (15): 🧩 Архитектура: модули сейчас и цель, 📚 Документы: что читать и в каком порядке, 🛣️ Дорога: этапы 7–17, 🛡️ Инварианты, 🕸️ Как спросить граф, 🧱 Какие модули трогает каждый этап, 📅 Календарь, 🗺️ Карта проекта Joint (+7 more)
 
-### Community 76 - "ConnectionProblem"
-Cohesion: 0.22
-Nodes (9): ConnectionProblem, CLOSED, CONNECTION_LOST, NO_ANSWER, REJECTED, SERVER_ERROR, SERVER_STOPPED, UNREACHABLE (+1 more)
+### Community 76 - "Branding"
+Cohesion: 0.15
+Nodes (5): Branding, Logo, Брендинг GUI и TUI: joint-icon.png, joint-logo.jpg, PNG 256, ASCII-логотип, Брендинг: joint-logo-512.png с прозрачным фоном, пересозданный joint-icon-256.png, Терминальный клиент: новые команды /chats /open /dm /group /add /users /older /lang /logout; построчный режим
 
-### Community 80 - "Десктоп: выбор сервера"
-Cohesion: 0.26
-Nodes (5): ServerView, Entry, SettingsSheet, Язык по системе, настройки: язык, тёмная тема, выход; закрытие окна сохраняет сессию, JavaFX-клиент переписан: выбор сервера, вход, список чатов, пузыри, новые окна, joint.css, тёмная тема
+### Community 77 - "Disconnect"
+Cohesion: 0.22
+Nodes (3): Disconnect, Переподключение: тот же токен, список чатов заново, messages?after= до неполной страницы; задержки 1,2,5,10, затем 30 с, Проверка потери связи: joint-server stop → «нет связи», красная строка с Ctrl+R; после start переподключение за полминуты без дублей
 
 ### Community 81 - "TUI: терминал"
-Cohesion: 0.21
-Nodes (4): Terminal, U8: Текст другого пользователя управляет терминалом [было], Строчный режим печатал escape-последовательности; исправлено Terminal.safe(), Тексты других пользователей очищаются от escape-последовательностей
+Cohesion: 0.24
+Nodes (3): Terminal, Строчный режим печатал escape-последовательности; исправлено Terminal.safe(), Тексты других пользователей очищаются от escape-последовательностей
 
 ### Community 82 - "State"
 Cohesion: 0.33
 Nodes (6): State, CLOSED, CONNECTING, OFFLINE, ONLINE, SIGNED_OUT
 
-### Community 83 - "LanAddresses"
-Cohesion: 0.17
-Nodes (5): LanAddresses, LanAddress, Scan, LanAddresses существует дважды (server и client-core), LanAddresses
+### Community 83 - "ChatController"
+Cohesion: 0.33
+Nodes (8): Заголовок Authorization: Bearer <токен> для всех эндпоинтов, кроме первых трёх, GET /api/chats — чаты пользователя, самый активный первым, GET /api/chats/{id}/messages (limit, before, after) — история чата, GET /api/me — пользователь токена и его текущая роль (проверка сессии при переподключении), POST /api/chats — открыть личный чат или создать группу, POST /api/chats/{id}/members — добавить участника в группу, POST /api/chats/{id}/read — отметка прочтения (204), не движется назад, ChatController
 
 ### Community 84 - ".showMessages"
 Cohesion: 0.23
 Nodes (3): Messenger.Listener, MessageCell, Row
 
-### Community 86 - "Delivery"
-Cohesion: 0.50
-Nodes (4): Delivery, DELIVERED, FAILED, SENDING
+### Community 86 - "list"
+Cohesion: 0.08
+Nodes (6): Delivery, DELIVERED, FAILED, SENDING, ChatKinds, Roles
 
-### Community 88 - "ServerDiscovery"
-Cohesion: 0.21
-Nodes (10): ServerDiscovery, InterfaceReport, Result, ServerDiscoveryTest, ./gradlew :client-core:mdnsTest: реклама фейкового сервера и поиск на всех интерфейсах, record DiscoveredServer(..., foundBy: mdns/probe/sweep); слияние по serverId, joint-tui --discover — что mDNS находит на каждом интерфейсе, Уровень 4. mDNS: ./gradlew :client-core:mdnsTest — реальный multicast; сейчас падает на машине разработчика (+2 more)
+### Community 87 - "PeopleSheet"
+Cohesion: 0.29
+Nodes (4): PeopleSheet, PersonCell, StringConverter<>, JavaFX: роль под именем, окно «Люди и роли», у гостя скрыты кнопки и отключён ввод в общем чате
 
 ### Community 89 - "BuildInfo"
-Cohesion: 0.11
-Nodes (6): DesktopLauncher, BuildInfo, BuildInfoTest, JointServerApplication, ServerInfoController, REST с Bearer: /api/server, /api/me, /api/users, /api/chats…, /api/auth/logout
+Cohesion: 0.13
+Nodes (4): DesktopLauncher, BuildInfo, BuildInfoTest, JointServerApplication
+
+### Community 91 - "AuthClient"
+Cohesion: 0.14
+Nodes (7): AuthClient, Messenger.Listener, POST /api/auth/login — вход, возвращает новый токен, POST /api/auth/register — регистрация (201), возвращает токен, AuthRequest, AuthResponse, AuthApiTest
 
 ### Community 92 - "Скрипт joint-server.sh"
 Cohesion: 0.60
@@ -483,33 +490,41 @@ Nodes (5): check_discovery(), prepare_server_args(), print_addresses(), running_
 Cohesion: 0.33
 Nodes (5): linter, profile, name, projectJDK, version
 
-### Community 95 - "TUI: фокус"
-Cohesion: 0.50
-Nodes (4): Focus, CHATS, HISTORY, INPUT
+### Community 95 - "MigrationTest"
+Cohesion: 0.25
+Nodes (5): MigrationTest, Новые тесты: ChatApiTest, ChatPermissionTest, MigrationTest, MessengerIntegrationTest, ClientStoreTest, MessagesTest; guiTest без дисплея (Monocle), MigrationTest: схемы 1 и 2 обновляются до 3 — PASS, Миграция V3__roles.sql: users.role, самый старый аккаунт — владелец, уникальный индекс владельца, Про вашу базу: владельцем станет самый старый аккаунт; передача роли через sqlite3
 
 ### Community 96 - "Скрипт mdns-host-check"
 Cohesion: 0.83
 Nodes (3): run(), section(), mdns-host-check.sh script
 
+### Community 110 - "LoginView"
+Cohesion: 0.38
+Nodes (3): LoginView, Десктоп-клиент: адрес localhost:8080 → Connect, регистрация (первый — владелец), #general, Enter отправляет, JavaFX-клиент переписан: выбор сервера, вход, список чатов, пузыри, новые окна, joint.css, тёмная тема
+
+### Community 111 - "P1. Если останется время"
+Cohesion: 0.29
+Nodes (7): E2EE личных чатов (X25519 + AES-GCM), сначала модель угроз; не путать с TLS, P1. Если останется время, Уведомления от CI, Сквозное шифрование личных чатов, Комментарии у карточек, права на уровне досок, Поиск по истории, Отправка файлов
+
 ## Knowledge Gaps
-- **140 isolated node(s):** `CHATS`, `HISTORY`, `INPUT`, `HOME`, `CLOSED` (+135 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 433 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **140 isolated node(s):** `LOG_IN_AGAIN`, `QUIT`, `CANNOT_LISTEN`, `ERROR`, `NOT_RECEIVED` (+135 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 432 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **28 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Messenger` connect `Messenger в client-core` to `VPN, прокси и маршруты`, `Правила для агентов`, `Доски задач: решения и контракты`, `Подводные камни (docs/plan/pitfalls.md)`, `Честное состояние и чаты`, `Серверные тесты и ошибки API`, `ScreenClient`, `Задание для Fable 5.2: развитие Joint`, `Пользователи и история`, `DTO и стек сервера`, `list`, `Messages`, `TUI: построчный клиент`, `JsonCodec`, `TUI: ChatView`, `Десктоп: MainView`, `REST: чаты и доставка`, `JVM HTTP/WebSocket`, `ServerAddress`, `База данных и соединения`, `Отправка и повтор сообщений`, `TUI: журнал`, `Отчёт этапа 6: TUI`, `Отчёт этапа 4 и ревью`, `VirtualScreen`, `README: устройство`, `ChatSummary`, `Этапы и карточки задач (docs/plan/stages.md)`, `State`, `Delivery`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+- **Why does `Messenger` connect `Messenger в client-core` to `VPN, прокси и маршруты`, `Подключение без настройки (D19–D25)`, `DesktopUiTest`, `Правила для агентов`, `Доски задач: решения и контракты`, `Подводные камни (docs/plan/pitfalls.md)`, `Честное состояние и чаты`, `Серверные тесты и ошибки API`, `ScreenClient`, `ChatSummary`, `Пользователи и история`, `ChatView`, `server`, `ScreenClient.java`, `Messages`, `TUI: построчный клиент`, `.get`, `REST: чаты и доставка`, `JointApi`, `Отчёт этапа 5: роли`, `Отправка и повтор сообщений`, `TUI: журнал`, `Отчёт этапа 6: TUI`, `Отчёт этапа 4 и ревью`, `README: устройство`, `.submit`, `ServerAddress`, `Этапы и карточки задач (docs/plan/stages.md)`, `Disconnect`, `State`, `list`, `AuthClient`?**
+  _High betweenness centrality (0.091) - this node is a cross-community bridge._
 - **Are the 4 inferred relationships involving `Подводные камни (docs/plan/pitfalls.md)` (e.g. with `Состояние: git status, базовая проверка ./gradlew build; чужие изменения не трогать (E8)` and `Проверка: команды «Приёмка», мутационная проверка прав (S4), снимки интерфейса (U10)`) actually correct?**
   _`Подводные камни (docs/plan/pitfalls.md)` has 4 INFERRED edges - model-reasoned connections that need verification._
-- **What connects `CHATS`, `HISTORY`, `INPUT` to the rest of the system?**
+- **What connects `LOG_IN_AGAIN`, `QUIT`, `CANNOT_LISTEN` to the rest of the system?**
   _140 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `VPN, прокси и маршруты` be split into smaller, more focused modules?**
-  _Cohesion score 0.03136507936507937 - nodes in this community are weakly interconnected._
-- **Why does `ServerAddress` connect `ServerAddress` to `VPN, прокси и маршруты`, `DesktopUiTest`, `Серверные тесты и ошибки API`, `ScreenClient`, `ClientStore`, `Messenger в client-core`, `list`, `Messages`, `TUI: построчный клиент`, `TUI: ChatView`, `Десктоп: окна и листы`, `docs/mdns-docker-check.md`, `org.junit.jupiter.api.Test`, `Отправка и повтор сообщений`, `client-desktop`, `Отчёт этапа 4 и ревью`, `VirtualScreen`, `Тесты ChatConnection`, `Ui`, `Тестовый WebSocket-сервер`, `Отчёт этапа 1 и проверка`, `Десктоп: выбор сервера`, `ServerDiscovery`?**
-  _High betweenness centrality (0.068) - this node is a cross-community bridge._
+  _Cohesion score 0.034960193838698514 - nodes in this community are weakly interconnected._
+- **Why does `ServerAddress` connect `ServerAddress` to `VPN, прокси и маршруты`, `DesktopUiTest`, `Правила для агентов`, `Серверные тесты и ошибки API`, `ScreenClient`, `ClientStore`, `Messenger в client-core`, `ScreenClient.java`, `TUI: построчный клиент`, `Десктоп: окна и листы`, `JointApi`, `docs/mdns-docker-check.md`, `org.junit.jupiter.api.Test`, `Отправка и повтор сообщений`, `Отчёт этапа 4 и ревью`, `.open`, `Тестовый WebSocket-сервер`, `Отчёт этапа 1 и проверка`, `.messagesAndUsersSurviveRestart`, `Десктоп: выбор сервера`, `list`, `DesktopUiTest.java`, `AuthClient`?**
+  _High betweenness centrality (0.057) - this node is a cross-community bridge._
 - **Should `Подключение без настройки (D19–D25)` be split into smaller, more focused modules?**
-  _Cohesion score 0.043697094486387554 - nodes in this community are weakly interconnected._
-- **Why does `Этапы и карточки задач (docs/plan/stages.md)` connect `Этапы и карточки задач (docs/plan/stages.md)` to `VPN, прокси и маршруты`, `Подключение без настройки (D19–D25)`, `Правила для агентов`, `Доски задач: решения и контракты`, `Подводные камни (docs/plan/pitfalls.md)`, `Этап 15. Вложения и Git`, `🗺️ Карта проекта Joint`, `Задание для Fable 5.2: развитие Joint`, `Отправка и повтор сообщений`, `План ВКР v2: автономная система для команд разработчиков`, `client-desktop`, `DTO и стек сервера`?**
-  _High betweenness centrality (0.058) - this node is a cross-community bridge._
+  _Cohesion score 0.042465471036899606 - nodes in this community are weakly interconnected._
+- **Why does `ScreenClient` connect `ScreenClient` to `Серверные тесты и ошибки API`, `TUI: отрисовка Canvas`, `ClientStore`, `Messenger в client-core`, `ChatView`, `TUI: журнал`, `client-desktop`, `ScreenClient.java`, `Messages`, `VirtualScreen`, `docs/testing.md`, `Отчёт этапа 6: TUI`, `ServerView`, `.get`?**
+  _High betweenness centrality (0.050) - this node is a cross-community bridge._
