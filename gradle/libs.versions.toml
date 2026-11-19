@@ -38,6 +38,9 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc" }
 
 # Shared libraries (protocol, client-core)
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+# The annotations have their own version line (2.21 for databind 2.21.x): the version databind already
+# brings in. protocol exposes them (api), because its records carry @JsonProperty (decision D7).
+jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version = "2.21" }
 jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
 jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }

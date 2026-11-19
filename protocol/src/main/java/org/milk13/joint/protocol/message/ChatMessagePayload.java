@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.message;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 
 /**
@@ -14,7 +15,12 @@ import java.time.Instant;
  * @param messageId grows with every message stored on the server, in every chat: gives the order
  * @param chatId    the chat the message belongs to
  */
-public record ChatMessagePayload(Long messageId, Long chatId, String author, String text, Instant sentAt)
+public record ChatMessagePayload(
+        @JsonProperty("messageId") Long messageId,
+        @JsonProperty("chatId") Long chatId,
+        @JsonProperty("author") String author,
+        @JsonProperty("text") String text,
+        @JsonProperty("sentAt") Instant sentAt)
         implements Payload {
 
     /** Creates the payload a client sends: the server fills in the remaining fields. */

@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 
@@ -21,9 +22,17 @@ import org.milk13.joint.protocol.message.ChatMessagePayload;
  * @param unreadCount       messages of other users that are newer than {@code lastReadMessageId}
  * @param lastReadMessageId id of the newest message this user has marked as read (0 = none)
  */
-public record ChatSummary(long id, String kind, String title, String peer, String owner, List<String> members,
-                          int memberCount, ChatMessagePayload lastMessage, int unreadCount,
-                          long lastReadMessageId) {
+public record ChatSummary(
+        @JsonProperty("id") long id,
+        @JsonProperty("kind") String kind,
+        @JsonProperty("title") String title,
+        @JsonProperty("peer") String peer,
+        @JsonProperty("owner") String owner,
+        @JsonProperty("members") List<String> members,
+        @JsonProperty("memberCount") int memberCount,
+        @JsonProperty("lastMessage") ChatMessagePayload lastMessage,
+        @JsonProperty("unreadCount") int unreadCount,
+        @JsonProperty("lastReadMessageId") long lastReadMessageId) {
 
     public ChatSummary {
         members = members == null ? List.of() : List.copyOf(members);

@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.milk13.joint.protocol.ChatKinds;
 
@@ -11,7 +12,11 @@ import org.milk13.joint.protocol.ChatKinds;
  * @param title    group: the title
  * @param members  group: users to add besides the creator (may be empty or missing)
  */
-public record CreateChatRequest(String kind, String username, String title, List<String> members) {
+public record CreateChatRequest(
+        @JsonProperty("kind") String kind,
+        @JsonProperty("username") String username,
+        @JsonProperty("title") String title,
+        @JsonProperty("members") List<String> members) {
 
     /** Opens the direct chat with a user; if it exists already, the server returns that one. */
     public static CreateChatRequest direct(String username) {

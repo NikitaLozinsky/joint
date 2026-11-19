@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.message;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.milk13.joint.protocol.api.UserSummary;
 
 /**
@@ -7,5 +8,5 @@ import org.milk13.joint.protocol.api.UserSummary;
  * role. Carries the user as they are now; the client adjusts what it offers (a guest, for
  * example, cannot write to the general chat).
  */
-public record UserUpdatedPayload(UserSummary user) implements Payload {
+public record UserUpdatedPayload(@JsonProperty("user") UserSummary user) implements Payload {
 }

@@ -22,6 +22,8 @@ animalsniffer {
 
 dependencies {
     signature(libs.android.api.signature) { artifact { type = "signature" } }
+    // The records carry @JsonProperty (D7); modules that compile against them need the annotations.
+    api(libs.jackson.annotations)
     implementation(libs.jackson.databind)
     implementation(libs.jackson.datatype.jsr310)
 
