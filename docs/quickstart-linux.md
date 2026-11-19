@@ -98,13 +98,25 @@ Choose **Joint** in the application menu (or run `joint`).
    write a message (Enter sends, Shift+Enter starts a new line).
 
 The language follows your system (Russian or English); the button next to your name opens the
-settings: language, dark theme, **Log out**. Closing the window keeps the session: the next
-start opens your chats without asking for the password.
+settings: language, dark theme, **Switch account**, **Log out**. Closing the window keeps the
+session: the next start opens your chats without asking for the password.
+
+### Several accounts and switching between them
+
+Every login is saved as an account. Log in a second time (for example **Settings → Switch
+account → Other account**, then register `carol`) and the next start shows both:
+"Joint Server · alice" and "Joint Server · carol". Choose one and press **Log in**: no
+password is asked. **Remove** forgets an account on this computer; **Other server** adds an
+account on another server. **Log out** removes only the account you are in; the others stay.
+In the terminal client the same list appears at the start; in the chats F3 (or `/accounts` in
+the input field) opens it: ↑/↓ choose, Enter logs in, Del removes, Tab reaches **Other account**
+and **Other server**. In the line mode (`joint-tui --plain`), `/accounts` prints the numbered
+list and `/switch 2` changes to the second account.
 
 ## 4. Open the terminal client as a second user
 
-The terminal client would continue the session you have just saved (as `alice`). To be a
-second user on the same computer, give it its own settings directory:
+The terminal client would continue the account you have just saved (as `alice`). To be a
+second user at the same time on the same computer, give it its own settings directory:
 
 ```bash
 JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:8080
@@ -164,7 +176,8 @@ Register a second user: type `bob`, Tab, a password, Tab Tab (to **Register**), 
 | Ctrl+P | the people of the server and their roles; the owner and administrators change a role with Enter |
 | F2 | English / Russian at once (remembered) |
 | F1 | all keys and commands |
-| Ctrl+L | log out (asks first), here and on the server |
+| F3 | the saved accounts: change to another one without the password |
+| Ctrl+L | log out (asks first), here and on the server; only this account is removed |
 | Esc | leave; the next `joint-tui` continues the session without a password |
 
 The commands of the line mode also work in the input field: `/dm alice`,
@@ -240,7 +253,7 @@ To remove everything including the data, run this **instead of** the normal unin
 |---------|-------|
 | `joint-tui: command not found` | `~/.local/bin` is not in `PATH` (see step 1), or use `~/.local/bin/joint-tui` |
 | "answered, but not as a Joint server of this version" | the server is still the program of an earlier stage (it was started before the update): `joint-server stop`, `joint-server start`, or stop the server you started by hand and start the new one |
-| The client logs in as the wrong user | it continued the saved session: **Log out** (desktop) or Ctrl+L (terminal), or use another settings directory with `JOINT_CONFIG_DIR` |
+| The client logs in as the wrong user | it continued the saved account: **Settings → Switch account** (desktop) or F3 (terminal) and choose another one, or use another settings directory with `JOINT_CONFIG_DIR` |
 | The terminal client looks broken (lines out of place, boxes as other characters) | the terminal must use UTF-8 and a font with box-drawing characters; `joint-tui --plain` works everywhere. Some emoji are drawn one cell wide by some terminals and shift the rest of their line until the next redraw |
 | Ctrl+N and the other Ctrl keys do nothing with the Russian layout | most terminals send the Latin key anyway; if yours does not, switch the layout or use the commands (`/dm`, `/group`, ...), F1 lists them |
 | "I am not the owner of my own server" | the owner is the first account that was registered there (after an update: the oldest one). `/whoami` shows your role; log in with that account and give yourself `admin`. The ownership itself cannot be passed on yet |

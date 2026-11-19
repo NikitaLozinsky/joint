@@ -14,7 +14,7 @@ namespaces (virtual machines on one computer, sharing a virtual switch).
 | — | `./gradlew build` | 1 + 2 + 3; what CI runs on Linux and Windows | | ~75 s |
 | 4. Network: mDNS | `./gradlew :client-core:mdnsTest` | advertise and discover via real multicast on this machine's interfaces; on failure prints what happened per interface and a multicast self-test (where packets are lost). **Currently fails on the developer's machine** (host problem under investigation, see `status.md`) | multicast on a real interface | ~15 s |
 | 5. Network: simulated LAN | `./gradlew lanSimulation` | 3 machines (server, alice, bob) in network namespaces on a virtual switch: mDNS discovery, general and direct chat, server restart with automatic reconnect, pulled cable (heartbeat) | Linux, user namespaces, `ip`, `unshare`, `nsenter`; **no root** | ~85 s |
-| 6. UI | `./gradlew :client-desktop:guiTest` | real JavaFX views against the server JAR: server choice, register, general chat with a second user, direct chat with unread counter, new group, Russian and dark theme, server stop/restart, narrow window, saved session, log out; second scenario: own role, a guest's window, **People and roles**, an administrator changes a role; third scenario: the conversation opens at its end and follows new messages, reading the history is not interrupted; screenshots in `client-desktop/build/reports/gui-screenshots/` | nothing: JavaFX runs without a display ("Monocle"). Real windows: add `-Pjoint.gui.display` | ~25 s |
+| 6. UI | `./gradlew :client-desktop:guiTest` | real JavaFX views against the server JAR: server choice, register, general chat with a second user, direct chat with unread counter, new group, Russian and dark theme, server stop/restart, narrow window, saved session, log out; second scenario: own role, a guest's window, **People and roles**, an administrator changes a role; third scenario: the conversation opens at its end and follows new messages, reading the history is not interrupted; fourth scenario: two saved accounts, switching without the password, log out removes only one, a revoked account leads to the login with its name, the account and server screens at 420 px; screenshots in `client-desktop/build/reports/gui-screenshots/` | nothing: JavaFX runs without a display ("Monocle"). Real windows: add `-Pjoint.gui.display` | ~25 s |
 | 7. Installation | `./gradlew buildAndInstall`, then the steps of `quickstart-linux.md` | installed commands and menu entries, update, uninstall | Linux | manual |
 | 8. Platforms | see below | Windows build, Android emulator | VM / CI / emulator | later |
 
@@ -93,7 +93,7 @@ it changes nothing a test could see. It stays for its clearer error text.
 
 `ScreenClientTest` runs `ScreenClient` on Lanterna's virtual terminal (110 x 32): the test presses
 keys and reads the characters on the screen, with the same cell widths a real terminal uses.
-The other users act through the client library against the server JAR. Two scenarios:
+The other users act through the client library against the server JAR. Three scenarios:
 
 * English: register on the login screen; a message of another user at the left with the name
   in its frame, the user's own at the right with a check mark; a long text wrapped without
@@ -105,6 +105,12 @@ The other users act through the client library against the server JAR. Two scena
 * Russian: the server choice with a server used before; a user made a guest by the owner is
   told at once, the input field becomes read-only, new chats are refused; a narrow terminal
   shows one panel, Tab switches; a too small terminal shows a note; the help.
+* Saved accounts: two accounts on one server are listed at the start, the latest first; Enter
+  continues one without the password, F3 lists them again and changes to the other; Ctrl+L logs
+  out only that account (its token is refused by the server, the other one still works); an
+  account whose session was ended elsewhere leads to the login with its name filled in and the
+  cursor in the password field; `/accounts` opens the list, Del removes the last account and the
+  server choice follows.
 
 The screens are saved as text to `client-tui/build/reports/tui-screens/`.
 

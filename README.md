@@ -10,8 +10,9 @@ Current state: **messenger slice with roles**. A server with a general chat, dir
 groups, registration and login, roles (owner, administrator, member, guest) and permission
 checks on the server, unread counters and message history; a JavaFX desktop client and a
 terminal client (full screen: chat list, chat, input field; or line by line), both in English
-and Russian, both installable on Linux with one command. A
-session is remembered between starts, and a lost connection is re-established automatically.
+and Russian, both installable on Linux with one command. Several accounts (on one or more
+servers) are saved and switched without the password, and a lost connection is re-established
+automatically.
 Messages are stored in SQLite and survive a server restart and a server update. Task boards,
 Git integration, the Android client, TLS and end-to-end encryption are not implemented yet:
 see [`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
@@ -84,11 +85,13 @@ left, the open chat on the right (your messages at the right, the others' at the
 input field below it and the keys in the bottom line: Tab moves between the panels, Enter opens
 a chat or sends, Shift+Enter starts a new line in a message (Ghostty, kitty, Alacritty, foot,
 xterm; in other terminals Alt+Enter), Ctrl+N new direct chat, Ctrl+G new group, Ctrl+A add a member, Ctrl+P people
-and roles, Ctrl+L log out, F2 language, F1 all keys, Esc quit (the session is kept). Without a
+and roles, Ctrl+L log out, F3 saved accounts, F2 language, F1 all keys, Esc quit (the session is
+kept). Without a
 terminal (a pipe, a script), on Windows, with `TERM=dumb` or with `--plain` it works line by
 line; there `/help` lists the commands: `/chats`, `/open`, `/dm USER`,
 `/group TITLE USER ...`, `/add USER`, `/users`, `/whoami`, `/role USER admin|member|guest`,
-`/older`, `/reconnect`, `/lang en|ru`, `/logout`, `/quit` (they work in the full-screen input
+`/older`, `/reconnect`, `/lang en|ru`, `/accounts`, `/switch N`, `/logout`, `/quit` (they work
+in the full-screen input
 field too). In the desktop client the same functions are behind **New chat**, **New group**,
 **Add member**, **People and roles** and the settings button next to your name.
 
@@ -96,9 +99,24 @@ The first user who registers on a server is its owner; what each role may do is 
 [`docs/quickstart-linux.md`](docs/quickstart-linux.md), section 5, and exactly in
 [`docs/protocol.md`](docs/protocol.md), section 2.4.
 
-Both clients keep their settings and the last session in `~/.config/joint` (Windows:
-`%APPDATA%\Joint`); `JOINT_CONFIG_DIR` chooses another directory, for example to run a second
-user on the same computer: `JOINT_CONFIG_DIR=/tmp/second joint-tui localhost:8080`.
+### Saved accounts
+
+Every login is saved as an account ("server · user"; the password never). With one saved
+account a client starts straight in the chats; with several it shows the list of saved
+accounts: **Log in** continues the chosen one without the password, **Remove** forgets it (and
+ends its session on the server if it can be reached), **Other account** logs in with another
+user on the same server, **Other server** goes to the server choice. While chatting, switch with
+**Settings → Switch account** (desktop), F3 or `/accounts` (full-screen terminal), or
+`/accounts` and `/switch N` (line mode, which continues the account used last at the start).
+**Log out** removes only the current account. An account whose session has ended (expired after
+30 days, or ended on the server) leads to the login with the server and the user name filled in.
+
+Both clients keep their settings, servers and accounts in `~/.config/joint` (Windows:
+`%APPDATA%\Joint`): `settings.json`, `servers.json` and `accounts.json`. The files of earlier
+versions (`settings.json` with servers, `session.json`) are taken over automatically at the first
+start; the old ones are kept as `session.json.bak` and `settings.json.bak`.
+`JOINT_CONFIG_DIR` chooses another directory, for example for a completely separate set of
+accounts: `JOINT_CONFIG_DIR=/tmp/second joint-tui localhost:8080`.
 
 The server JAR: `./gradlew :server:bootJar`, then
 `java -jar server/build/libs/joint-server.jar`.
@@ -152,9 +170,10 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
   stages, see [`docs/roadmap.md`](docs/roadmap.md).
 * Texts of other users (messages, names, chat titles) are cleaned before the terminal client
   prints them: they cannot send escape sequences to the terminal.
-* A client saves its session token (never the password) in `~/.config/joint/session.json`,
-  readable by the user's account only. Other programs of the same user can read it, as with SSH
-  keys. **Log out** deletes the file and revokes the token on the server.
+* A client saves the session tokens of its accounts (never the passwords) in
+  `~/.config/joint/accounts.json`, readable by the user's account only (`rw-------`). Other
+  programs of the same user can read it, as with SSH keys. **Log out** removes that account
+  from the file and revokes its token on the server; the other accounts stay.
 * Before a newer server changes the database schema, it saves a copy of the database in
   `<data-dir>/backups/`.
 
