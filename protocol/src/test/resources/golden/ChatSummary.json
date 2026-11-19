@@ -1,0 +1,1 @@
+{"id":7,"kind":"group","title":"Backend","peer":"bob","owner":"alice","members":["alice","bob","carol"],"memberCount":3,"lastMessage":{"messageId":42,"chatId":7,"author":"bob","text":"Deployed","sentAt":"2026-11-17T10:05:00Z"},"unreadCount":2,"lastReadMessageId":40}
