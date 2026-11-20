@@ -84,6 +84,15 @@ final class Ui {
         return DARK.equals(store.settings().theme());
     }
 
+    /** The user asked for less animation (settings); transitions are then skipped. */
+    boolean lessMotion() {
+        return store.settings().lessMotion();
+    }
+
+    void setLessMotion(boolean less) {
+        store.saveSettings(store.settings().withLessMotion(less));
+    }
+
     void setDark(boolean dark, Scene scene) {
         store.saveSettings(store.settings().withTheme(dark ? DARK : LIGHT));
         applyTheme(scene);

@@ -34,7 +34,7 @@ import org.milk13.joint.protocol.ProtocolException;
  * directory (version 2 of the format, decision D10 of docs/plan):
  *
  * <ul>
- *   <li>{@code settings.json}: language and colour theme;</li>
+ *   <li>{@code settings.json}: language, colour theme and amount of animation;</li>
  *   <li>{@code servers.json}: the servers used, each with an id, address, scheme and, for later
  *       stages, the certificate fingerprint and the route (only stored for now);</li>
  *   <li>{@code accounts.json}: the saved accounts, several per server possible: server id, user
@@ -165,24 +165,37 @@ public final class ClientStore {
     /**
      * @param language {@code "system"}, {@code "en"} or {@code "ru"}
      * @param theme    {@code "system"}, {@code "light"} or {@code "dark"}
+     * @param motion   {@code "full"} or {@code "less"} (transitions are switched off); missing in
+     *                 files written before version 0.9.3, which means {@code "full"}
      */
-    public record Settings(String language, String theme) {
+    public record Settings(String language, String theme, String motion) {
+
+        public static final String LESS_MOTION = "less";
 
         public Settings {
             language = language == null ? SYSTEM : language;
             theme = theme == null ? SYSTEM : theme;
+            motion = LESS_MOTION.equals(motion) ? LESS_MOTION : "full";
         }
 
         public static Settings defaults() {
-            return new Settings(SYSTEM, SYSTEM);
+            return new Settings(SYSTEM, SYSTEM, null);
         }
 
         public Settings withLanguage(String newLanguage) {
-            return new Settings(newLanguage, theme);
+            return new Settings(newLanguage, theme, motion);
         }
 
         public Settings withTheme(String newTheme) {
-            return new Settings(language, newTheme);
+            return new Settings(language, newTheme, motion);
+        }
+
+        public Settings withLessMotion(boolean less) {
+            return new Settings(language, theme, less ? LESS_MOTION : null);
+        }
+
+        public boolean lessMotion() {
+            return LESS_MOTION.equals(motion);
         }
     }
 

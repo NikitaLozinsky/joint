@@ -53,6 +53,7 @@ dependencies {
 // process. Not part of `build`: it takes half a minute and starts a server.
 //     ./gradlew :client-desktop:guiTest                         without a display (JavaFX "Monocle")
 //     ./gradlew :client-desktop:guiTest -Pjoint.gui.display     in real windows on your display
+//     ./gradlew :client-desktop:guiTest -Pjoint.gui.motion      with the transitions on (U9: off by default)
 // Screenshots of every step: client-desktop/build/reports/gui-screenshots/
 tasks.register<Test>("guiTest") {
     group = "verification"
@@ -65,8 +66,10 @@ tasks.register<Test>("guiTest") {
     val jar = serverJar
     val screenshotDir = layout.buildDirectory.dir("reports/gui-screenshots")
     val onDisplay = providers.gradleProperty("joint.gui.display").isPresent
+    val withMotion = providers.gradleProperty("joint.gui.motion").isPresent
     jvmArgumentProviders.add(CommandLineArgumentProvider {
-        val arguments = mutableListOf("-Djoint.serverJar=${jar.singleFile}", "-Djoint.screenshotDir=${screenshotDir.get().asFile}")
+        val arguments = mutableListOf("-Djoint.serverJar=${jar.singleFile}", "-Djoint.screenshotDir=${screenshotDir.get().asFile}",
+            "-Djoint.gui.motion=$withMotion")
         if (!onDisplay) {
             // No windows on any screen: JavaFX draws into memory, the test still takes screenshots.
             arguments += listOf("-Dglass.platform=Monocle", "-Dmonocle.platform=Headless", "-Dprism.order=sw",

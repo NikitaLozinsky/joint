@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
@@ -128,7 +129,8 @@ final class MainView extends StackPane {
     // Built by build(); rebuilt when the language changes.
     private VBox sidebar;
     private BorderPane conversation;
-    private VBox nothingSelected;
+    private StackPane nothingSelected;
+    private Animation statePulse;
     private ListView<ChatSummary> chatList;
     private TextField chatFilter;
     private Label chatListPlaceholder;
@@ -424,7 +426,7 @@ final class MainView extends StackPane {
         return pane;
     }
 
-    private VBox buildNothingSelected() {
+    private StackPane buildNothingSelected() {
         Label hint = new Label(ui.t("chat.select"));
         hint.setId("nothingSelected");
         hint.getStyleClass().add("muted");
@@ -432,7 +434,7 @@ final class MainView extends StackPane {
         VBox box = new VBox(16, Branding.logoView(170), hint);
         box.setAlignment(Pos.CENTER);
         box.setPadding(new Insets(24));
-        return box;
+        return new StackPane(Motion.aurora(ui.lessMotion()), box);
     }
 
     private Button iconButton(String id, String icon, String tooltip) {
@@ -479,6 +481,8 @@ final class MainView extends StackPane {
         boolean online = state == State.ONLINE;
         stateDot.getStyleClass().removeAll("online", "offline");
         stateDot.getStyleClass().add(online ? "online" : state == State.OFFLINE ? "offline" : "connecting");
+        Motion.stop(statePulse, stateDot);
+        statePulse = online || state == State.OFFLINE ? null : Motion.pulse(stateDot, ui.lessMotion());
         stateLabel.setText(ui.t(online ? "state.online" : state == State.OFFLINE ? "state.offline" : "state.connecting"));
         showComposer();
         showBanner();
@@ -869,11 +873,24 @@ final class MainView extends StackPane {
         StackPane.setAlignment(sheet, Pos.CENTER);
         overlay.getChildren().setAll(shade, sheet);
         overlay.setVisible(true);
+        Motion.sheetIn(shade, sheet, ui.lessMotion());
     }
 
     void closeSheet() {
-        overlay.getChildren().clear();
-        overlay.setVisible(false);
+        List<Node> closing = List.copyOf(overlay.getChildren());
+        overlay.setMouseTransparent(true);
+        Motion.fadeOut(overlay, ui.lessMotion(), () -> {
+            overlay.setOpacity(1);
+            overlay.setMouseTransparent(false);
+            if (overlay.getChildren().equals(closing)) { // no other sheet was opened meanwhile
+                overlay.getChildren().clear();
+                overlay.setVisible(false);
+            }
+        });
+    }
+
+    void motionChanged(boolean less) {
+        ui.setLessMotion(less);
     }
 
     /** The language was changed in the settings: every text is created again. */
@@ -903,8 +920,9 @@ final class MainView extends StackPane {
         }
         toast.setText(text);
         toast.setVisible(true);
+        Motion.rise(toast, ui.lessMotion());
         PauseTransition hide = new PauseTransition(Duration.seconds(5));
-        hide.setOnFinished(event -> toast.setVisible(false));
+        hide.setOnFinished(event -> Motion.fadeOut(toast, ui.lessMotion(), () -> toast.setVisible(false)));
         hide.play();
     }
 

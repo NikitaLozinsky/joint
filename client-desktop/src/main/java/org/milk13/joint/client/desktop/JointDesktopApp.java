@@ -87,6 +87,7 @@ public class JointDesktopApp extends Application {
     private void show(Parent view) {
         scene.setRoot(view);
         ui.applyTheme(scene);
+        Motion.rise(view, ui.lessMotion());
     }
 
     private void showServers() {

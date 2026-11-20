@@ -40,12 +40,14 @@ class ClientStoreTest {
         assertThat(store.servers()).isEmpty();
         assertThat(store.directory()).as("reading creates nothing").doesNotExist();
 
-        store.saveSettings(store.settings().withLanguage("ru").withTheme("dark"));
+        assertThat(store.settings().lessMotion()).as("animation is on by default").isFalse();
+        store.saveSettings(store.settings().withLanguage("ru").withTheme("dark").withLessMotion(true));
         Profile saved = store.saveAccount(LAB, "alice", "secret-token", LATER);
 
         ClientStore reopened = new ClientStore(store.directory());
         assertThat(reopened.settings().language()).isEqualTo("ru");
         assertThat(reopened.settings().theme()).isEqualTo("dark");
+        assertThat(reopened.settings().lessMotion()).isTrue();
         Profile last = reopened.lastAccount().orElseThrow();
         assertThat(last).isEqualTo(saved);
         assertThat(last.address()).isEqualTo(LAB);

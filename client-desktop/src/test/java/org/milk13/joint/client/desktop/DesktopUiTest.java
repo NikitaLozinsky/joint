@@ -108,7 +108,7 @@ class DesktopUiTest {
     void registerChatInDirectChatsAndGroupsReconnectAndLogOut() throws Exception {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, dataDir);
-        ClientStore store = new ClientStore(configDir);
+        ClientStore store = quiet(new ClientStore(configDir));
         JointDesktopApp app = new JointDesktopApp(store);
         Stage stage = open(app);
         JointDesktopApp secondRun = null;
@@ -265,6 +265,18 @@ class DesktopUiTest {
                 ((CheckBox) node(app, "darkTheme")).setSelected(true);
                 return null;
             });
+            // The switch for less animation shows the saved choice and saves a new one.
+            boolean less = store.settings().lessMotion();
+            assertThat(onFx(() -> ((CheckBox) node(app, "lessMotion")).isSelected())).isEqualTo(less);
+            onFx(() -> {
+                ((CheckBox) node(app, "lessMotion")).setSelected(!less);
+                return null;
+            });
+            assertThat(store.settings().lessMotion()).isEqualTo(!less);
+            onFx(() -> {
+                ((CheckBox) node(app, "lessMotion")).setSelected(less);
+                return null;
+            });
             assertThat(onFx(() -> label(app, "settingsVersion").getText())).startsWith(BuildInfo.current().version() + " · сборка ");
             onFx(() -> {
                 button(app, "closeSettings").fire();
@@ -383,7 +395,7 @@ class DesktopUiTest {
         JointApi boss = new JointApi(transport, address, bossToken);
         new AuthClient(transport, address).register("newbie", "password-1");
         long general = boss.chats().stream().filter(chat -> ChatKinds.GENERAL.equals(chat.kind())).findFirst().orElseThrow().id();
-        JointDesktopApp app = new JointDesktopApp(new ClientStore(roleConfig));
+        JointDesktopApp app = new JointDesktopApp(quiet(new ClientStore(roleConfig)));
         Stage stage = open(app);
         try {
             waitUntil(app, "search finished", () -> !button(app, "searchAgain").isDisabled());
@@ -499,7 +511,7 @@ class DesktopUiTest {
         // More than one page of history (50), so that an "earlier messages" link is shown too.
         int written = ProtocolConstants.DEFAULT_HISTORY_PAGE + 12;
         BlockingQueue<ChatMessagePayload> chatterReceived = new LinkedBlockingQueue<>();
-        JointDesktopApp app = new JointDesktopApp(new ClientStore(scrollConfig));
+        JointDesktopApp app = new JointDesktopApp(quiet(new ClientStore(scrollConfig)));
         Stage stage = open(app);
         try (ChatConnection other = ChatConnection.open(transport, address, chatterToken, new Collecting(chatterReceived))) {
             for (int i = 1; i <= written; i++) {
@@ -634,7 +646,7 @@ class DesktopUiTest {
         ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
         JdkTransport transport = new JdkTransport();
         // Two accounts on one server, saved by earlier logins on this computer (bob the latest).
-        ClientStore store = new ClientStore(accountsConfig, new TickingClock());
+        ClientStore store = quiet(new ClientStore(accountsConfig, new TickingClock()));
         var alice = new AuthClient(transport, address).register("alice", "password-1");
         store.saveAccount(address, alice.username(), alice.token(), alice.expiresAt());
         var bob = new AuthClient(transport, address).register("bob", "password-2");
@@ -1178,6 +1190,14 @@ class DesktopUiTest {
             });
             throw e;
         }
+    }
+
+    /** Transitions off (U9), unless the run asked for them: {@code -Pjoint.gui.motion}. */
+    private static ClientStore quiet(ClientStore store) {
+        if (!Boolean.getBoolean("joint.gui.motion")) {
+            store.saveSettings(store.settings().withLessMotion(true));
+        }
+        return store;
     }
 
     private static void screenshot(JointDesktopApp app, String name) throws Exception {

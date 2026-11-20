@@ -26,6 +26,8 @@
     -joint-glow: rgba(124, 58, 237, 0.28);
     -joint-input: #FFFFFF;
     -joint-input-border: #D5CEE8;
+    -joint-aurora-1: rgba(124, 58, 237, 0.13);
+    -joint-aurora-2: rgba(219, 39, 119, 0.08);
 
     /* The standard controls (Modena) derive their colours from these. */
     -fx-base: #EEE9FA;
@@ -63,6 +65,8 @@
     -joint-glow: rgba(189, 147, 249, 0.38);
     -joint-input: #0E0D15;
     -joint-input-border: #312D47;
+    -joint-aurora-1: rgba(189, 147, 249, 0.22);
+    -joint-aurora-2: rgba(255, 121, 198, 0.14);
 
     -fx-base: #1C1A29;
 }
@@ -363,6 +367,10 @@
     -fx-background-color: -joint-good;
 }
 
+.dot.connecting {
+    -fx-background-color: -joint-accent-2;
+}
+
 .dot.offline {
     -fx-background-color: -joint-bad;
 }
@@ -430,4 +438,14 @@
     -fx-border-radius: 16;
     -fx-padding: 22;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 30, 0, 0, 8);
+}
+
+/* --- aurora: soft spots of colour drifting behind the start card (Motion.aurora) --------------- */
+
+.aurora-1 {
+    -fx-fill: radial-gradient(center 50% 50%, radius 50%, -joint-aurora-1 0%, transparent 100%);
+}
+
+.aurora-2 {
+    -fx-fill: radial-gradient(center 50% 50%, radius 50%, -joint-aurora-2 0%, transparent 100%);
 }

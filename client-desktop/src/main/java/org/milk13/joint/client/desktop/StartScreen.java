@@ -32,7 +32,9 @@ final class StartScreen {
         StackPane.setAlignment(version, Pos.BOTTOM_RIGHT);
         StackPane.setMargin(version, new Insets(8, 14, 8, 14));
         pane.setPadding(new Insets(20));
-        pane.getChildren().setAll(card, language, version);
+        Node aurora = Motion.aurora(ui.lessMotion());
+        StackPane.setMargin(aurora, new Insets(-20)); // to the edges of the window, past the padding
+        pane.getChildren().setAll(aurora, card, language, version);
     }
 
     /** "System language", English or Russian; the choice is saved and the screen is rebuilt. */

@@ -37,6 +37,11 @@ final class SettingsSheet extends VBox {
         dark.setSelected(ui.isDark());
         dark.selectedProperty().addListener((observable, before, selected) -> main.themeChanged(selected));
 
+        CheckBox lessMotion = new CheckBox(ui.t("settings.lessMotion"));
+        lessMotion.setId("lessMotion");
+        lessMotion.setSelected(ui.lessMotion());
+        lessMotion.selectedProperty().addListener((observable, before, selected) -> main.motionChanged(selected));
+
         Label accountLabel = new Label(ui.t("settings.account"));
         accountLabel.getStyleClass().add("heading");
         Label account = new Label(ui.t("settings.accountLine", main.username(), main.server()));
@@ -66,7 +71,7 @@ final class SettingsSheet extends VBox {
         Region gap = new Region();
         HBox.setHgrow(gap, Priority.ALWAYS);
 
-        getChildren().addAll(title, languageRow, dark, new VBox(4, accountLabel, account, hint),
+        getChildren().addAll(title, languageRow, dark, lessMotion, new VBox(4, accountLabel, account, hint),
                 new VBox(4, versionLabel, version),
                 new HBox(8, logout, switchAccount, gap, close));
     }
