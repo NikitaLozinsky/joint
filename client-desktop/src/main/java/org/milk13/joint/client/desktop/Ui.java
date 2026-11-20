@@ -30,6 +30,7 @@ final class Ui {
     static final String TITLE = "Joint " + BuildInfo.current().version();
 
     static final String DARK = "dark";
+    private static boolean FONTS_LOADED;
     static final String LIGHT = "light";
 
     // Simple vector icons on a 24 x 24 grid (shapes after the Material icons).
@@ -45,7 +46,7 @@ final class Ui {
 
     /** Background colours of avatars; a name always gets the same one. */
     private static final String[] AVATAR_COLOURS = {
-            "#E8650A", "#B5541A", "#8C5A3C", "#C2410C", "#A16207", "#4D7C0F", "#0F766E", "#1D4ED8", "#7E22CE", "#BE185D"};
+            "#7C3AED", "#6D28D9", "#A21CAF", "#BE185D", "#C2410C", "#A16207", "#15803D", "#0F766E", "#1D4ED8", "#4338CA"};
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("dd.MM");
@@ -89,6 +90,12 @@ final class Ui {
     }
 
     void applyTheme(Scene scene) {
+        if (!FONTS_LOADED) {
+            for (String file : new String[] {"JetBrainsMono-Regular.ttf", "JetBrainsMono-SemiBold.ttf", "JetBrainsMono-Bold.ttf"}) {
+                javafx.scene.text.Font.loadFont(Objects.requireNonNull(Ui.class.getResource("fonts/" + file)).toExternalForm(), 14);
+            }
+            FONTS_LOADED = true;
+        }
         String stylesheet = Objects.requireNonNull(Ui.class.getResource("joint.css")).toExternalForm();
         if (!scene.getStylesheets().contains(stylesheet)) {
             scene.getStylesheets().add(stylesheet);

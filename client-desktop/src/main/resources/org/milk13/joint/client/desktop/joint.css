@@ -1,28 +1,34 @@
 /*
- * The look of the Joint desktop client. Colours come from the Joint icon: cream, dark brown
- * and orange. Every colour is defined once as a named colour on .root; the dark theme
- * (.root.dark) only redefines those names.
+ * The look of the Joint desktop client: "Obsidian Lavender" (dark, default) and "Alabaster
+ * Violet" (light), the palette, font and shapes of the author's jrnl web app. Every colour is defined once
+ * as a named colour on .root; the dark theme (.root.dark) only redefines those names.
+ * The values are listed with their contrast in docs/design.md.
  */
 
 .root {
-    -joint-bg: #FBF6EE;
+    -joint-bg: #F8F7FC;
     -joint-surface: #FFFFFF;
-    -joint-surface-alt: #F6EADB;
-    -joint-border: #EADFCF;
-    -joint-text: #2E1A12;
-    -joint-muted: #8A7468;
-    -joint-accent: #E8650A;
-    -joint-accent-strong: #C95506;
+    -joint-surface-alt: #F2EEFC;
+    -joint-border: #E4DFF2;
+    -joint-text: #171429;
+    -joint-muted: #655F7F;
+    -joint-accent: #7C3AED;
+    -joint-accent-strong: #6D28D9;
     -joint-on-accent: #FFFFFF;
-    -joint-own: #FFE1C4;
+    -joint-own: #E6DBFC;
     -joint-other: #FFFFFF;
-    -joint-good: #2E9E5B;
-    -joint-bad: #C0392B;
-    -joint-notice: #FFF0D2;
-    -joint-shade: rgba(46, 26, 18, 0.45);
+    -joint-good: #15803D;
+    -joint-bad: #DC2626;
+    -joint-notice: #F3EFFE;
+    -joint-shade: rgba(23, 20, 41, 0.45);
+    -joint-accent-2: #DB2777;
+    -joint-accent-soft: rgba(124, 58, 237, 0.10);
+    -joint-glow: rgba(124, 58, 237, 0.28);
+    -joint-input: #FFFFFF;
+    -joint-input-border: #D5CEE8;
 
     /* The standard controls (Modena) derive their colours from these. */
-    -fx-base: #F1E5D5;
+    -fx-base: #EEE9FA;
     -fx-background: -joint-bg;
     -fx-control-inner-background: -joint-surface;
     -fx-accent: -joint-accent;
@@ -31,28 +37,34 @@
     -fx-selection-bar: -joint-surface-alt;
     -fx-selection-bar-non-focused: -joint-surface-alt;
 
+    -fx-font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
     -fx-font-size: 14px;
     -fx-background-color: -joint-bg;
 }
 
 .root.dark {
-    -joint-bg: #1D1511;
-    -joint-surface: #281E18;
-    -joint-surface-alt: #3A2B22;
-    -joint-border: #46352B;
-    -joint-text: #F6ECDF;
-    -joint-muted: #B8A496;
-    -joint-accent: #FF8A3D;
-    -joint-accent-strong: #FFA05E;
-    -joint-on-accent: #1D1511;
-    -joint-own: #6A3913;
-    -joint-other: #33261E;
-    -joint-good: #5CC98A;
-    -joint-bad: #FF7B6B;
-    -joint-notice: #4A3620;
+    -joint-bg: #0B0A10;
+    -joint-surface: #14131D;
+    -joint-surface-alt: #1F1C30;
+    -joint-border: #29263C;
+    -joint-text: #F4F2FF;
+    -joint-muted: #938FA8;
+    -joint-accent: #BD93F9;
+    -joint-accent-strong: #D0B0FF;
+    -joint-on-accent: #09080D;
+    -joint-own: #3A2B63;
+    -joint-other: #1C1A29;
+    -joint-good: #50FA7B;
+    -joint-bad: #FF5555;
+    -joint-notice: #1A162B;
     -joint-shade: rgba(0, 0, 0, 0.6);
+    -joint-accent-2: #FF79C6;
+    -joint-accent-soft: rgba(189, 147, 249, 0.14);
+    -joint-glow: rgba(189, 147, 249, 0.38);
+    -joint-input: #0E0D15;
+    -joint-input-border: #312D47;
 
-    -fx-base: #33261E;
+    -fx-base: #1C1A29;
 }
 
 .label {
@@ -88,7 +100,7 @@
 }
 
 .root.dark .logo-tile {
-    -fx-background-color: #FBF6EE;
+    -fx-background-color: #F4F2FF;
 }
 
 /* --- icons (vector shapes, so they look the same on every system) --------------------------- */
@@ -104,16 +116,16 @@
 /* --- buttons ---------------------------------------------------------------------------------- */
 
 .button {
-    -fx-background-color: -joint-surface-alt;
-    -fx-background-radius: 10;
-    -fx-background-insets: 0;
+    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-radius: 10, 9;
+    -fx-background-insets: 0, 1;
     -fx-text-fill: -joint-text;
     -fx-padding: 8 16 8 16;
     -fx-cursor: hand;
 }
 
 .button:hover {
-    -fx-background-color: -joint-border;
+    -fx-background-color: -joint-glow, -joint-surface-alt;
 }
 
 .button:focused {
@@ -123,22 +135,25 @@
 }
 
 .button.primary {
-    -fx-background-color: -joint-accent;
+    -fx-background-color: linear-gradient(to bottom right, -joint-accent, -joint-accent-2);
+    -fx-background-radius: 10;
+    -fx-background-insets: 0;
     -fx-text-fill: -joint-on-accent;
     -fx-font-weight: bold;
 }
 
 .button.primary:hover {
-    -fx-background-color: -joint-accent-strong;
+    -fx-background-color: linear-gradient(to bottom right, -joint-accent-strong, -joint-accent-2);
 }
 
 .button.ghost {
     -fx-background-color: transparent;
+    -fx-background-insets: 0;
     -fx-padding: 6;
 }
 
 .button.ghost:hover {
-    -fx-background-color: -joint-surface-alt;
+    -fx-background-color: -joint-accent-soft;
 }
 
 .button.danger {
@@ -158,7 +173,7 @@
 /* --- text input ------------------------------------------------------------------------------- */
 
 .text-field, .password-field, .text-area {
-    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-color: -joint-input-border, -joint-input;
     -fx-background-insets: 0, 1;
     -fx-background-radius: 10, 9;
     -fx-text-fill: -joint-text;
@@ -169,7 +184,8 @@
 }
 
 .text-field:focused, .password-field:focused, .text-area:focused {
-    -fx-background-color: -joint-accent, -joint-surface;
+    -fx-background-color: -joint-accent, -joint-input;
+    -fx-effect: dropshadow(gaussian, -joint-glow, 10, 0, 0, 0);
 }
 
 .text-area .content {
@@ -182,7 +198,7 @@
 }
 
 .choice-box {
-    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-color: -joint-input-border, -joint-input;
     -fx-background-insets: 0, 1;
     -fx-background-radius: 10, 9;
     -fx-padding: 3 6 3 6;
@@ -200,16 +216,18 @@
 
 .card {
     -fx-background-color: -joint-surface;
-    -fx-background-radius: 18;
+    -fx-background-radius: 16;
     -fx-border-color: -joint-border;
-    -fx-border-radius: 18;
+    -fx-border-radius: 16;
     -fx-padding: 28;
-    -fx-effect: dropshadow(gaussian, rgba(46, 26, 18, 0.12), 24, 0, 0, 6);
+    -fx-effect: dropshadow(gaussian, -joint-glow, 30, 0, 0, 8);
 }
 
 .notice {
     -fx-background-color: -joint-notice;
     -fx-background-radius: 10;
+    -fx-border-color: -joint-glow;
+    -fx-border-radius: 10;
     -fx-padding: 8 12 8 12;
 }
 
@@ -246,7 +264,9 @@
 }
 
 .list-view.rows .list-cell:filled:selected .row {
-    -fx-background-color: -joint-surface-alt;
+    /* An accent bar on the left; the soft layer is translucent, so it lies on the surface. */
+    -fx-background-color: -joint-accent, -joint-surface, -joint-accent-soft;
+    -fx-background-insets: 0, 0 0 0 3, 0 0 0 3;
 }
 
 .scroll-bar {
@@ -280,12 +300,13 @@
 }
 
 .sidebar-header {
+    -fx-background-color: linear-gradient(to bottom, -joint-accent-soft, transparent);
     -fx-padding: 14 12 10 14;
 }
 
 .conversation-header {
-    -fx-background-color: -joint-surface;
-    -fx-border-color: transparent transparent -joint-border transparent;
+    -fx-background-color: -joint-surface, linear-gradient(to right, -joint-accent-soft, transparent 70%);
+    -fx-border-color: transparent transparent -joint-glow transparent;
     -fx-padding: 10 14 10 14;
 }
 
@@ -297,6 +318,7 @@
 
 .banner {
     -fx-background-color: -joint-notice;
+    -fx-border-color: transparent transparent -joint-glow transparent;
     -fx-padding: 8 14 8 14;
 }
 
@@ -310,7 +332,7 @@
 }
 
 .badge {
-    -fx-background-color: -joint-accent;
+    -fx-background-color: linear-gradient(to bottom right, -joint-accent, -joint-accent-2);
     -fx-background-radius: 100;
     -fx-text-fill: -joint-on-accent;
     -fx-font-size: 12px;
@@ -320,9 +342,10 @@
 
 /* A short word in a rounded frame: the role of a user. */
 .chip {
-    -fx-background-color: -joint-surface-alt;
+    -fx-background-color: -joint-glow, -joint-accent-soft;
+    -fx-background-insets: 0, 1;
     -fx-background-radius: 100;
-    -fx-text-fill: -joint-text;
+    -fx-text-fill: -joint-accent;
     -fx-font-size: 12px;
     -fx-padding: 2 9 2 9;
 }
@@ -365,7 +388,8 @@
 .bubble.own {
     -fx-background-color: -joint-own;
     -fx-background-radius: 16 16 4 16;
-    -fx-border-color: transparent;
+    -fx-border-color: -joint-glow;
+    -fx-border-radius: 16 16 4 16;
 }
 
 .bubble.failed {
@@ -384,7 +408,8 @@
 }
 
 .day {
-    -fx-background-color: -joint-surface-alt;
+    -fx-background-color: -joint-border, -joint-surface;
+    -fx-background-insets: 0, 1;
     -fx-background-radius: 100;
     -fx-text-fill: -joint-muted;
     -fx-font-size: 12px;
@@ -400,7 +425,9 @@
 /* Not ".sheet": JavaFX uses that name inside every list, and the shadow would fall on all rows. */
 .overlay-sheet {
     -fx-background-color: -joint-surface;
-    -fx-background-radius: 18;
+    -fx-background-radius: 16;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 16;
     -fx-padding: 22;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 30, 0, 0, 8);
 }

@@ -24,7 +24,7 @@ or a measurement, not a description.
 
 ## Next stages, in order
 
-The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request).
+The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`).
 
 ### 1. Task boards (server, desktop, terminal): the next stage
 

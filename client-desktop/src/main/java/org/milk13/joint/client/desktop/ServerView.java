@@ -84,10 +84,13 @@ final class ServerView extends StackPane {
                 Label where = new Label(entry.server().authority() + "  ·  "
                         + ui.t(entry.discovered() ? "server.found" : "server.usedBefore"));
                 where.getStyleClass().addAll("muted", "small");
-                HBox row = new HBox(10, Ui.avatar(entry.server().name(), false, 34), new VBox(1, name, where));
+                VBox texts = new VBox(1, name, where);
+                texts.setMinWidth(0);
+                HBox row = new HBox(10, Ui.avatar(entry.server().name(), false, 34), texts);
                 row.getStyleClass().add("row");
                 row.setAlignment(Pos.CENTER_LEFT);
                 setGraphic(row);
+                setPrefWidth(0); // the row takes the width of the list instead of widening it
             }
         });
         servers.setOnMouseClicked(event -> {

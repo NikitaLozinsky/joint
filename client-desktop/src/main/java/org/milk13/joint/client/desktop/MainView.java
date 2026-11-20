@@ -79,7 +79,7 @@ final class MainView extends StackPane {
 
     /** Below this width the chat list and the conversation take turns. */
     private static final double NARROW = 640;
-    private static final double SIDEBAR_WIDTH = 330;
+    private static final double SIDEBAR_WIDTH = 360; // room for the monospaced status line
     /** Closer to the end of the conversation than this (pixels) counts as being at the end. */
     private static final double NEAR_END = 48;
     /** Layouts in which scrolling to the end is retried while the heights of the bubbles settle. */
