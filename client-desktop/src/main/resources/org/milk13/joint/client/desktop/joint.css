@@ -28,6 +28,7 @@
     -joint-input-border: #D5CEE8;
     -joint-aurora-1: rgba(124, 58, 237, 0.13);
     -joint-aurora-2: rgba(219, 39, 119, 0.08);
+    -joint-grid: rgba(124, 58, 237, 0.07);
 
     /* The standard controls (Modena) derive their colours from these. */
     -fx-base: #EEE9FA;
@@ -67,6 +68,7 @@
     -joint-input-border: #312D47;
     -joint-aurora-1: rgba(189, 147, 249, 0.22);
     -joint-aurora-2: rgba(255, 121, 198, 0.14);
+    -joint-grid: rgba(189, 147, 249, 0.055);
 
     -fx-base: #1C1A29;
 }
@@ -463,6 +465,20 @@
     -fx-border-radius: 16;
     -fx-padding: 22;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 30, 0, 0, 8);
+}
+
+/*
+ * The backdrop of the conversation and the start screens: a fine grid, like squared paper,
+ * that fades towards the bottom, under two soft spots of the accent colours. Layers go bottom to top.
+ */
+.backdrop {
+    -fx-background-color:
+        -joint-bg,
+        linear-gradient(from 0px 0px to 28px 0px, repeat, -joint-grid 0%, -joint-grid 4%, transparent 4%),
+        linear-gradient(from 0px 0px to 0px 28px, repeat, -joint-grid 0%, -joint-grid 4%, transparent 4%),
+        linear-gradient(to bottom, transparent 0%, -joint-bg 90%),
+        radial-gradient(center 88% 8%, radius 55%, -joint-aurora-2, transparent),
+        radial-gradient(center 8% 95%, radius 60%, -joint-aurora-1, transparent);
 }
 
 /* --- aurora: soft spots of colour drifting behind the start card (Motion.aurora) --------------- */

@@ -420,6 +420,7 @@ final class MainView extends StackPane {
         composer.getStyleClass().add("composer");
 
         BorderPane pane = new BorderPane();
+        pane.getStyleClass().add("backdrop");
         pane.setTop(header);
         pane.setCenter(messages);
         pane.setBottom(new VBox(banner, composer));
