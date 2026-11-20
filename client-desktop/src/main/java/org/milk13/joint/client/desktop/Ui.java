@@ -6,6 +6,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
+import java.util.Locale;
 import java.util.Objects;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -13,6 +14,8 @@ import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.SVGPath;
+import javafx.scene.text.Text;
+import javafx.scene.text.TextFlow;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.i18n.Messages;
@@ -154,6 +157,23 @@ final class Ui {
     /** The colour of a user's name above their messages: the colour of their avatar. */
     static String nameColour(String name) {
         return AVATAR_COLOURS[Math.floorMod(name.toLowerCase().hashCode(), AVATAR_COLOURS.length)];
+    }
+
+    /** A screen or sheet title after jrnl: the last word is painted with the accent gradient. */
+    static TextFlow screenTitle(String text) {
+        int space = text.lastIndexOf(' ');
+        Text start = new Text(text.substring(0, space + 1));
+        Text accent = new Text(text.substring(space + 1));
+        start.getStyleClass().add("title-text");
+        accent.getStyleClass().addAll("title-text", "title-accent");
+        return new TextFlow(start, accent); // wraps in a narrow window, like a label would
+    }
+
+    /** A caption above a field or a group, in small capitals as in jrnl (CSS cannot change case). */
+    static Label caption(String text) {
+        Label label = new Label(text.toUpperCase(Locale.ROOT));
+        label.getStyleClass().add("caption");
+        return label;
     }
 
     /** How a chat is called in the list and in the heading. */

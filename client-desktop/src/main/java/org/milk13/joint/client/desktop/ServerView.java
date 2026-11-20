@@ -55,8 +55,7 @@ final class ServerView extends StackPane {
         this.ui = ui;
         this.onChosen = onChosen;
 
-        Label title = new Label(ui.t("server.title"));
-        title.getStyleClass().add("title");
+        var title = Ui.screenTitle(ui.t("server.title"));
         Label subtitle = new Label(ui.t("server.subtitle"));
         subtitle.getStyleClass().add("muted");
         subtitle.setWrapText(true);
@@ -114,8 +113,7 @@ final class ServerView extends StackPane {
         details.setVisible(false);
         details.setManaged(false);
 
-        Label manual = new Label(ui.t("server.manual"));
-        manual.getStyleClass().add("heading");
+        Label manual = Ui.caption(ui.t("server.manual"));
         address.setId("address");
         address.setPromptText(ui.t("server.addressPrompt"));
         address.setOnAction(event -> chooseManual());
@@ -140,8 +138,7 @@ final class ServerView extends StackPane {
             button.setMinWidth(Region.USE_PREF_SIZE); // the whole label, never "..."
         }
 
-        Label found = new Label(ui.t("server.list"));
-        found.getStyleClass().add("heading");
+        Label found = Ui.caption(ui.t("server.list"));
         StartScreen.arrange(this, ui, onLanguageChanged,
                 header,
                 found,

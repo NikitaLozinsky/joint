@@ -1067,7 +1067,8 @@ class DesktopUiTest {
             }
             // Inside every container, and the card keeps its margin to the window (a row too wide
             // for the card pushes it to the edges of the window).
-            var bounds = button.localToScene(button.getBoundsInLocal());
+            // The box of the button without its effect: the glow may reach past the container.
+            var bounds = button.localToScene(button.getLayoutBounds());
             double right = bounds.getMaxX();
             if (bounds.getMinX() < 16 || right > app.scene().getWidth() - 16) {
                 return false;

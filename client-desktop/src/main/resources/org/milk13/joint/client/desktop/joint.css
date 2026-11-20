@@ -88,6 +88,25 @@
     -fx-font-weight: bold;
 }
 
+.title-text {
+    -fx-font-family: "JetBrains Mono", "Noto Sans Mono", monospace;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+    -fx-fill: -joint-text;
+}
+
+/* The last word of a title (Ui.screenTitle), as in jrnl's "Журнал оценок". */
+.title-accent {
+    -fx-fill: linear-gradient(to right, -joint-accent, -joint-accent-2);
+}
+
+/* A caption above a field or a group (Ui.caption): small capitals in the muted colour. */
+.caption {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -joint-muted;
+}
+
 .heading {
     -fx-font-size: 16px;
     -fx-font-weight: bold;
@@ -142,6 +161,8 @@
     -fx-background-color: linear-gradient(to bottom right, -joint-accent, -joint-accent-2);
     -fx-background-radius: 10;
     -fx-background-insets: 0;
+    /* The glow of jrnl; it grows under the mouse (Motion.hoverGlow). */
+    -fx-effect: dropshadow(gaussian, -joint-glow, 14, 0.15, 0, 2);
     -fx-text-fill: -joint-on-accent;
     -fx-font-weight: bold;
 }
@@ -221,7 +242,7 @@
 .card {
     -fx-background-color: -joint-surface;
     -fx-background-radius: 16;
-    -fx-border-color: -joint-border;
+    -fx-border-color: -joint-glow;
     -fx-border-radius: 16;
     -fx-padding: 28;
     -fx-effect: dropshadow(gaussian, -joint-glow, 30, 0, 0, 8);
@@ -271,6 +292,7 @@
     /* An accent bar on the left; the soft layer is translucent, so it lies on the surface. */
     -fx-background-color: -joint-accent, -joint-surface, -joint-accent-soft;
     -fx-background-insets: 0, 0 0 0 3, 0 0 0 3;
+    -fx-effect: dropshadow(gaussian, -joint-glow, 12, 0, 0, 0);
 }
 
 .scroll-bar {
@@ -304,13 +326,16 @@
 }
 
 .sidebar-header {
-    -fx-background-color: linear-gradient(to bottom, -joint-accent-soft, transparent);
+    -fx-background-color: radial-gradient(center 30% 0%, radius 70%, -joint-aurora-1, transparent);
     -fx-padding: 14 12 10 14;
 }
 
 .conversation-header {
-    -fx-background-color: -joint-surface, linear-gradient(to right, -joint-accent-soft, transparent 70%);
-    -fx-border-color: transparent transparent -joint-glow transparent;
+    -fx-background-color: -joint-surface,
+        radial-gradient(center 22% 0%, radius 60%, -joint-aurora-1, transparent),
+        radial-gradient(center 70% 0%, radius 45%, -joint-aurora-2, transparent);
+    -fx-border-color: transparent transparent
+        linear-gradient(to right, transparent, -joint-accent, -joint-accent-2, transparent) transparent;
     -fx-padding: 10 14 10 14;
 }
 
@@ -434,7 +459,7 @@
 .overlay-sheet {
     -fx-background-color: -joint-surface;
     -fx-background-radius: 16;
-    -fx-border-color: -joint-border;
+    -fx-border-color: -joint-glow;
     -fx-border-radius: 16;
     -fx-padding: 22;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 30, 0, 0, 8);

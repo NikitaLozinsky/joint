@@ -43,8 +43,7 @@ final class LoginView extends StackPane {
         this.auth = new AuthClient(ui.transport, server);
         this.onLoggedIn = onLoggedIn;
 
-        Label title = new Label(ui.t("login.title"));
-        title.getStyleClass().add("title");
+        var title = Ui.screenTitle(ui.t("login.title"));
         Label where = new Label(server.toString());
         where.setId("loginServer");
         where.getStyleClass().add("muted");
@@ -58,10 +57,8 @@ final class LoginView extends StackPane {
         username.setPromptText(ui.t("login.usernameRule"));
         password.setId("password");
         password.setPromptText(ui.t("login.passwordRule"));
-        Label usernameLabel = new Label(ui.t("login.username"));
-        usernameLabel.getStyleClass().add("heading");
-        Label passwordLabel = new Label(ui.t("login.password"));
-        passwordLabel.getStyleClass().add("heading");
+        Label usernameLabel = Ui.caption(ui.t("login.username"));
+        Label passwordLabel = Ui.caption(ui.t("login.password"));
 
         login.setText(ui.t("login.logIn"));
         login.setId("login");

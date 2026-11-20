@@ -68,20 +68,16 @@ final class UserSheet extends VBox {
         setMaxWidth(440);
         setMaxHeight(520);
 
-        Label title = new Label(ui.t(switch (purpose) {
+        getChildren().add(Ui.screenTitle(ui.t(switch (purpose) {
             case NEW_CHAT -> "users.title";
             case NEW_GROUP -> "group.title";
             case ADD_MEMBER -> "members.add.title";
-        }));
-        title.getStyleClass().add("title");
-        getChildren().add(title);
+        })));
         if (purpose == Purpose.NEW_GROUP) {
-            Label name = new Label(ui.t("group.name"));
-            name.getStyleClass().add("heading");
+            Label name = Ui.caption(ui.t("group.name"));
             groupTitle.setId("groupTitle");
             groupTitle.textProperty().addListener((observable, before, now) -> error.setText(""));
-            Label members = new Label(ui.t("group.members"));
-            members.getStyleClass().add("heading");
+            Label members = Ui.caption(ui.t("group.members"));
             getChildren().addAll(new VBox(5, name, groupTitle), members);
         } else {
             Label subtitle = new Label(purpose == Purpose.NEW_CHAT ? ui.t("users.subtitle")

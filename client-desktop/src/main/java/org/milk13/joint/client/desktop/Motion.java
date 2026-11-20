@@ -9,7 +9,14 @@ import javafx.animation.ParallelTransition;
 import javafx.animation.ScaleTransition;
 import javafx.animation.Timeline;
 import javafx.animation.TranslateTransition;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 import javafx.scene.Node;
+import javafx.scene.Scene;
+import javafx.scene.control.Button;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
@@ -97,6 +104,39 @@ final class Motion {
             }
         });
         return pulse;
+    }
+
+    /**
+     * The glow of a primary button grows when the mouse is over it and fades when it leaves.
+     * The resting glow is in joint.css; the stronger one is an inline style, so that its colour
+     * stays the named {@code -joint-glow} of the current theme. Installed once on the scene.
+     */
+    static void hoverGlow(Scene scene, BooleanSupplier less) {
+        scene.addEventFilter(MouseEvent.MOUSE_ENTERED_TARGET, event -> glow(event.getTarget(), 1, less));
+        scene.addEventFilter(MouseEvent.MOUSE_EXITED_TARGET, event -> glow(event.getTarget(), 0, less));
+    }
+
+    private static void glow(Object target, double to, BooleanSupplier less) {
+        if (!(target instanceof Button button) || !button.getStyleClass().contains("primary")) {
+            return;
+        }
+        DoubleProperty glow = (DoubleProperty) button.getProperties().computeIfAbsent("motion.glow", key -> {
+            DoubleProperty amount = new SimpleDoubleProperty(0);
+            amount.addListener((observable, before, now) -> button.setStyle(now.doubleValue() <= 0 ? ""
+                    : String.format(Locale.ROOT, "-fx-effect: dropshadow(gaussian, -joint-glow, %.1f, %.2f, 0, 2);",
+                    14 + 14 * now.doubleValue(), 0.15 + 0.25 * now.doubleValue())));
+            return amount;
+        });
+        if (button.getProperties().get("motion.glowing") instanceof Timeline running) {
+            running.stop();
+        }
+        if (less.getAsBoolean()) {
+            glow.set(to);
+            return;
+        }
+        Timeline change = new Timeline(new KeyFrame(to > 0 ? IN : OUT, new KeyValue(glow, to, EASE)));
+        button.getProperties().put("motion.glowing", change);
+        change.play();
     }
 
     /** Stops a pulse and leaves the dot as it is without one. */

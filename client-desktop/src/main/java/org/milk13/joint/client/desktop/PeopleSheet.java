@@ -45,8 +45,7 @@ final class PeopleSheet extends VBox {
         setMaxWidth(480);
         setMaxHeight(620);
 
-        Label title = new Label(ui.t("people.title"));
-        title.getStyleClass().add("title");
+        var title = Ui.screenTitle(ui.t("people.title"));
         Label subtitle = new Label(ui.t("people.subtitle"));
         subtitle.getStyleClass().add("muted");
         subtitle.setWrapText(true);

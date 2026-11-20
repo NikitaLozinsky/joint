@@ -46,6 +46,7 @@ public class JointDesktopApp extends Application {
         this.stage = stage;
         ui = new Ui(store, transport, background);
         scene = new Scene(new StackPane(), 1000, 680);
+        Motion.hoverGlow(scene, () -> ui.lessMotion());
         stage.setTitle(Ui.TITLE);
         stage.getIcons().add(Branding.icon());
         stage.setScene(scene);

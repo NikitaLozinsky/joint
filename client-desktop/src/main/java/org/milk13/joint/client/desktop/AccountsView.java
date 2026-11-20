@@ -48,9 +48,7 @@ final class AccountsView extends StackPane {
         this.ui = ui;
         this.choice = choice;
 
-        Label title = new Label(ui.t("accounts.title"));
-        title.getStyleClass().add("title");
-        title.setWrapText(true); // "Сохранённые аккаунты" is long for a window of 420 pixels
+        var title = Ui.screenTitle(ui.t("accounts.title"));
         Label subtitle = new Label(ui.t("accounts.subtitle"));
         subtitle.getStyleClass().add("muted");
         subtitle.setWrapText(true);

@@ -21,11 +21,9 @@ final class SettingsSheet extends VBox {
         setMaxWidth(440);
         setMaxHeight(USE_PREF_SIZE);
 
-        Label title = new Label(ui.t("settings.title"));
-        title.getStyleClass().add("title");
+        var title = Ui.screenTitle(ui.t("settings.title"));
 
-        Label languageLabel = new Label(ui.t("settings.language"));
-        languageLabel.getStyleClass().add("heading");
+        Label languageLabel = Ui.caption(ui.t("settings.language"));
         ChoiceBox<String> language = StartScreen.languageChoice(ui, main::languageChanged);
         Region languageGap = new Region();
         HBox.setHgrow(languageGap, Priority.ALWAYS);
@@ -42,8 +40,7 @@ final class SettingsSheet extends VBox {
         lessMotion.setSelected(ui.lessMotion());
         lessMotion.selectedProperty().addListener((observable, before, selected) -> main.motionChanged(selected));
 
-        Label accountLabel = new Label(ui.t("settings.account"));
-        accountLabel.getStyleClass().add("heading");
+        Label accountLabel = Ui.caption(ui.t("settings.account"));
         Label account = new Label(ui.t("settings.accountLine", main.username(), main.server()));
         account.setId("account");
         account.setWrapText(true);
@@ -51,8 +48,7 @@ final class SettingsSheet extends VBox {
         hint.getStyleClass().addAll("muted", "small");
         hint.setWrapText(true);
 
-        Label versionLabel = new Label(ui.t("settings.version"));
-        versionLabel.getStyleClass().add("heading");
+        Label versionLabel = Ui.caption(ui.t("settings.version"));
         Label version = new Label(ui.messages().buildText());
         version.setId("settingsVersion");
         version.getStyleClass().addAll("muted", "small");
