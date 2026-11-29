@@ -179,8 +179,8 @@ wait_count "$WORK/alice.out" "--- #general" 2 10
 step "S3: server restart"
 kill "$SERVER_JOB"
 wait "$SERVER_JOB" 2> /dev/null || true
-wait_for "$WORK/alice.out" "[disconnected]" 15
-wait_for "$WORK/bob.out" "[disconnected]" 15
+wait_for "$WORK/alice.out" "[disconnected] The server is shutting down (WebSocket status 1001" 15
+wait_for "$WORK/bob.out" "[disconnected] The server is shutting down (WebSocket status 1001" 15
 ok "both clients noticed that the server stopped"
 start_server 2
 # No command is typed: the clients try again by themselves (after 1, 2, 5, 10, then every 30 s).

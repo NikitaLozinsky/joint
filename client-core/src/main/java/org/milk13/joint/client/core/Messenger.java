@@ -22,6 +22,7 @@ import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.ChatSummary;
+import org.milk13.joint.protocol.api.ServerInfo;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -169,6 +170,7 @@ public final class Messenger implements AutoCloseable {
     private volatile Disconnect problem;
     private volatile long nextRetryAtMillis;
     private volatile String role;
+    private volatile List<String> features = Collections.emptyList();
     private volatile List<ChatSummary> chatsSnapshot = Collections.emptyList();
     private final Map<Long, Conversation> conversations = new ConcurrentHashMap<>();
 
@@ -254,6 +256,15 @@ public final class Messenger implements AutoCloseable {
      */
     public String role() {
         return role;
+    }
+
+    /** The immutable capability list from the last successful connection, empty until known. */
+    public List<String> features() {
+        return features;
+    }
+
+    public boolean supports(String feature) {
+        return feature != null && features.contains(feature);
     }
 
     /** Why the state is {@link State#OFFLINE}; {@code null} in other states or when unknown. */
@@ -469,12 +480,14 @@ public final class Messenger implements AutoCloseable {
             connection = ChatConnection.open(transport, server, token, new Events(attempt));
             // The role may have changed while this client was not connected.
             roleIs(api.me().role());
+            ServerInfo serverInfo = api.serverInfo();
             loadChats();
             for (Map.Entry<Long, History> entry : histories.entrySet()) {
                 if (entry.getValue().loaded) {
                     catchUp(entry.getKey(), entry.getValue());
                 }
             }
+            features = serverInfo.features();
             retryIndex = 0;
             setState(State.ONLINE, null);
             if (activeChatId != null) {

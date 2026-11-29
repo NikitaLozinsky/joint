@@ -37,10 +37,10 @@ tasks.jar {
     enabled = false
 }
 
-// ProtocolDocTest compares the REST paths of the server with the table in docs/protocol.md:
+// ProtocolDocTest compares the REST paths of the server with the table in README.md:
 // the document is an input, so a change of it alone runs the test again.
 tasks.named<Test>("integrationTest") {
-    val protocolDoc = rootProject.layout.projectDirectory.file("docs/protocol.md")
+    val protocolDoc = rootProject.layout.projectDirectory.file("README.md")
     inputs.file(protocolDoc).withPropertyName("protocolDoc").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("joint.protocolDoc", protocolDoc.asFile.absolutePath)
 }

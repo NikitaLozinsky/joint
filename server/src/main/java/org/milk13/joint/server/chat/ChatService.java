@@ -3,12 +3,8 @@ package org.milk13.joint.server.chat;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
@@ -19,9 +15,9 @@ import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.server.auth.User;
 import org.milk13.joint.server.auth.UserRepository;
 import org.milk13.joint.server.chat.ChatRepository.Chat;
+import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.socket.CloseStatus;
 
 /**
  * The chats: who may read and write them, storing messages, and delivering messages and chat
@@ -37,14 +33,8 @@ import org.springframework.web.socket.CloseStatus;
  * administrator of the server. The clients' own checks are for convenience only; this class
  * decides.
  *
- * <p><b>Delivery order.</b> {@link #post}, {@link #connect} and the chat announcements are
- * {@code synchronized} on the same object, and inside it messages are only put into each
- * connection's outbox ({@link ClientConnection#send} does not wait for the network). So every
- * connection receives the messages of a chat in the order of their ids, a client that does not
- * read cannot hold up the others, and for a connection that is being opened a message is either
- * already stored (the client reads it with the history request it makes after connecting) or it
- * is delivered live: never neither. A client may get a message both ways and recognizes it by
- * its id.
+ * <p>The registry orders storing a message and queuing it for connected members against
+ * registering a new connection, so history and live delivery have no gap.
  */
 @Service
 public class ChatService {
@@ -52,47 +42,14 @@ public class ChatService {
     private final ChatRepository chats;
     private final UserRepository users;
     private final TransactionTemplate transaction;
-    /** Authenticated connections by user id; a user can be connected from several devices. Guarded by {@code this}. */
-    private final Map<Long, Set<ClientConnection>> connections = new HashMap<>();
+    private final ConnectionRegistry registry;
 
-    public ChatService(ChatRepository chats, UserRepository users, TransactionTemplate transaction) {
+    public ChatService(ChatRepository chats, UserRepository users, TransactionTemplate transaction,
+                       ConnectionRegistry registry) {
+        this.registry = registry;
         this.chats = chats;
         this.users = users;
         this.transaction = transaction;
-    }
-
-    // --- connections -----------------------------------------------------------------------
-
-    /** Starts delivering messages and chat changes to an authenticated connection. */
-    public synchronized void connect(ClientConnection client) {
-        // The client may have disconnected meanwhile.
-        if (client.isOpen()) {
-            connections.computeIfAbsent(client.user().id(), id -> new LinkedHashSet<>()).add(client);
-        }
-    }
-
-    public synchronized void disconnect(ClientConnection client) {
-        if (client.user() == null) {
-            return;
-        }
-        Set<ClientConnection> ofUser = connections.get(client.user().id());
-        if (ofUser != null) {
-            ofUser.remove(client);
-            if (ofUser.isEmpty()) {
-                connections.remove(client.user().id());
-            }
-        }
-    }
-
-    /** Closes the connections that were authenticated with a token that has just been revoked. */
-    public synchronized void disconnectSession(String tokenHash) {
-        for (Set<ClientConnection> ofUser : connections.values()) {
-            for (ClientConnection client : List.copyOf(ofUser)) {
-                if (tokenHash.equals(client.tokenHash())) {
-                    client.close(CloseStatus.POLICY_VIOLATION.withReason("logged out"));
-                }
-            }
-        }
     }
 
     // --- reading ---------------------------------------------------------------------------
@@ -215,7 +172,7 @@ public class ChatService {
     // --- messages --------------------------------------------------------------------------
 
     /** Validates and stores a message, then hands it to the connections of every member, including the author's. */
-    public synchronized ChatMessagePayload post(User author, Long chatId, String text) {
+    public ChatMessagePayload post(User author, Long chatId, String text) {
         if (chatId == null) {
             throw ChatException.badRequest("Field 'chatId' is required");
         }
@@ -226,26 +183,15 @@ public class ChatService {
             throw ChatException.badRequest(
                     "Message text must be at most " + ProtocolConstants.MAX_MESSAGE_LENGTH + " characters");
         }
-        Chat chat = requireMember(author, chatId);
-        if (!Roles.canWriteTo(users.roleOf(author.id()), chat.kind())) {
-            throw ChatException.forbidden("Guests can read the general chat, but not write to it");
-        }
-
-        ChatMessagePayload stored = chats.insertMessage(chatId, author, text, now());
-        Envelope envelope = Envelope.of(stored);
-        for (long memberId : chats.findMemberIds(chatId)) {
-            for (ClientConnection client : connectionsOf(memberId)) {
-                client.send(envelope);
+        return registry.ordered(() -> {
+            Chat chat = requireMember(author, chatId);
+            if (!Roles.canWriteTo(users.roleOf(author.id()), chat.kind())) {
+                throw ChatException.forbidden("Guests can read the general chat, but not write to it");
             }
-        }
-        return stored;
-    }
-
-    /** Hands a message to every connection of one user, for example the news of their new role. */
-    public synchronized void sendToUser(long userId, Envelope envelope) {
-        for (ClientConnection client : connectionsOf(userId)) {
-            client.send(envelope);
-        }
+            ChatMessagePayload stored = chats.insertMessage(chatId, author, text, now());
+            registry.sendToUsers(chats.findMemberIds(chatId), Envelope.of(stored));
+            return stored;
+        });
     }
 
     // --- helpers ---------------------------------------------------------------------------
@@ -288,29 +234,15 @@ public class ChatService {
     }
 
     /** Tells the connected members of a chat that it is new or has changed, each with their own view of it. */
-    private synchronized void announce(long chatId) {
-        for (long memberId : chats.findMemberIds(chatId)) {
-            Set<ClientConnection> ofMember = connectionsOf(memberId);
-            if (ofMember.isEmpty()) {
-                continue;
-            }
-            Optional<ChatSummary> summary = chats.findSummary(chatId, memberId);
-            if (summary.isPresent()) {
-                Envelope envelope = Envelope.of(new ChatUpdatedPayload(summary.get()));
-                for (ClientConnection client : ofMember) {
-                    client.send(envelope);
+    private void announce(long chatId) {
+        registry.ordered(() -> {
+            for (long memberId : chats.findMemberIds(chatId)) {
+                if (registry.isConnected(memberId)) {
+                    chats.findSummary(chatId, memberId).ifPresent(summary ->
+                            registry.sendToUser(memberId, Envelope.of(new ChatUpdatedPayload(summary))));
                 }
             }
-        }
-    }
-
-    /**
-     * A copy, so that closing a connection (which calls {@link #disconnect}) can never change
-     * the set while it is being iterated.
-     */
-    private Set<ClientConnection> connectionsOf(long userId) {
-        Set<ClientConnection> ofUser = connections.get(userId);
-        return ofUser == null ? Set.of() : Set.copyOf(ofUser);
+        });
     }
 
     private static Instant now() {

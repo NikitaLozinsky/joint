@@ -49,9 +49,11 @@ public final class JointApi {
                         ProtocolConstants.BEARER_PREFIX + token);
     }
 
-    /** Name and protocol version of the server; needs no token. Fails if the address is not a Joint server. */
+    /** Name, protocol version and capabilities of the server; needs no token. Fails if the address is not a Joint server. */
     public ServerInfo serverInfo() throws ApiException, IOException, InterruptedException {
-        return codecRead(get(ProtocolConstants.SERVER_INFO_PATH), ServerInfo.class);
+        Transport.HttpResult response = transport.request("GET", server.httpUri(ProtocolConstants.SERVER_INFO_PATH),
+                Collections.emptyMap(), null, TIMEOUT);
+        return codecRead(checked(response), ServerInfo.class);
     }
 
     /** The user the token belongs to, with their role: also checks that a saved session is still valid. */

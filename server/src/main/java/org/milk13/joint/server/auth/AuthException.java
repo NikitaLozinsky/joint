@@ -1,25 +1,11 @@
 package org.milk13.joint.server.auth;
 
-import org.springframework.http.HttpStatus;
+import org.milk13.joint.server.JointException;
 
-/** A registration or login request that is rejected; turned into an HTTP error response. */
-public class AuthException extends RuntimeException {
+/** An account or session request rejected by the server. */
+public class AuthException extends JointException {
 
-    private final HttpStatus status;
-    private final String code;
-
-    public AuthException(HttpStatus status, String code, String message) {
-        super(message);
-        this.status = status;
-        this.code = code;
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    /** One of the constants in {@link org.milk13.joint.protocol.ErrorCodes}. */
-    public String code() {
-        return code;
+    public AuthException(String code, String message) {
+        super(code, message);
     }
 }

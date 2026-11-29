@@ -14,14 +14,12 @@ and Russian, both installable on Linux with one command. Several accounts (on on
 servers) are saved and switched without the password, and a lost connection is re-established
 automatically.
 Messages are stored in SQLite and survive a server restart and a server update. Task boards,
-Git integration, the Android client, TLS and end-to-end encryption are not implemented yet:
-see [`docs/status.md`](docs/status.md) and [`docs/roadmap.md`](docs/roadmap.md).
+Git integration, the Android client, TLS and end-to-end encryption are planned.
 
-**Try it on Linux:** [`docs/quickstart-linux.md`](docs/quickstart-linux.md)
+**Try it on Linux:** [`docs/quickstart-linux.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md)
 (build → install → start the server → open both clients → chat → uninstall).
 
-The original icon and logo are in [`branding/`](branding/), together with the two prepared
-sizes the programs use (`joint-icon-256.png`, `joint-logo-512.png`, transparent background).
+The application icon and logo are in [`branding/`](branding/).
 The terminal client shows an ASCII logo on its start screens.
 
 ## Requirements
@@ -48,24 +46,22 @@ Spring/JavaFX/desktop libraries, and **checked against the Android 8.0 (API 26) 
 the build (animal-sniffer). Android has no `java.net.http`, so the network access is behind
 the `Transport` interface; `client-jvm` implements it for desktop JVMs, an Android module
 will implement it with an Android HTTP/WebSocket library. Details and the plan for Windows
-and Android in the same repository: [`docs/platforms.md`](docs/platforms.md).
+and Android in the same repository: [`docs/platforms.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/platforms.md).
 
 ## Build, test, install
 
 ```bash
-./gradlew build             # compile, unit + integration tests, Android API check (about a minute)
+./gradlew build             # compile, unit + integration tests, Android API check (several minutes)
 ./gradlew buildAndInstall   # the same, then install for the current user (Linux)
 ./gradlew uninstallJoint    # remove the installation (keeps the server data)
 scripts/iteration-build.sh  # build + tests + install, then print the installed build (version)
 ```
 
-**Version.** `0.<stage>.<card>` of the plan in `docs/plan/` (set in `build.gradle.kts`), plus
-the build number and commit, which the build reads from git (`BuildInfo`). Every program shows
-it; see `docs/quickstart-linux.md`. The server JAR is `server/build/libs/joint-server.jar`.
+**Version.** Every program shows the release version, build number and Git commit. The server JAR is `server/build/libs/joint-server.jar`.
 
 `build` has no side effects; only `buildAndInstall` writes to your home directory. All test
 levels (unit, integration, multi-process, simulated LAN, UI) and their commands:
-[`docs/testing.md`](docs/testing.md).
+[`docs/testing.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md).
 
 ## Run without installing
 
@@ -96,8 +92,8 @@ field too). In the desktop client the same functions are behind **New chat**, **
 **Add member**, **People and roles** and the settings button next to your name.
 
 The first user who registers on a server is its owner; what each role may do is described in
-[`docs/quickstart-linux.md`](docs/quickstart-linux.md), section 5, and exactly in
-[`docs/protocol.md`](docs/protocol.md), section 2.4.
+[`docs/quickstart-linux.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md), section 5, and exactly in
+[`docs/protocol.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/protocol.md), section 2.4.
 
 ### Saved accounts
 
@@ -139,17 +135,35 @@ that clients receive it: on some machines a packet filter drops multicast. Clien
 connect with an address (`localhost:8080` on the same computer). `joint-server start` checks
 discovery for real and prints the addresses; `joint-tui --discover` explains a failure.
 
+## REST API
+
+Requests marked as requiring a token use the `Authorization: Bearer <token>` header.
+The current server returns `"features":[]` in its server information response.
+
+| Method and path                   | Token | Purpose                                             |
+|-----------------------------------|-------|-----------------------------------------------------|
+| `GET /api/server`                 | no    | server name, protocol version and capabilities             |
+| `POST /api/auth/register`         | no    | create an account, returns a token                  |
+| `POST /api/auth/login`            | no    | returns a token                                     |
+| `POST /api/auth/logout`           | yes   | revokes the token of the request                    |
+| `GET /api/me`                     | yes   | the user the token belongs to, with their role      |
+| `GET /api/users?q=part`           | yes   | the other users of the server with their roles (not for guests) |
+| `PUT /api/users/{name}/role`      | yes   | change the role of a user (owner and administrators) |
+| `GET /api/chats`                  | yes   | the chats of the user                               |
+| `POST /api/chats`                 | yes   | open a direct chat or create a group (not for guests) |
+| `GET /api/chats/{id}/messages`    | yes   | messages of a chat (members only)                   |
+| `POST /api/chats/{id}/read`       | yes   | mark messages as read (members only)                |
+| `POST /api/chats/{id}/members`    | yes   | add a user to a group (its owner, or a member of it who is owner or administrator of the server) |
+
 ## Documentation
 
 | Document | Content |
 |----------|---------|
-| [`docs/quickstart-linux.md`](docs/quickstart-linux.md) | Install and try Joint on Linux, step by step |
-| [`docs/protocol.md`](docs/protocol.md) | REST endpoints, chats, roles and permissions, WebSocket envelope and message types, heartbeat |
-| [`docs/testing.md`](docs/testing.md) | Test levels, exact commands, success criteria, what is not covered |
-| [`docs/mdns-docker-check.md`](docs/mdns-docker-check.md) | mDNS on a plain network, in Docker, in network namespaces; diagnosing failures |
-| [`docs/platforms.md`](docs/platforms.md) | One repository for Linux, Windows and Android; module boundaries; tool versions |
-| [`docs/status.md`](docs/status.md) | What works and how it was verified; fixed defects; technical debt |
-| [`docs/roadmap.md`](docs/roadmap.md) | Next stages: boards, Android, TLS, deployment, Git, and what comes after P0 |
+| [`docs/quickstart-linux.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md) | Install and try Joint on Linux, step by step |
+| [`docs/protocol.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/protocol.md) | REST endpoints, chats, roles and permissions, WebSocket envelope and message types, heartbeat |
+| [`docs/testing.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md) | Test levels, exact commands, success criteria, what is not covered |
+| [`docs/mdns-docker-check.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/mdns-docker-check.md) | mDNS on a plain network, in Docker, in network namespaces; diagnosing failures |
+| [`docs/platforms.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/platforms.md) | One repository for Linux, Windows and Android; module boundaries; tool versions |
 
 ## Security notes
 
@@ -160,14 +174,13 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
   each request. A role never opens a chat: the owner and the administrators of a server cannot
   read a direct chat or group they are not a member of. (Whoever can read the server's
   database file can read everything; there is no end-to-end encryption.) The checks have
-  negative tests, see [`docs/testing.md`](docs/testing.md).
+  negative tests, see [`docs/testing.md`](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md).
 * Registration is open: anyone who can reach the server can create an account. With
   `joint.default-role=guest` a new account can only read the general chat until the owner or
   an administrator makes it a member.
 * There is **no TLS yet**: traffic, including passwords at login and all messages, is
   unencrypted. Use this version only in a trusted network and only with test accounts; the
-  login screen says so. TLS (transport encryption) and end-to-end encryption are separate next
-  stages, see [`docs/roadmap.md`](docs/roadmap.md).
+  login screen says so.
 * Texts of other users (messages, names, chat titles) are cleaned before the terminal client
   prints them: they cannot send escape sequences to the terminal.
 * A client saves the session tokens of its accounts (never the passwords) in

@@ -25,7 +25,7 @@ import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
- * The table of REST paths in {@code docs/protocol.md} (the one headed "Method and path") lists
+ * The table of REST paths in {@code README.md} (the one headed "Method and path") lists
  * exactly the paths of the server, method and path template (card 7.1, pitfall PR8): a new
  * endpoint without a row, or a row of an endpoint that is gone, breaks the build. A mention
  * elsewhere in the text does not count. Path variables are compared without their names
@@ -112,6 +112,6 @@ class ProtocolDocTest {
 
     private static Path protocolDoc() {
         String configured = System.getProperty("joint.protocolDoc");
-        return configured != null ? Path.of(configured) : Path.of("..", "docs", "protocol.md");
+        return configured != null ? Path.of(configured) : Path.of("..", "README.md");
     }
 }

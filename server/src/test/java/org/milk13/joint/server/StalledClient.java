@@ -1,12 +1,14 @@
 package org.milk13.joint.server;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.message.AuthPayload;
@@ -38,10 +40,11 @@ final class StalledClient implements AutoCloseable {
         out.flush();
         readHandshakeResponse(socket.getInputStream());
 
-        String auth = new JsonCodec().encode(Envelope.of(new AuthPayload(token)));
-        out.write(maskedTextFrame(auth));
-        out.flush();
-        // From now on nothing is read: the ack and all messages pile up.
+        if (token != null) {
+            String auth = new JsonCodec().encode(Envelope.of(new AuthPayload(token)));
+            out.write(maskedTextFrame(auth));
+            out.flush();
+        }
         return new StalledClient(socket);
     }
 
@@ -66,6 +69,22 @@ final class StalledClient implements AutoCloseable {
         } catch (java.net.SocketException e) {
             return true; // connection reset by the server
         }
+    }
+
+    /** Reads one small, unmasked server frame without automatically responding to ping. */
+    record Frame(int opcode, byte[] payload) {}
+
+    Frame nextFrame(Duration timeout) throws IOException {
+        socket.setSoTimeout(Math.toIntExact(timeout.toMillis()));
+        DataInputStream in = new DataInputStream(socket.getInputStream());
+        int header = in.readUnsignedByte();
+        int length = in.readUnsignedByte();
+        if ((header & 0xf0) != 0x80 || length >= 127) {
+            throw new IOException("Expected a small, final server frame");
+        }
+        byte[] payload = new byte[length == 126 ? in.readUnsignedShort() : length];
+        in.readFully(payload);
+        return new Frame(header & 15, payload);
     }
 
     @Override

@@ -5,6 +5,7 @@ import org.milk13.joint.protocol.api.AuthRequest;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.server.chat.ChatService;
+import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,11 +19,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AuthController {
 
+    private final ConnectionRegistry registry;
     private final AuthService authService;
     private final ChatService chatService;
     private final UserService userService;
 
-    public AuthController(AuthService authService, ChatService chatService, UserService userService) {
+    public AuthController(AuthService authService, ChatService chatService, UserService userService,
+                          ConnectionRegistry registry) {
+        this.registry = registry;
         this.authService = authService;
         this.chatService = chatService;
         this.userService = userService;
@@ -47,7 +51,7 @@ public class AuthController {
     public void logout(Authentication authentication) {
         String token = (String) authentication.getCredentials();
         authService.logout(token);
-        chatService.disconnectSession(TokenService.hash(token));
+        registry.disconnectSession(TokenService.hash(token));
     }
 
     /** Who the token belongs to and their role; a client uses it to check a saved session. */

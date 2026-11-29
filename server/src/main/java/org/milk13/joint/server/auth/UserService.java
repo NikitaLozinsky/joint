@@ -7,10 +7,9 @@ import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.UserUpdatedPayload;
-import org.milk13.joint.server.chat.ChatService;
+import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -25,12 +24,12 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
-    private final ChatService chats;
+    private final ConnectionRegistry registry;
     private final TransactionTemplate transaction;
 
-    public UserService(UserRepository users, ChatService chats, TransactionTemplate transaction) {
+    public UserService(UserRepository users, ConnectionRegistry registry, TransactionTemplate transaction) {
         this.users = users;
-        this.chats = chats;
+        this.registry = registry;
         this.transaction = transaction;
     }
 
@@ -56,7 +55,7 @@ public class UserService {
      */
     public UserSummary changeRole(User actor, String username, String newRole) {
         if (!Roles.isKnown(newRole)) {
-            throw new AuthException(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST,
+            throw new AuthException(ErrorCodes.BAD_REQUEST,
                     "Field 'role' must be one of " + Roles.ALL);
         }
         // One transaction: the roles that are checked are the roles at the moment of the change
@@ -67,8 +66,8 @@ public class UserService {
             if (!Roles.isStaff(actorRole)) {
                 throw forbidden("Only the owner and the administrators of the server may change roles");
             }
-            User target = users.findUser(username).orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND,
-                    ErrorCodes.NOT_FOUND, "No such user: " + username));
+            User target = users.findUser(username).orElseThrow(() ->
+                    new AuthException(ErrorCodes.NOT_FOUND, "No such user: " + username));
             if (target.id() == actor.id()) {
                 throw forbidden("You cannot change your own role");
             }
@@ -84,12 +83,12 @@ public class UserService {
         UserSummary summary = new UserSummary(target.username(), newRole);
         if (!newRole.equals(changed[1])) {
             log.info("{} changed the role of {} from {} to {}", actor.username(), target.username(), changed[1], newRole);
-            chats.sendToUser(target.id(), Envelope.of(new UserUpdatedPayload(summary)));
+            registry.sendToUser(target.id(), Envelope.of(new UserUpdatedPayload(summary)));
         }
         return summary;
     }
 
     private static AuthException forbidden(String message) {
-        return new AuthException(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN, message);
+        return new AuthException(ErrorCodes.FORBIDDEN, message);
     }
 }

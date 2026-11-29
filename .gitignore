@@ -41,7 +41,5 @@ data/
 .DS_Store
 Thumbs.db
 
-# graphify: в git — только граф и отчёт; кэш, манифест и картинка собираются заново
-graphify-out/*
-!graphify-out/graph.json
-!graphify-out/GRAPH_REPORT.md
+# Generated project analysis
+graphify-out/
