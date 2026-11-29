@@ -1,0 +1,174 @@
+package org.milk13.joint.server;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.List;
+import java.util.stream.Stream;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.milk13.joint.client.core.AuthClient;
+import org.milk13.joint.client.core.ChatConnection;
+import org.milk13.joint.client.core.JointApi;
+import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.protocol.ChatKinds;
+import org.milk13.joint.protocol.Roles;
+import org.milk13.joint.protocol.api.UserSummary;
+import org.milk13.joint.protocol.api.ChatSummary;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+
+/**
+ * Updating a server keeps its data: a database written by the previous version (schema 1: one
+ * room "general") is opened by the current version. Users can still log in, the old messages
+ * are the history of the general chat, new chats work, and a copy of the database from before
+ * the update exists. The user who registered first becomes the owner of the server.
+ */
+@Tag("integration")
+class MigrationTest {
+
+    @TempDir
+    Path dataDir;
+
+    final JdkTransport transport = new JdkTransport();
+
+    @Test
+    void databaseOfThePreviousVersionIsUpdatedWithoutLosingData() throws Exception {
+        createVersion1Database();
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            ServerAddress server = new ServerAddress("test", "localhost", port);
+
+            // Old accounts still work, and both users are in the general chat with its old messages.
+            JointApi alice = new JointApi(transport, server,
+                    new AuthClient(transport, server).login("alice", "old-password").token());
+            JointApi bob = new JointApi(transport, server,
+                    new AuthClient(transport, server).login("Bob", "old-password").token());
+            assertThat(alice.me().role()).as("the oldest account owns the server").isEqualTo(Roles.OWNER);
+            assertThat(bob.me().role()).isEqualTo(Roles.MEMBER);
+            List<ChatSummary> chats = alice.chats();
+            assertThat(chats).hasSize(1);
+            ChatSummary general = chats.get(0);
+            assertThat(general.kind()).isEqualTo(ChatKinds.GENERAL);
+            assertThat(general.title()).isEqualTo("general");
+            assertThat(general.memberCount()).isEqualTo(2);
+            assertThat(general.unreadCount()).as("old messages are not suddenly unread").isZero();
+            assertThat(general.lastMessage().text()).isEqualTo("second, from bob");
+            assertThat(alice.messages(general.id(), null, null, 50))
+                    .extracting(message -> message.messageId() + " " + message.author() + ": " + message.text())
+                    .containsExactly("1 alice: first, from alice", "2 Bob: second, from bob");
+
+            // The updated server works on: new messages continue the old ids, new chats can be created.
+            RecordingListener events = new RecordingListener();
+            String token = new AuthClient(transport, server).login("alice", "old-password").token();
+            try (ChatConnection connection = ChatConnection.open(transport, server, token, events)) {
+                connection.sendMessage(general.id(), "written after the update");
+                assertThat(events.nextMessage().messageId()).isEqualTo(3L);
+            }
+            assertThat(bob.chats().get(0).unreadCount()).isEqualTo(1);
+            assertThat(bob.openDirect("alice").title()).isEqualTo("alice");
+            String newcomer = new AuthClient(transport, server).register("carol", "new-password").token();
+            assertThat(new JointApi(transport, server, newcomer).chats()).extracting(ChatSummary::kind)
+                    .containsExactly(ChatKinds.GENERAL);
+            assertThat(new JointApi(transport, server, newcomer).me().role()).isEqualTo(Roles.MEMBER);
+        }
+
+        // The copy made before the update is a complete version-1 database.
+        Path backup;
+        try (Stream<Path> files = Files.list(dataDir.resolve("backups"))) {
+            List<Path> backups = files.toList();
+            assertThat(backups).hasSize(1);
+            backup = backups.get(0);
+        }
+        assertThat(backup.getFileName().toString()).startsWith("joint-schema-v1-").endsWith(".db");
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + backup)) {
+            assertThat(queryText(connection, "SELECT COUNT(*) FROM messages")).isEqualTo("2");
+            assertThat(queryText(connection, "SELECT name FROM rooms")).isEqualTo("general");
+        }
+    }
+
+    @Test
+    void databaseOfTheChatsVersionGetsRolesAndKeepsItsChats() throws Exception {
+        // Schema 2 (chats, no roles), as the previous version left it: zed registered before amy.
+        String url = "jdbc:sqlite:" + dataDir.resolve("joint.db");
+        Flyway.configure().dataSource(url, null, null).locations("classpath:db/migration").target("2").load().migrate();
+        String hash = new BCryptPasswordEncoder().encode("old-password");
+        try (Connection connection = DriverManager.getConnection(url);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (username, password_hash, created_at) VALUES "
+                    + "('zed', '" + hash + "', 1000), ('amy', '" + hash + "', 2000)");
+            statement.executeUpdate("INSERT INTO chat_members (chat_id, user_id, joined_at) "
+                    + "SELECT c.id, u.id, u.created_at FROM chats c CROSS JOIN users u WHERE c.kind = 'general'");
+            statement.executeUpdate("INSERT INTO chats (kind, title, owner_id, created_at) VALUES ('group', 'Old team', 2, 3000)");
+            statement.executeUpdate("INSERT INTO chat_members (chat_id, user_id, joined_at) VALUES (2, 1, 3000), (2, 2, 3000)");
+            statement.executeUpdate("INSERT INTO messages (chat_id, author_id, body, created_at) VALUES (2, 2, 'from the old version', 4000)");
+        }
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            ServerAddress server = new ServerAddress("test", "localhost", port);
+            JointApi zed = new JointApi(transport, server,
+                    new AuthClient(transport, server).login("zed", "old-password").token());
+            JointApi amy = new JointApi(transport, server,
+                    new AuthClient(transport, server).login("amy", "old-password").token());
+
+            assertThat(zed.me()).as("the oldest account, not the first in the alphabet").isEqualTo(new UserSummary("zed", Roles.OWNER));
+            assertThat(amy.me()).isEqualTo(new UserSummary("amy", Roles.MEMBER));
+            assertThat(amy.users("")).containsExactly(new UserSummary("zed", Roles.OWNER));
+            ChatSummary group = zed.chats().get(0);
+            assertThat(group.title()).isEqualTo("Old team");
+            assertThat(group.owner()).as("owning a group is not the same as owning the server").isEqualTo("amy");
+            assertThat(zed.messages(group.id(), null, null, 50)).extracting(message -> message.text())
+                    .containsExactly("from the old version");
+        }
+
+        try (Stream<Path> files = Files.list(dataDir.resolve("backups"))) {
+            assertThat(files.map(file -> file.getFileName().toString()).toList())
+                    .singleElement().asString().startsWith("joint-schema-v2-");
+        }
+    }
+
+    private static String queryText(Connection connection, String sql) throws Exception {
+        try (Statement statement = connection.createStatement(); ResultSet rows = statement.executeQuery(sql)) {
+            assertThat(rows.next()).isTrue();
+            return rows.getString(1);
+        }
+    }
+
+    @Test
+    void newDatabaseNeedsNoBackupAndStartsAtTheCurrentSchema() throws Exception {
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+            assertThat(context.isRunning()).isTrue();
+        }
+        assertThat(dataDir.resolve("joint.db")).exists();
+        assertThat(dataDir.resolve("backups")).doesNotExist();
+    }
+
+    /** What the previous server version left behind: schema version 1 with two users and two messages. */
+    private void createVersion1Database() throws Exception {
+        String url = "jdbc:sqlite:" + dataDir.resolve("joint.db");
+        Flyway.configure().dataSource(url, null, null).locations("classpath:db/migration").target("1").load().migrate();
+        String hash = new BCryptPasswordEncoder().encode("old-password");
+        try (Connection connection = DriverManager.getConnection(url);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (username, password_hash, created_at) VALUES "
+                    + "('alice', '" + hash + "', 1000), ('Bob', '" + hash + "', 2000)");
+            statement.executeUpdate("INSERT INTO messages (room_id, author_id, body, created_at) VALUES "
+                    + "(1, 1, 'first, from alice', 3000), (1, 2, 'second, from bob', 4000)");
+        }
+    }
+}

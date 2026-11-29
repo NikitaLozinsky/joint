@@ -7,29 +7,35 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.milk13.joint.client.core.transport.HeartbeatTimeoutException;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.core.transport.WebSocketChannel;
 import org.milk13.joint.protocol.JsonCodec;
-import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.ProtocolException;
+import org.milk13.joint.protocol.UnknownMessageTypeException;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
 import org.milk13.joint.protocol.message.Payload;
+import org.milk13.joint.protocol.message.UserUpdatedPayload;
 
 /**
- * An authenticated WebSocket connection to the chat.
+ * An authenticated WebSocket connection to the server: the live channel of the chats.
  *
  * <pre>
  * try (ChatConnection chat = ChatConnection.open(transport, server, token, listener)) {
- *     chat.sendMessage("Hello");
+ *     chat.sendMessage(chatId, "Hello");
  * }
  * </pre>
  *
  * <p>{@link #open} connects, sends the {@code auth} message and waits for the server's answer.
- * After that the server sends the room history and new messages to the {@link ChatListener}.
+ * After that the {@link ChatListener} receives the new messages of all chats of the user, and
+ * changes of the chat list. Messages written earlier are read with {@link JointApi#messages};
+ * a client that connects first and reads the history afterwards misses nothing (a message
+ * that arrives both ways is recognized by its id).
  */
 public final class ChatConnection implements AutoCloseable {
 
@@ -71,13 +77,12 @@ public final class ChatConnection implements AutoCloseable {
         }
     }
 
-    /** Sends a message to the room {@code general}; returns the envelope id (see {@link ChatListener#onAck}). */
-    public String sendMessage(String text) throws IOException, InterruptedException {
-        return sendMessage(ProtocolConstants.DEFAULT_ROOM, text);
-    }
-
-    public String sendMessage(String room, String text) throws IOException, InterruptedException {
-        Envelope envelope = Envelope.of(ChatMessagePayload.outgoing(room, text));
+    /**
+     * Sends a message to a chat; returns the envelope id. The server answers with an
+     * {@code ack} ({@link ChatListener#onAck}) or an {@code error} that refers to this id.
+     */
+    public String sendMessage(long chatId, String text) throws IOException, InterruptedException {
+        Envelope envelope = Envelope.of(ChatMessagePayload.outgoing(chatId, text));
         send(envelope);
         return envelope.id();
     }
@@ -110,18 +115,6 @@ public final class ChatConnection implements AutoCloseable {
         }
     }
 
-    /** A short explanation of the common WebSocket close status codes (RFC 6455, section 7.4.1). */
-    static String describeClose(int statusCode) {
-        switch (statusCode) {
-            case 1000: return "Connection closed";
-            case 1001: return "The server is shutting down";
-            case 1006: return "Connection lost";
-            case 1008: return "Rejected by the server";
-            case 1011: return "Server error";
-            default: return "Connection closed";
-        }
-    }
-
     /** Turns WebSocket events into protocol events for the {@link ChatListener}. */
     private static final class Receiver implements WebSocketChannel.Listener {
 
@@ -148,6 +141,9 @@ public final class ChatConnection implements AutoCloseable {
             Envelope envelope;
             try {
                 envelope = codec.decode(json);
+            } catch (UnknownMessageTypeException e) {
+                // A newer server tells about something this client does not know: not an error.
+                return;
             } catch (ProtocolException e) {
                 if (!authenticated) {
                     // Without this, open() would wait for its timeout although the answer has arrived.
@@ -161,6 +157,10 @@ public final class ChatConnection implements AutoCloseable {
             Payload payload = envelope.payload();
             if (payload instanceof ChatMessagePayload) {
                 listener.onMessage((ChatMessagePayload) payload);
+            } else if (payload instanceof ChatUpdatedPayload) {
+                listener.onChatUpdated(((ChatUpdatedPayload) payload).chat());
+            } else if (payload instanceof UserUpdatedPayload) {
+                listener.onUserUpdated(((UserUpdatedPayload) payload).user());
             } else if (payload instanceof AckPayload) {
                 AckPayload ack = (AckPayload) payload;
                 if (authId.equals(ack.ref())) {
@@ -182,11 +182,10 @@ public final class ChatConnection implements AutoCloseable {
 
         @Override
         public void onClosed(int statusCode, String reason) {
-            String text = describeClose(statusCode) + " (WebSocket status " + statusCode
-                    + (reason.isEmpty() ? "" : ": " + reason) + ")";
-            authResult.completeExceptionally(new IOException(text));
+            Disconnect disconnect = Disconnect.ofCloseStatus(statusCode, reason);
+            authResult.completeExceptionally(new IOException(disconnect.describe()));
             if (authenticated) {
-                listener.onDisconnected(text);
+                listener.onDisconnected(disconnect);
             }
         }
 
@@ -194,7 +193,10 @@ public final class ChatConnection implements AutoCloseable {
         public void onFailure(Throwable error) {
             authResult.completeExceptionally(new IOException("Connection failed: " + error, error));
             if (authenticated) {
-                listener.onDisconnected("Connection failed: " + error);
+                String detail = error.getMessage() != null ? error.getMessage() : error.toString();
+                listener.onDisconnected(error instanceof HeartbeatTimeoutException
+                        ? new Disconnect(ConnectionProblem.NO_ANSWER, detail)
+                        : new Disconnect(ConnectionProblem.CONNECTION_LOST, detail));
             }
         }
     }

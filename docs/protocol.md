@@ -1,18 +1,28 @@
-# Joint protocol (version 1)
+# Joint protocol (version 3)
 
 This document describes how clients talk to a Joint server. The Java implementation is in the
 `protocol` module (`org.milk13.joint.protocol`); the server and all clients use the same classes
 and the same `JsonCodec`, so they always agree on the format.
 
+Version 2 added chats (the general chat, direct chats, groups) and the REST API that needs a
+session token. Version 1 had a single room and sent its history over the WebSocket; a version 1
+client cannot talk to a version 2 server (and the other way round), which is why the number
+changed. Version 3 added the roles of the users (owner, administrator, member, guest; see 2.4)
+and the `user.updated` message. Clients check the version before logging in (`GET /api/server`).
+
 A client uses two channels:
 
-| Channel   | Used for                                   | Address                          |
-|-----------|--------------------------------------------|----------------------------------|
-| REST/HTTP | registration and login (returns a token)   | `http://<host>:<port>/api/...`   |
-| WebSocket | real-time chat (authenticated by token)    | `ws://<host>:<port>/ws`          |
+| Channel   | Used for                                                        | Address                        |
+|-----------|-----------------------------------------------------------------|--------------------------------|
+| REST/HTTP | accounts and sessions, chat list, message history, users, roles | `http://<host>:<port>/api/...` |
+| WebSocket | new messages, chat and role changes as they happen; sending messages | `ws://<host>:<port>/ws`   |
 
 TLS is not used yet (planned: self-signed certificate with fingerprint check on first
-connection, like SSH). Until then, run the server only in trusted networks.
+connection, like SSH). Until then, run the server only in trusted networks: passwords, tokens
+and messages travel unencrypted.
+
+**Identity.** Users, their names and their tokens belong to one server. The same name on another
+Joint server is a different account; there are no contacts across servers.
 
 ## 1. Finding the server (mDNS / DNS-SD)
 
@@ -23,39 +33,81 @@ The server advertises itself in the local network with multicast DNS:
 | Service type | `_joint._tcp.local.`                              |
 | Instance     | the server name (`joint.server-name`, default `Joint Server`) |
 | Port         | the HTTP/WebSocket port (`server.port`, default `8080`)       |
-| TXT `version`| protocol version, currently `1`                   |
+| TXT `version`| protocol version, currently `3`                   |
 | TXT `ws`     | WebSocket path, currently `/ws`                   |
 
 If discovery finds nothing (for example multicast is blocked, see `mdns-docker-check.md`),
 the user enters the address manually as `host` or `host:port`; the default port is `8080`.
+Clients remember the servers they have used.
 
-## 2. REST: registration and login
+## 2. REST
 
-Both endpoints take the same JSON body and return the same response.
+Request and response bodies are JSON (`Content-Type: application/json`, UTF-8). Fields whose
+value is `null` are left out; unknown fields are ignored. Times are ISO-8601 in UTC.
+
+Every endpoint except the first three needs the session token:
 
 ```
-POST /api/auth/register
-POST /api/auth/login
-Content-Type: application/json
+Authorization: Bearer q3Vh...43 characters...
+```
+
+| Method and path                   | Token | Purpose                                             |
+|-----------------------------------|-------|-----------------------------------------------------|
+| `GET /api/server`                 | no    | name and protocol version of the server             |
+| `POST /api/auth/register`         | no    | create an account, returns a token                  |
+| `POST /api/auth/login`            | no    | returns a token                                     |
+| `POST /api/auth/logout`           | yes   | revokes the token of the request                    |
+| `GET /api/me`                     | yes   | the user the token belongs to, with their role      |
+| `GET /api/users?q=part`           | yes   | the other users of the server with their roles (not for guests) |
+| `PUT /api/users/{name}/role`      | yes   | change the role of a user (owner and administrators) |
+| `GET /api/chats`                  | yes   | the chats of the user                               |
+| `POST /api/chats`                 | yes   | open a direct chat or create a group (not for guests) |
+| `GET /api/chats/{id}/messages`    | yes   | messages of a chat (members only)                   |
+| `POST /api/chats/{id}/read`       | yes   | mark messages as read (members only)                |
+| `POST /api/chats/{id}/members`    | yes   | add a user to a group (its owner, or a member of it who is owner or administrator of the server) |
+
+### 2.1 Errors
+
+Errors return a JSON body `{ "code": "...", "message": "..." }`. Clients branch on `code` and
+show their own text in the user's language; `message` is English, for logs and as a fallback.
+
+| HTTP status | `code`            | When                                                              |
+|-------------|-------------------|-------------------------------------------------------------------|
+| 400         | `bad_request`     | missing or malformed body or parameter, a value breaks the rules  |
+| 401         | `unauthorized`    | no token, invalid, expired or revoked token; wrong name or password at login |
+| 403         | `forbidden`       | not a member of the chat; the user's role does not allow it (see 2.4); a path outside the API |
+| 404         | `not_found`       | the chat or user does not exist                                   |
+| 405         | `bad_request`     | wrong HTTP method                                                 |
+| 409         | `username_taken`  | register with a name that already exists                          |
+| 500         | `internal_error`  | unexpected failure on the server                                  |
+
+A chat that exists but is not the user's answers `forbidden`; an id that does not exist
+answers `not_found`.
+
+### 2.2 Server information
+
+```
+GET /api/server
+
+{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5" }
+```
+
+`version` (of the server program: version, build number, commit, `.dirty` for a build with
+uncommitted changes) is missing when unknown (built without git). A client that needs another
+`protocolVersion` tells the user to update instead of trying to log in.
+
+### 2.3 Accounts and sessions
+
+Registration and login take the same body and return the same response:
+
+```
+POST /api/auth/register          (201 Created)
+POST /api/auth/login             (200 OK)
 
 { "username": "alice", "password": "correct horse" }
-```
 
-Success (`201 Created` for register, `200 OK` for login):
-
-```json
 { "token": "q3Vh...43 characters...", "username": "alice", "expiresAt": "2026-12-14T10:15:30Z" }
 ```
-
-Errors return a JSON body `{ "code": "...", "message": "..." }`:
-
-| HTTP status | `code`            | When                                                        |
-|-------------|-------------------|-------------------------------------------------------------|
-| 400         | `bad_request`     | missing body or fields, username or password breaks the rules |
-| 401         | `unauthorized`    | login with unknown username or wrong password               |
-| 409         | `username_taken`  | register with a username that already exists                |
-
-Rules:
 
 * username: 3 to 32 characters, letters `A-Z a-z`, digits, `.`, `_`, `-`; unique ignoring case;
 * password: at least 8 characters and at most 72 bytes in UTF-8 (the BCrypt limit).
@@ -63,7 +115,154 @@ Rules:
 The server stores passwords as BCrypt hashes (Spring Security `BCryptPasswordEncoder`).
 The token is 32 random bytes from `SecureRandom`, Base64url-encoded. The server stores only
 the SHA-256 hash of the token, so a copy of the database does not contain usable tokens.
-A token is valid for 30 days. Login and register always issue a new token.
+A token is valid for 30 days. Login and register always issue a new token. A new user is a
+member of the general chat at once. The first user to register on a server becomes its owner;
+every later one gets the role `member`, or `guest` if the server is started with
+`joint.default-role=guest` (see 2.4).
+
+`POST /api/auth/logout` (no body, `204 No Content`) revokes the token of the request: it stops
+working for REST and for new WebSocket connections, and WebSocket connections that were
+authenticated with it are closed with status 1008. Other sessions of the same user stay valid.
+
+`GET /api/me` returns the user of the token with the role they have now:
+`{ "username": "alice", "role": "owner" }`. Clients ask it on every (re)connect: it tells
+whether a saved session is still valid (`unauthorized` if not) and which role to show.
+
+### 2.4 Users and roles
+
+```
+GET /api/users?q=ali
+
+[ { "username": "alice2", "role": "member" }, { "username": "malice", "role": "guest" } ]
+```
+
+The other users of the server whose name contains `q` (ignoring case; without `q`: all), in
+alphabetical order, at most 200. The user who asks is not in the list. A guest gets `forbidden`.
+
+Every user has exactly one role. It belongs to the whole server, not to a chat:
+
+| `role`   | Who                                                        | May                                                          |
+|----------|------------------------------------------------------------|--------------------------------------------------------------|
+| `owner`  | the first user who registered; exactly one                 | everything an administrator may; give and take the roles `admin`, `member`, `guest` |
+| `admin`  | made one by the owner                                      | everything a member may; make members guests and guests members; add users to the groups they are a member of |
+| `member` | every new user (unless the server makes new users guests)  | read and write their chats, see the users, open direct chats, create groups, add users to the groups they own |
+| `guest`  | made one by the owner or an administrator, or every new user of a server started with `joint.default-role=guest` | read the general chat (not write to it); read and write the direct chats and groups others bring them into |
+
+Who may do what; "no" is answered with `forbidden` and changes nothing:
+
+| Request                                    | owner | admin | member | guest |
+|--------------------------------------------|:-----:|:-----:|:------:|:-----:|
+| read, write or change a chat they are **not a member of** | no | no | no | no |
+| `chat.message` to the general chat         | yes   | yes   | yes    | no    |
+| `chat.message` to a direct chat or group they are in | yes | yes | yes | yes   |
+| `GET /api/users`                           | yes   | yes   | yes    | no    |
+| `POST /api/chats` for a new direct chat or a group | yes | yes | yes | no  |
+| `POST /api/chats` for a direct chat that exists already (returns it) | yes | yes | yes | yes |
+| `POST /api/chats/{id}/members` in a group they created | yes | yes | yes | no |
+| `POST /api/chats/{id}/members` in a group they are only a member of | yes | yes | no | no |
+| `PUT /api/users/{name}/role`               | see below | see below | no | no |
+
+A role opens no chat: the owner and the administrators cannot read, write or change a chat
+they are not a member of, like everyone else. A guest who asks for a direct chat with a name
+that does not exist gets `forbidden` too, not `not_found`: the names of the users cannot be
+found out that way.
+
+```
+PUT /api/users/bob/role
+
+{"role":"guest"}
+
+{"username":"bob","role":"guest"}
+```
+
+Changes the role of another user and returns that user. Who may change what:
+
+* the **owner** gives any other user the role `admin`, `member` or `guest`;
+* an **administrator** changes `member` to `guest` and `guest` to `member`, nothing else (not
+  the role of the owner or of another administrator, and nobody becomes an administrator);
+* nobody changes their own role, and the role `owner` is neither given nor taken away.
+
+Everything else is `forbidden`; a role that does not exist is `bad_request`; a user that does
+not exist is `not_found` for the owner and the administrators and `forbidden` for everyone else.
+
+The server checks every request with the role stored at that moment, so a new role applies at
+once, also to connections and tokens that existed before. The user whose role has changed is
+told on their WebSocket connections (`user.updated`, see 3.2).
+
+### 2.5 Chats
+
+There are three kinds of chats:
+
+| `kind`    | Members                                                       | Created by                 |
+|-----------|---------------------------------------------------------------|----------------------------|
+| `general` | every user of the server; exactly one such chat exists        | the server                 |
+| `direct`  | exactly two users; at most one direct chat per pair           | `POST /api/chats`          |
+| `group`   | its creator (the owner) and the users the owner adds          | `POST /api/chats`          |
+
+A chat as one of its members sees it (`ChatSummary`):
+
+```json
+{"id":5,"kind":"group","title":"Команда","owner":"alice","members":["alice","bob"],"memberCount":2,"lastMessage":{"messageId":9,"chatId":5,"author":"bob","text":"Готово","sentAt":"2026-11-14T10:15:30Z"},"unreadCount":3,"lastReadMessageId":6}
+```
+
+| Field               | Meaning                                                                         |
+|---------------------|---------------------------------------------------------------------------------|
+| `id`                | unique id of the chat on this server                                            |
+| `kind`              | `general`, `direct` or `group`                                                  |
+| `title`             | name to show: `general`, the group title, or for a direct chat the other user   |
+| `peer`              | direct chats only: the other user                                               |
+| `owner`             | groups only: the user who created the group (owning a group is not a role on the server) |
+| `members`           | user names in alphabetical order; empty for the general chat                    |
+| `memberCount`       | number of members                                                               |
+| `lastMessage`       | the newest message (see 3.2), missing if the chat is empty                      |
+| `unreadCount`       | messages of other users that are newer than `lastReadMessageId`                 |
+| `lastReadMessageId` | the newest message this user has marked as read (0 = none)                      |
+
+`title`, `peer`, `unreadCount` and `lastReadMessageId` depend on who asks.
+
+`GET /api/chats` returns the user's chats as an array, the most recently active chat first.
+
+`POST /api/chats` opens a direct chat or creates a group and returns its `ChatSummary` (200):
+
+```json
+{ "kind": "direct", "username": "bob" }
+{ "kind": "group", "title": "Команда", "members": ["bob", "carol"] }
+```
+
+* `direct`: if the two users have a direct chat already, that one is returned (also when both
+  ask at the same moment). A chat with oneself is `bad_request`, an unknown user `not_found`.
+  A guest cannot start a direct chat (`forbidden`), but gets the one someone started with them.
+* `group`: the title has 1 to 64 characters (surrounding spaces are removed) and need not be
+  unique. `members` may be empty or missing; the creator is always a member and the owner. If
+  one of the names does not exist, the answer is `not_found` and no group is created. A guest
+  cannot create a group (`forbidden`).
+
+`POST /api/chats/{id}/members` with `{ "username": "carol" }` adds a user to a group and
+returns the new `ChatSummary`. The owner of the group may do that, and a member of the group
+who is the owner or an administrator of the server (`forbidden` otherwise, see 2.4); the general
+chat and direct chats cannot get members this way (`bad_request`). Adding a member twice changes
+nothing. Messages written before a user joined do not count as unread for that user, but the
+user may read them.
+
+### 2.6 Messages of a chat
+
+```
+GET /api/chats/5/messages?limit=50
+GET /api/chats/5/messages?before=120&limit=50
+GET /api/chats/5/messages?after=120&limit=200
+```
+
+Returns an array of messages (the payload of `chat.message`, see 3.2), oldest first.
+
+| Parameter | Meaning                                                                             |
+|-----------|-------------------------------------------------------------------------------------|
+| `limit`   | 1 to 200, default 50                                                                |
+| `before`  | only messages with a smaller id; with it or without any bound: the **newest** `limit` messages (scrolling back) |
+| `after`   | only messages with a larger id: the **first** `limit` messages after that id (catching up without gaps) |
+
+`POST /api/chats/{id}/read` with `{ "messageId": 120 }` (`204 No Content`) tells the server
+that the user has seen the chat up to that message. The read mark never moves back and never
+past the newest message of the chat.
 
 ## 3. WebSocket messages
 
@@ -87,19 +286,17 @@ Every WebSocket message is one text frame containing one JSON object with four f
 | `timestamp` | string | when the sender created the message, ISO-8601 in UTC                 |
 | `payload`   | object | type-specific content                                                |
 
-Conventions:
-
-* Fields whose value is `null` are left out.
-* Unknown fields are ignored, so a newer peer may add fields without breaking older ones.
-* A message with a missing field, an unknown `type` or a payload that does not fit the type
-  is rejected with an `error` message (`bad_request`).
+A message with a missing field, an unknown `type` or a payload that does not fit the type
+is rejected with an `error` message (`bad_request`).
 
 ### 3.2 Message types
 
 | `type`         | Direction        | Payload fields                                         |
 |----------------|------------------|--------------------------------------------------------|
 | `auth`         | client → server  | `token`                                                |
-| `chat.message` | both             | `room`, `text` (client); plus `messageId`, `author`, `sentAt` (server) |
+| `chat.message` | both             | `chatId`, `text` (client); plus `messageId`, `author`, `sentAt` (server) |
+| `chat.updated` | server → client  | `chat` (a `ChatSummary`, see 2.5)                      |
+| `user.updated` | server → client  | `user` (the user of the connection with their role, see 2.4) |
 | `ack`          | server → client  | `ref`                                                  |
 | `error`        | server → client  | `ref` (may be missing), `code`, `message`              |
 
@@ -112,27 +309,56 @@ Conventions:
 
 Must be the first message on a connection. The server answers with `ack` (`ref` = id of the
 `auth` message) or with `error` (`unauthorized`) and closes the connection with status
-1008 (policy violation).
+1008 (policy violation). After the `ack` the server sends the user's new messages and chat
+changes on this connection; it does not send old messages (see 3.3).
 
 #### `chat.message`
 
-Client to server (only `room` and `text`):
+Client to server (only `chatId` and `text`):
 
 ```json
 { "type": "chat.message", "id": "c1", "timestamp": "2026-11-14T10:15:30Z",
-  "payload": { "room": "general", "text": "Hello" } }
+  "payload": { "chatId": 1, "text": "Hello" } }
 ```
 
 Server to client (all fields, assigned by the server when the message is stored):
 
 ```json
-{"type":"chat.message","id":"id-1","timestamp":"2026-11-14T10:15:30Z","payload":{"messageId":42,"room":"general","author":"alice","text":"Hello","sentAt":"2026-11-14T10:15:30Z"}}
+{"type":"chat.message","id":"id-1","timestamp":"2026-11-14T10:15:30Z","payload":{"messageId":42,"chatId":1,"author":"alice","text":"Hello","sentAt":"2026-11-14T10:15:30Z"}}
 ```
 
 * `text`: 1 to 2000 characters, not only whitespace.
-* `room`: in this version only `general` exists.
-* `messageId` grows with every stored message, so it also gives the order of messages.
+* `chatId`: a chat the sender is a member of; otherwise the answer is `error` with `forbidden`
+  (or `not_found`), nothing is stored, and the connection stays open. The same happens when a
+  guest writes to the general chat.
+* `messageId` grows with every stored message in every chat, so it also gives the order.
 * `author`, `messageId` and `sentAt` sent by a client are ignored: the server sets them.
+* The stored message goes to every connection of every member of the chat, including the
+  sender's own connections (other devices of the same user see it too).
+
+#### `chat.updated`
+
+```json
+{ "type": "chat.updated", "id": "s3", "timestamp": "2026-11-14T10:15:30Z",
+  "payload": { "chat": { "id": 6, "kind": "direct", "title": "alice", "peer": "alice",
+                         "members": ["alice", "bob"], "memberCount": 2,
+                         "unreadCount": 0, "lastReadMessageId": 0 } } }
+```
+
+A chat the user is a member of is new or has changed: a direct chat was opened with the user,
+the user was added to a group, a group got another member, or someone registered (the general
+chat has one more member). The payload is the chat as this user sees it; the client adds it to
+its chat list or replaces the entry.
+
+#### `user.updated`
+
+```json
+{"type":"user.updated","id":"id-3","timestamp":"2026-11-14T10:15:30Z","payload":{"user":{"username":"bob","role":"guest"}}}
+```
+
+The role of the user of this connection has changed. It is sent to every connection of that
+user and to nobody else. The client adjusts what it offers; what is allowed is decided by the
+server, which already uses the new role.
 
 #### `ack`
 
@@ -141,7 +367,8 @@ Server to client (all fields, assigned by the server when the message is stored)
 ```
 
 For `auth`: the connection is authenticated. For `chat.message`: the message was stored and
-delivered to everyone in the room.
+handed to the connections of the chat's members; the stored message itself (with its
+`messageId`) was sent to the sender just before the `ack`.
 
 #### `error`
 
@@ -150,12 +377,9 @@ delivered to everyone in the room.
   "payload": { "ref": "c1", "code": "bad_request", "message": "Message text must not be empty" } }
 ```
 
-| `code`           | Meaning                                                       |
-|------------------|---------------------------------------------------------------|
-| `bad_request`    | malformed JSON, unknown type, invalid fields                  |
-| `unauthorized`   | invalid or expired token, or a message sent before `auth`     |
-| `unknown_room`   | `room` does not exist                                         |
-| `internal_error` | unexpected server failure                                     |
+The codes are the ones of 2.1: `bad_request` (malformed JSON, unknown type, invalid fields),
+`unauthorized` (invalid token, or a message sent before `auth`), `forbidden`, `not_found`,
+`internal_error`.
 
 ### 3.3 Conversation
 
@@ -169,21 +393,40 @@ client                                   server
   |--------------------------------------->|
   |  auth {token}                (id=a1)   |
   |--------------------------------------->|
-  |  ack {ref=a1}                          |
+  |  ack {ref=a1}                          |   from now on: new messages and chat changes
   |<---------------------------------------|
-  |  chat.message ... (history, oldest first, up to 100) |
+  |  GET /api/chats                        |
+  |--------------------------------------->|
+  |  200 [chats with unread counters]      |
   |<---------------------------------------|
-  |  chat.message {room,text}    (id=c1)   |
+  |  GET /api/chats/1/messages?limit=50    |   when the user opens a chat
+  |--------------------------------------->|
+  |  200 [messages]                        |
+  |<---------------------------------------|
+  |  chat.message {chatId,text}  (id=c1)   |
   |--------------------------------------->|  stored in SQLite
-  |  chat.message {messageId,...}          |  sent to every client in the room,
-  |<---------------------------------------|  including the sender
+  |  chat.message {messageId,...}          |  sent to every connection of the chat's
+  |<---------------------------------------|  members, including the sender's
   |  ack {ref=c1}                          |
   |<---------------------------------------|
 ```
 
-Joining the room (sending the history) and posting a message are done under the same lock on
-the server, so a client never misses a message and never receives one twice, even when other
-users write while it connects.
+**Nothing lost, nothing twice.** A client connects the WebSocket *first* and reads the chat
+list and the history over REST *afterwards*. A message that is stored while it does so
+arrives over the WebSocket; a message that was stored before is in the REST answers. A message
+that arrives both ways has the same `messageId`, so the client keeps it once. On the server,
+storing a message and handing it to the connections happen under one lock, so every connection
+receives the messages of a chat in the order of their ids.
+
+**Reconnecting.** A client opens a new connection with the same token, reads the chat list
+again and, for the chats it has loaded, asks for `messages?after=<newest id it has>` until a
+page is not full. The shared client library (`Messenger` in `client-core`) does all of this and
+reconnects automatically after 1, 2, 5, 10, then every 30 seconds, always to the same address.
+
+**Delivery.** A client shows its own message as "sending" until the `ack` arrives. If the
+server answers `error`, or the connection ends before the `ack`, the message is "not sent" and
+the user decides whether to send it again. (If only the `ack` was lost, sending again stores
+the message twice; an idempotency key is future work.)
 
 ### 3.4 Connection health and closing
 
@@ -196,12 +439,16 @@ users write while it connects.
   20 s. Other clients are not delayed by it.
 * **Close status codes** a client may see: 1000 normal close, 1001 server shutting down,
   1006 connection lost (no close frame; currently also when the server process stops),
-  1008 rejected (`auth` failed), 1011 server error or client too slow.
-* **Reconnect:** a client may open a new connection with the same token at any time. The
-  server sends the history again; clients skip messages whose `messageId` they have already
-  shown.
+  1008 rejected (`auth` failed, or the session was ended with logout), 1011 server error or
+  client too slow.
 
 ## 4. Versioning
 
-The protocol version is advertised in the mDNS TXT record (`version`). Additive changes (new
-optional fields, new message types) keep the version; incompatible changes increase it.
+The protocol version is advertised in the mDNS TXT record (`version`) and in `GET /api/server`.
+Additive changes (new optional fields, new message types, new endpoints) keep the version;
+incompatible changes increase it.
+
+For that to work, a client ignores fields it does not know and, from version 3 on, skips a
+WebSocket message whose `type` it does not know. (A version 2 client reported such a message as
+an error, which is one reason why the roles came with a new version number.) The server stays
+strict: a client that sends an unknown type gets `bad_request`.

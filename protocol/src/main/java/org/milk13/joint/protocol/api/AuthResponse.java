@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.api;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 
 /**
@@ -9,7 +10,10 @@ import java.time.Instant;
  * @param username  the user's name as stored on the server
  * @param expiresAt when the token stops being valid
  */
-public record AuthResponse(String token, String username, Instant expiresAt) {
+public record AuthResponse(
+        @JsonProperty("token") String token,
+        @JsonProperty("username") String username,
+        @JsonProperty("expiresAt") Instant expiresAt) {
 
     /** Never print the token itself, for example in logs. */
     @Override

@@ -38,7 +38,8 @@ public final class ServerProcess {
             throw new IllegalStateException("System property joint.serverJar is not set (run the test through Gradle)");
         }
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Process process = new ProcessBuilder(java, "-jar", jar, "--server.port=" + port,
+        // A modest heap is plenty for a test server and keeps the tests light on small machines.
+        Process process = new ProcessBuilder(java, "-Xmx256m", "-XX:+UseSerialGC", "-jar", jar, "--server.port=" + port,
                 "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false")
                 .redirectErrorStream(true)
                 .start();

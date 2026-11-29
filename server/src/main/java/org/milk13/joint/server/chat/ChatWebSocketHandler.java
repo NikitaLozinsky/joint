@@ -9,8 +9,10 @@ import org.milk13.joint.protocol.ProtocolException;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
+import org.milk13.joint.protocol.message.UserUpdatedPayload;
 import org.milk13.joint.server.auth.TokenService;
 import org.milk13.joint.server.auth.User;
 import org.slf4j.Logger;
@@ -24,7 +26,8 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 /**
  * Handles the WebSocket endpoint {@code /ws}. The protocol is described in docs/protocol.md:
  * the first message must be {@code auth} with a valid token; after that the client receives the
- * room history and can send {@code chat.message}.
+ * new messages and changes of its chats and can send {@code chat.message}. Older messages are
+ * read over REST.
  */
 @Component
 public class ChatWebSocketHandler extends TextWebSocketHandler {
@@ -66,6 +69,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         switch (envelope.payload()) {
             case ChatMessagePayload chatMessage -> postMessage(client, envelope.id(), chatMessage);
             case AuthPayload auth -> client.sendError(envelope.id(), ErrorCodes.BAD_REQUEST, "Already authenticated");
+            case ChatUpdatedPayload updated -> rejectServerOnlyType(client, envelope);
+            case UserUpdatedPayload updated -> rejectServerOnlyType(client, envelope);
             case AckPayload ack -> rejectServerOnlyType(client, envelope);
             case ErrorPayload error -> rejectServerOnlyType(client, envelope);
         }
@@ -76,7 +81,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         ClientConnection client = connections.remove(session.getId());
         if (client != null) {
             client.stopSending();
-            chat.leave(client);
+            chat.disconnect(client);
             log.debug("{} closed: {}", client, status);
         }
     }
@@ -91,15 +96,15 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             rejectAndClose(client, envelope.id(), "Invalid or expired token");
             return;
         }
-        client.authenticated(user.get());
+        client.authenticated(user.get(), TokenService.hash(auth.token()));
         log.info("{} authenticated", client);
         client.send(Envelope.of(new AckPayload(envelope.id())));
-        chat.join(client);
+        chat.connect(client);
     }
 
     private void postMessage(ClientConnection client, String ref, ChatMessagePayload message) {
         try {
-            chat.post(client.user(), message.room(), message.text());
+            chat.post(client.user(), message.chatId(), message.text());
             client.send(Envelope.of(new AckPayload(ref)));
         } catch (ChatException e) {
             client.sendError(ref, e.code(), e.getMessage());

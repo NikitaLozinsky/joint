@@ -8,8 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
+import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -27,10 +29,10 @@ class RestartPersistenceTest {
     void messagesAndUsersSurviveRestart() throws Exception {
         try (ConfigurableApplicationContext first = startServer()) {
             ServerAddress server = addressOf(first);
-            String token = new AuthClient(transport, server).register("alice", "password-1").token();
+            TestUser alice = TestUser.register(transport, server, "alice");
             RecordingListener events = new RecordingListener();
-            try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
-                chat.sendMessage("Written before the restart");
+            try (ChatConnection chat = alice.connect(events)) {
+                chat.sendMessage(alice.generalChat(), "Written before the restart");
                 events.nextAck();
             }
         }
@@ -38,13 +40,12 @@ class RestartPersistenceTest {
         try (ConfigurableApplicationContext second = startServer()) {
             ServerAddress server = addressOf(second);
             // The user still exists ...
-            String token = new AuthClient(transport, server).login("alice", "password-1").token();
-            RecordingListener events = new RecordingListener();
-            // ... and the message arrives as history.
-            try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
-                assertThat(chat.isOpen()).isTrue();
-                assertThat(events.nextMessage().text()).isEqualTo("Written before the restart");
-            }
+            String token = new AuthClient(transport, server).login("alice", TestUser.PASSWORD).token();
+            JointApi api = new JointApi(transport, server, token);
+            // ... is still in the general chat, and the message is in its history.
+            long general = api.chats().get(0).id();
+            assertThat(api.messages(general, null, null, 50)).extracting(ChatMessagePayload::text)
+                    .containsExactly("Written before the restart");
         }
     }
 

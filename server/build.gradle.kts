@@ -28,9 +28,19 @@ dependencies {
 
 tasks.bootJar {
     archiveBaseName = "joint-server"
+    // joint-server.jar: the name stays the same when the version changes (it is inside: BuildInfo).
+    archiveVersion = ""
 }
 
 // Only the executable JAR (bootJar) is useful; the plain JAR would just be confusing.
 tasks.jar {
     enabled = false
+}
+
+// ProtocolDocTest compares the REST paths of the server with the table in docs/protocol.md:
+// the document is an input, so a change of it alone runs the test again.
+tasks.named<Test>("integrationTest") {
+    val protocolDoc = rootProject.layout.projectDirectory.file("docs/protocol.md")
+    inputs.file(protocolDoc).withPropertyName("protocolDoc").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("joint.protocolDoc", protocolDoc.asFile.absolutePath)
 }

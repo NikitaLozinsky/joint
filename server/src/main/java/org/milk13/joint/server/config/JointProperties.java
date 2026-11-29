@@ -12,10 +12,14 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param dataDir     directory for the SQLite database; relative paths are resolved
  *                    against the working directory
  * @param mdnsEnabled whether to advertise the server in the local network via mDNS
+ * @param defaultRole the role of a newly registered user: {@code member}, or {@code guest} if
+ *                    new users should wait until the owner or an administrator lets them in.
+ *                    The first user of a server always becomes its owner.
  */
 @ConfigurationProperties("joint")
 public record JointProperties(
         @DefaultValue("Joint Server") String serverName,
         @DefaultValue("data") Path dataDir,
-        @DefaultValue("true") boolean mdnsEnabled) {
+        @DefaultValue("true") boolean mdnsEnabled,
+        @DefaultValue("member") String defaultRole) {
 }

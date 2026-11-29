@@ -1,0 +1,1 @@
+{"type": "user.updated", "id": "9d1c2b3a-0000-4000-8000-000000000004", "timestamp": "2026-11-17T10:05:00Z", "payload": {"user": {"username": "bob", "role": "admin"}}}

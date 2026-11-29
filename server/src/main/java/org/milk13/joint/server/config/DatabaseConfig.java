@@ -5,9 +5,17 @@ import com.zaxxer.hikari.HikariDataSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import javax.sql.DataSource;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationInfoService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.sqlite.SQLiteConfig;
@@ -20,6 +28,7 @@ import org.sqlite.SQLiteConfig;
 public class DatabaseConfig {
 
     private static final Logger log = LoggerFactory.getLogger(DatabaseConfig.class);
+    private static final DateTimeFormatter BACKUP_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     @Bean
     public DataSource dataSource(JointProperties properties) throws IOException {
@@ -36,6 +45,11 @@ public class DatabaseConfig {
         sqlite.enforceForeignKeys(true);
         // When another connection holds the write lock, wait up to 5 s instead of failing at once.
         sqlite.setBusyTimeout(5_000);
+        // A transaction takes the write lock when it begins (BEGIN IMMEDIATE), not at its first
+        // write. So "check, then insert" inside a transaction cannot be overtaken by another
+        // writer, and a transaction never fails because it started reading before another
+        // one wrote (SQLite does not wait in that case, it reports "database is locked").
+        sqlite.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
 
         HikariConfig pool = new HikariConfig();
         pool.setPoolName("joint-sqlite");
@@ -45,5 +59,36 @@ public class DatabaseConfig {
         // SQLite allows only one writer at a time, so a large pool would not help.
         pool.setMaximumPoolSize(4);
         return new HikariDataSource(pool);
+    }
+
+    /**
+     * Before a newer server version changes the schema of an existing database, a copy of the
+     * database is saved in {@code <data-dir>/backups}: an update must never be the reason for
+     * lost messages. A new, empty database needs no copy.
+     */
+    @Bean
+    public FlywayMigrationStrategy backupBeforeMigration(DataSource dataSource, JointProperties properties) {
+        return flyway -> {
+            MigrationInfoService info = flyway.info();
+            MigrationInfo current = info.current();
+            if (current != null && info.pending().length > 0) {
+                Path backup = properties.dataDir().toAbsolutePath().resolve("backups").resolve(
+                        "joint-schema-v" + current.getVersion() + "-" + LocalDateTime.now().format(BACKUP_TIME) + ".db");
+                try {
+                    Files.createDirectories(backup.getParent());
+                    try (Connection connection = dataSource.getConnection();
+                         Statement statement = connection.createStatement()) {
+                        // A consistent copy, including what is still in the write-ahead log.
+                        statement.execute("VACUUM INTO '" + backup.toString().replace("'", "''") + "'");
+                    }
+                } catch (IOException | SQLException e) {
+                    throw new IllegalStateException("Could not save a copy of the database to " + backup
+                            + " before updating its schema; the database was not changed", e);
+                }
+                log.info("Database schema is at version {}, updating it. Copy of the database before the update: {}",
+                        current.getVersion(), backup);
+            }
+            flyway.migrate();
+        };
     }
 }

@@ -8,7 +8,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.JdkTransport;
@@ -63,20 +62,21 @@ class SlowReceiverTest {
     void stalledClientDoesNotDelayTheOthers() throws Exception {
         JdkTransport transport = new JdkTransport();
         ServerAddress server = new ServerAddress("test", "localhost", port);
-        String aliceToken = new AuthClient(transport, server).register("alice", "password-1").token();
-        String bobToken = new AuthClient(transport, server).register("bob", "password-1").token();
-        String stalledToken = new AuthClient(transport, server).register("stalled", "password-1").token();
+        TestUser aliceUser = TestUser.register(transport, server, "alice");
+        TestUser bobUser = TestUser.register(transport, server, "bob");
+        TestUser stalledUser = TestUser.register(transport, server, "stalled");
+        long general = aliceUser.generalChat();
         RecordingListener bobEvents = new RecordingListener();
         String filler = "x".repeat(1_900); // about 2 KB per message
 
-        try (StalledClient stalled = StalledClient.connect(port, stalledToken);
-             ChatConnection alice = ChatConnection.open(transport, server, aliceToken, new RecordingListener());
-             ChatConnection bob = ChatConnection.open(transport, server, bobToken, bobEvents)) {
+        try (StalledClient stalled = StalledClient.connect(port, stalledUser.token());
+             ChatConnection alice = aliceUser.connect(new RecordingListener());
+             ChatConnection bob = bobUser.connect(bobEvents)) {
             assertThat(bob.isOpen()).isTrue();
 
             long start = System.nanoTime();
             for (int i = 0; i < MESSAGES; i++) {
-                alice.sendMessage(i + " " + filler);
+                alice.sendMessage(general, i + " " + filler);
             }
             for (int i = 0; i < MESSAGES; i++) {
                 long left = DEADLINE.toNanos() - (System.nanoTime() - start);
@@ -93,15 +93,16 @@ class SlowReceiverTest {
     void clientThatFallsTooFarBehindIsDisconnected() throws Exception {
         JdkTransport transport = new JdkTransport();
         ServerAddress server = new ServerAddress("test", "localhost", port);
-        String aliceToken = new AuthClient(transport, server).register("alice2", "password-1").token();
-        String stalledToken = new AuthClient(transport, server).register("stalled2", "password-1").token();
+        TestUser aliceUser = TestUser.register(transport, server, "alice2");
+        TestUser stalledUser = TestUser.register(transport, server, "stalled2");
+        long general = aliceUser.generalChat();
         RecordingListener aliceEvents = new RecordingListener();
 
-        try (StalledClient stalled = StalledClient.connect(port, stalledToken);
-             ChatConnection alice = ChatConnection.open(transport, server, aliceToken, aliceEvents)) {
+        try (StalledClient stalled = StalledClient.connect(port, stalledUser.token());
+             ChatConnection alice = aliceUser.connect(aliceEvents)) {
             // More messages than the outbox limit (500); the stalled client cannot take them.
             for (int i = 0; i < 520; i++) {
-                alice.sendMessage("message " + i + " " + "y".repeat(1_000));
+                alice.sendMessage(general, "message " + i + " " + "y".repeat(1_000));
             }
             for (int i = 0; i < 520; i++) {
                 aliceEvents.nextAck();

@@ -36,7 +36,7 @@ tasks.register<Exec>("buildAndInstall") {
     // The full build of every module, including all tests: nothing broken gets installed.
     dependsOn(":protocol:build", ":client-core:build", ":client-jvm:build", ":server:build",
         ":client-tui:build", ":client-desktop:build",
-        ":client-tui:installDist", ":client-desktop:installDist")
+        ":client-tui:installDist", ":client-desktop:installDist", ":checkSources")
     inputs.files(serverJar)
     val jar = serverJar
     val installScript = layout.projectDirectory.file("install.sh")

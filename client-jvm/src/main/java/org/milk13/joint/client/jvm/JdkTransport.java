@@ -8,6 +8,7 @@ import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutionException;
@@ -17,6 +18,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.milk13.joint.client.core.transport.HeartbeatTimeoutException;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.core.transport.WebSocketChannel;
 
@@ -63,13 +65,17 @@ public final class JdkTransport implements Transport {
     }
 
     @Override
-    public HttpResult postJson(URI uri, String json, Duration timeout) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(uri)
-                .timeout(timeout)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json))
-                .build();
-        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+    public HttpResult request(String method, URI uri, Map<String, String> headers, String jsonBody, Duration timeout)
+            throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout);
+        headers.forEach(request::header);
+        if (jsonBody == null) {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        } else {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(jsonBody));
+        }
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         return new HttpResult(response.statusCode(), response.body());
     }
 
@@ -123,8 +129,8 @@ public final class JdkTransport implements Transport {
             if (sentAt != 0) {
                 if (System.nanoTime() - sentAt > pongTimeout.toNanos()) {
                     webSocket.abort();
-                    finish(() -> listener.onFailure(new IOException(
-                            "No answer from the server for " + pongTimeout.toSeconds() + " s")));
+                    finish(() -> listener.onFailure(new HeartbeatTimeoutException(
+                            "no pong for " + pongTimeout.toSeconds() + " s")));
                 }
                 return; // still waiting for the pong of the previous ping
             }

@@ -9,12 +9,18 @@ spring-boot = "4.1.2"
 # Android API 34+, while Jackson 2.x works from API 26. (Spring Boot itself uses Jackson 3
 # internally for REST; both coexist because they live in different Java packages.)
 jackson = "2.21.7"
+# jackson-annotations has its own numbering (2.21, no patch level); the jackson BOM requires the same
+jackson-annotations = "2.21"
 jmdns = "3.6.5"
 slf4j = "2.0.20"
 # JavaFX 21 is the LTS line that runs on JDK 21 (JavaFX 24+ requires a newer JDK).
 javafx = "21.0.13"
 openjfx-plugin = "0.1.0"
+# JavaFX without a display, for the UI test (the version follows the JavaFX line above).
+openjfx-monocle = "21.0.2"
 junit = "6.0.3"
+# Full-screen terminal client: screen buffer, keys, terminal size (no dependencies of its own).
+lanterna = "3.1.5"
 # Android API compatibility check of the shared modules (no Android SDK needed):
 # animal-sniffer compares the compiled classes with the API list of an Android version.
 animalsniffer-plugin = "2.0.1"
@@ -34,6 +40,9 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc" }
 
 # Shared libraries (protocol, client-core)
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+# The annotations have their own version line (2.21 for databind 2.21.x): the version databind already
+# brings in. protocol exposes them (api), because its records carry @JsonProperty (decision D7).
+jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson-annotations" }
 jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
 jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
@@ -44,6 +53,9 @@ junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
+
+openjfx-monocle = { module = "org.testfx:openjfx-monocle", version.ref = "openjfx-monocle" }
+lanterna = { module = "com.googlecode.lanterna:lanterna", version.ref = "lanterna" }
 
 # Android API 26 (Android 8.0) signature for animal-sniffer
 android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }

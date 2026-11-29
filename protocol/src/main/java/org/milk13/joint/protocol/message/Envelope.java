@@ -1,5 +1,6 @@
 package org.milk13.joint.protocol.message;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
@@ -16,7 +17,11 @@ import java.util.UUID;
  * @param timestamp when the sender created the message (UTC)
  * @param payload   the type-specific content
  */
-public record Envelope(MessageType type, String id, Instant timestamp, Payload payload) {
+public record Envelope(
+        @JsonProperty("type") MessageType type,
+        @JsonProperty("id") String id,
+        @JsonProperty("timestamp") Instant timestamp,
+        @JsonProperty("payload") Payload payload) {
 
     public Envelope {
         Objects.requireNonNull(type, "type");

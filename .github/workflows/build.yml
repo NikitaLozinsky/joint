@@ -15,6 +15,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history: the build number of BuildInfo is the number of commits.
+          fetch-depth: 0
 
       - uses: actions/setup-java@v6
         with:

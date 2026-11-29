@@ -1,5 +1,7 @@
 package org.milk13.joint.server;
 
+import java.util.List;
+import org.milk13.joint.protocol.BuildInfo;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
@@ -17,6 +19,10 @@ import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoCon
 public class JointServerApplication {
 
     public static void main(String[] args) {
+        if (List.of(args).contains("--version")) {
+            System.out.println(BuildInfo.current());
+            return;
+        }
         SpringApplication.run(JointServerApplication.class, args);
     }
 }

@@ -13,12 +13,18 @@ joint:
   data-dir: data
   # Advertise the server in the local network via mDNS (service type _joint._tcp).
   mdns-enabled: true
+  # Role of a newly registered user: member, or guest (reads the general chat only, until the
+  # owner or an administrator makes them a member). The first user becomes the owner.
+  default-role: member
 
 spring:
   application:
     name: joint-server
   main:
     banner-mode: off
+  jackson:
+    # REST responses follow the same rule as WebSocket messages: fields that are null are left out.
+    default-property-inclusion: non_null
 
 logging:
   level:
