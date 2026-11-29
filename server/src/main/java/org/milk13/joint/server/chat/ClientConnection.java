@@ -3,6 +3,11 @@ package org.milk13.joint.server.chat;
 import java.io.IOException;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import jakarta.websocket.CloseReason;
+import org.apache.tomcat.websocket.WsSession;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
@@ -10,8 +15,11 @@ import org.milk13.joint.server.auth.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.adapter.NativeWebSocketSession;
 
 /**
  * One client's WebSocket connection, before and after authentication.
@@ -35,11 +43,16 @@ public final class ClientConnection {
     static final int OUTBOX_LIMIT = 500;
 
     /** An entry of the outbox: a message to send, or the request to close the connection. */
-    private record Outgoing(String text, CloseStatus closeStatus) {
+    private record Outgoing(WebSocketMessage<?> frame, CloseStatus closeStatus) {
     }
 
     private final WebSocketSession session;
     private final JsonCodec codec;
+    private final ScheduledExecutorService timers;
+    private ScheduledFuture<?> timer;
+    private ScheduledFuture<?> pongTimeout;
+    private long pingSequence;
+    private volatile boolean closing;
     private final BlockingQueue<Outgoing> outbox = new LinkedBlockingQueue<>(OUTBOX_LIMIT);
     /** Set by {@link #open} right after construction, before the object is shared. */
     private Thread sender;
@@ -48,9 +61,10 @@ public final class ClientConnection {
     /** Hash of the token the connection was authenticated with: logging out closes the connection. */
     private volatile String tokenHash;
 
-    private ClientConnection(WebSocketSession session, JsonCodec codec) {
+    private ClientConnection(WebSocketSession session, JsonCodec codec, ScheduledExecutorService timers) {
         this.session = session;
         this.codec = codec;
+        this.timers = timers;
     }
 
     /**
@@ -58,15 +72,22 @@ public final class ClientConnection {
      * object is completely built (starting it in the constructor would let the thread see a
      * half-initialized object).
      */
-    public static ClientConnection open(WebSocketSession session, JsonCodec codec) {
-        ClientConnection connection = new ClientConnection(session, codec);
-        connection.sender = Thread.ofPlatform().daemon().name("joint-sender-" + session.getId())
-                .start(connection::sendLoop);
+    public static ClientConnection open(WebSocketSession session, JsonCodec codec, ScheduledExecutorService timers) {
+        ClientConnection connection = new ClientConnection(session, codec, timers);
+        synchronized (connection) {
+            connection.sender = Thread.ofPlatform().daemon().name("joint-sender-" + session.getId())
+                    .start(connection::sendLoop);
+            if (timers.isShutdown()) {
+                connection.shutdown();
+            } else {
+                connection.timer = timers.schedule(connection::expireUnauthenticated, 10, TimeUnit.SECONDS);
+            }
+        }
         return connection;
     }
 
     public boolean isOpen() {
-        return session.isOpen();
+        return !closing && session.isOpen();
     }
 
     public boolean isAuthenticated() {
@@ -81,19 +102,60 @@ public final class ClientConnection {
         return hash.equals(tokenHash);
     }
 
-    void authenticated(User user, String tokenHash) {
+    private synchronized void expireUnauthenticated() {
+        if (user == null) {
+            closePromptly(CloseStatus.POLICY_VIOLATION.withReason("authentication timeout"));
+        }
+    }
+
+    synchronized boolean authenticated(User user, String tokenHash) {
+        if (!isOpen()) {
+            return false;
+        }
+        timer.cancel(false);
+        timer = timers.scheduleWithFixedDelay(() -> enqueue(new PingMessage()), 30, 30, TimeUnit.SECONDS);
         this.tokenHash = tokenHash;
         this.user = user;
+        return true;
+    }
+
+    // Start the reply deadline when the sender reaches the ping, even if chat frames were queued ahead.
+    private synchronized boolean beginPing() {
+        if (closing) {
+            return false;
+        }
+        if (pongTimeout == null) {
+            long sequence = ++pingSequence;
+            pongTimeout = timers.schedule(() -> expirePing(sequence), 60, TimeUnit.SECONDS);
+        }
+        return true;
+    }
+
+    private synchronized void expirePing(long sequence) {
+        if (pongTimeout != null && sequence == pingSequence) {
+            closePromptly(CloseStatus.SERVER_ERROR.withReason("pong timeout"));
+        }
+    }
+
+    synchronized void receivedPong() {
+        if (pongTimeout != null) {
+            pongTimeout.cancel(false);
+            pongTimeout = null;
+        }
     }
 
     /** Queues a message; returns at once. A client that is too far behind is disconnected. */
     public void send(Envelope envelope) {
-        if (!session.isOpen()) {
+        enqueue(new TextMessage(codec.encode(envelope)));
+    }
+
+    private synchronized void enqueue(WebSocketMessage<?> frame) {
+        if (!isOpen()) {
             return;
         }
-        if (!outbox.offer(new Outgoing(codec.encode(envelope), null))) {
+        if (!outbox.offer(new Outgoing(frame, null))) {
             log.info("{} has {} unsent messages, closing the connection", this, OUTBOX_LIMIT);
-            closeNow(CloseStatus.SESSION_NOT_RELIABLE);
+            closePromptly(CloseStatus.SESSION_NOT_RELIABLE);
         }
     }
 
@@ -101,29 +163,50 @@ public final class ClientConnection {
         send(Envelope.of(new ErrorPayload(ref, code, message)));
     }
 
-    /** Closes the connection after the messages queued before (for example an error reply) are sent. */
-    public void close(CloseStatus status) {
-        if (!outbox.offer(new Outgoing(null, status))) {
-            closeNow(status);
+    synchronized void shutdown() {
+        closePromptly(CloseStatus.GOING_AWAY.withReason("server shutdown"));
+    }
+
+    private void closePromptly(CloseStatus status) {
+        if (!closing) {
+            outbox.clear();
+            close(status);
         }
     }
 
-    /** Stops the sender thread; called when the connection has been closed (by either side). */
-    void stopSending() {
-        sender.interrupt();
+    /** Closes the connection after the messages queued before (for example an error reply) are sent. */
+    public synchronized void close(CloseStatus status) {
+        if (closing) {
+            return;
+        }
+        finish();
+        Outgoing close = new Outgoing(null, status);
+        if (!outbox.offer(close)) {
+            outbox.clear();
+            outbox.add(close);
+        }
     }
 
-    /** For a client that does not read: close without waiting for the queue, on a separate thread. */
-    private void closeNow(CloseStatus status) {
-        stopSending();
-        // Closing writes a close frame, which can block for a slow client; the caller must not wait.
-        Thread.ofPlatform().daemon().name("joint-close-" + session.getId()).start(() -> {
-            try {
-                session.close(status);
-            } catch (IOException e) {
-                log.debug("Error while closing {}", this, e);
-            }
-        });
+    synchronized void stopSending() {
+        finish();
+        if (sender != Thread.currentThread()) {
+            sender.interrupt();
+        }
+    }
+
+    private void finish() {
+        closing = true;
+        if (timer != null) {
+            timer.cancel(false);
+        }
+        receivedPong();
+    }
+
+    void awaitSender(long deadlineNanos) throws InterruptedException {
+        long left = deadlineNanos - System.nanoTime();
+        if (left > 0) {
+            TimeUnit.NANOSECONDS.timedJoin(sender, left);
+        }
     }
 
     /** The sender thread: writes queued messages one after another until the connection ends. */
@@ -132,20 +215,40 @@ public final class ClientConnection {
             while (true) {
                 Outgoing next = outbox.take();
                 if (next.closeStatus() != null) {
-                    session.close(next.closeStatus());
+                    closeSocket(next.closeStatus());
                     return;
                 }
+                if (next.frame() instanceof PingMessage && !beginPing()) {
+                    continue;
+                }
                 // Blocks while the client does not read; Tomcat gives up after 20 s (IOException).
-                session.sendMessage(new TextMessage(next.text()));
+                session.sendMessage(next.frame());
             }
         } catch (InterruptedException e) {
             // The connection was closed: stop.
         } catch (IOException | RuntimeException e) {
             if (session.isOpen()) {
                 log.info("Could not send to {}, closing the connection: {}", this, e.toString());
-                closeNow(CloseStatus.SESSION_NOT_RELIABLE);
+                try {
+                    session.close(CloseStatus.SESSION_NOT_RELIABLE);
+                } catch (IOException closeError) {
+                    log.debug("Error while closing {}", this, closeError);
+                }
             }
         }
+    }
+
+    private void closeSocket(CloseStatus status) throws IOException {
+        // A stalled receiver cannot complete the close handshake. Release its TCP socket after the close frame.
+        if (status.equals(CloseStatus.SESSION_NOT_RELIABLE) && session instanceof NativeWebSocketSession nativeSession) {
+            WsSession tomcat = nativeSession.getNativeSession(WsSession.class);
+            if (tomcat != null) {
+                var reason = new CloseReason(CloseReason.CloseCodes.getCloseCode(status.getCode()), "");
+                tomcat.doClose(reason, reason, true);
+                return;
+            }
+        }
+        session.close(status);
     }
 
     @Override
