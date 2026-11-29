@@ -7,7 +7,7 @@ import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.UserUpdatedPayload;
-import org.milk13.joint.server.chat.ChatService;
+import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -25,12 +25,12 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
-    private final ChatService chats;
+    private final ConnectionRegistry registry;
     private final TransactionTemplate transaction;
 
-    public UserService(UserRepository users, ChatService chats, TransactionTemplate transaction) {
+    public UserService(UserRepository users, ConnectionRegistry registry, TransactionTemplate transaction) {
         this.users = users;
-        this.chats = chats;
+        this.registry = registry;
         this.transaction = transaction;
     }
 
@@ -84,7 +84,7 @@ public class UserService {
         UserSummary summary = new UserSummary(target.username(), newRole);
         if (!newRole.equals(changed[1])) {
             log.info("{} changed the role of {} from {} to {}", actor.username(), target.username(), changed[1], newRole);
-            chats.sendToUser(target.id(), Envelope.of(new UserUpdatedPayload(summary)));
+            registry.sendToUser(target.id(), Envelope.of(new UserUpdatedPayload(summary)));
         }
         return summary;
     }

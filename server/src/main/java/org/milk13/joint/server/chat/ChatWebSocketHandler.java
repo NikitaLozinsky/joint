@@ -13,6 +13,7 @@ import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
 import org.milk13.joint.protocol.message.UserUpdatedPayload;
+import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.milk13.joint.server.auth.TokenService;
 import org.milk13.joint.server.auth.User;
 import org.slf4j.Logger;
@@ -34,13 +35,16 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ChatWebSocketHandler.class);
 
+    private final ConnectionRegistry registry;
     private final JsonCodec codec = new JsonCodec();
     private final TokenService tokens;
     private final ChatService chat;
     /** Open connections by WebSocket session id. */
     private final Map<String, ClientConnection> connections = new ConcurrentHashMap<>();
 
-    public ChatWebSocketHandler(TokenService tokens, ChatService chat) {
+    public ChatWebSocketHandler(TokenService tokens, ChatService chat,
+                          ConnectionRegistry registry) {
+        this.registry = registry;
         this.tokens = tokens;
         this.chat = chat;
     }
@@ -81,7 +85,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         ClientConnection client = connections.remove(session.getId());
         if (client != null) {
             client.stopSending();
-            chat.disconnect(client);
+            registry.disconnect(client);
             log.debug("{} closed: {}", client, status);
         }
     }
@@ -99,7 +103,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         client.authenticated(user.get(), TokenService.hash(auth.token()));
         log.info("{} authenticated", client);
         client.send(Envelope.of(new AckPayload(envelope.id())));
-        chat.connect(client);
+        registry.connect(client);
     }
 
     private void postMessage(ClientConnection client, String ref, ChatMessagePayload message) {

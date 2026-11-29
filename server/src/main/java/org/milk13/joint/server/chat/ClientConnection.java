@@ -77,8 +77,8 @@ public final class ClientConnection {
         return user;
     }
 
-    String tokenHash() {
-        return tokenHash;
+    public boolean usesToken(String hash) {
+        return hash.equals(tokenHash);
     }
 
     void authenticated(User user, String tokenHash) {
