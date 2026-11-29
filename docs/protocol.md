@@ -89,12 +89,17 @@ answers `not_found`.
 ```
 GET /api/server
 
-{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5" }
+{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5", "features": [] }
 ```
 
 `version` (of the server program: version, build number, commit, `.dirty` for a build with
 uncommitted changes) is missing when unknown (built without git). A client that needs another
 `protocolVersion` tells the user to update instead of trying to log in.
+
+`features` lists optional capabilities the server enables, such as `boards`, `profiles`,
+`tls`, `attachments`, `git` and `admin`. The current server sends an empty list. Clients
+treat an omitted field or JSON `null` as an empty list and accept unfamiliar names.
+`Messenger` refreshes the list on every successful connection. The endpoint is public.
 
 ### 2.3 Accounts and sessions
 

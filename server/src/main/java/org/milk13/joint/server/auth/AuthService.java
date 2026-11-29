@@ -12,7 +12,6 @@ import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.server.auth.UserRepository.StoredUser;
 import org.milk13.joint.server.chat.ChatRepository;
 import org.milk13.joint.server.config.JointProperties;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -110,7 +109,7 @@ public class AuthService {
                 && passwordEncoder.matches(request.password(), hash);
 
         if (user.isEmpty() || !passwordMatches) {
-            throw new AuthException(HttpStatus.UNAUTHORIZED, ErrorCodes.UNAUTHORIZED, "Wrong username or password");
+            throw new AuthException(ErrorCodes.UNAUTHORIZED, "Wrong username or password");
         }
         return issueToken(user.get().id(), user.get().username());
     }
@@ -135,10 +134,10 @@ public class AuthService {
     }
 
     private static AuthException badRequest(String message) {
-        return new AuthException(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST, message);
+        return new AuthException(ErrorCodes.BAD_REQUEST, message);
     }
 
     private static AuthException usernameTaken() {
-        return new AuthException(HttpStatus.CONFLICT, ErrorCodes.USERNAME_TAKEN, "Username is already taken");
+        return new AuthException(ErrorCodes.USERNAME_TAKEN, "Username is already taken");
     }
 }

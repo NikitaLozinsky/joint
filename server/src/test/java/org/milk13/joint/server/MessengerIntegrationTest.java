@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +33,7 @@ import org.milk13.joint.client.jvm.JdkTransport;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
+import org.milk13.joint.protocol.ProtocolConstants.Features;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.UserSummary;
@@ -80,6 +82,48 @@ class MessengerIntegrationTest {
     @AfterEach
     void closeMessengers() {
         opened.forEach(messenger -> messenger.closeAndWait(5_000));
+    }
+
+    @Test
+    void readsCapabilitiesFromOldAndNewServerResponses() throws Exception {
+        String legacy = "{\"name\":\"test\",\"protocolVersion\":3}";
+        AtomicReference<String> serverInfo = new AtomicReference<>(legacy);
+        Transport network = new Transport() {
+            @Override
+            public HttpResult request(String method, URI uri, Map<String, String> headers, String jsonBody,
+                                      Duration timeout) throws IOException, InterruptedException {
+                if (uri.getPath().equals(ProtocolConstants.SERVER_INFO_PATH)) {
+                    assertThat(headers).isEmpty();
+                    return new HttpResult(200, serverInfo.get());
+                }
+                return transport.request(method, uri, headers, jsonBody, timeout);
+            }
+
+            @Override
+            public WebSocketChannel openWebSocket(URI uri, Duration timeout, WebSocketChannel.Listener listener)
+                    throws IOException, InterruptedException {
+                return transport.openWebSocket(uri, timeout, listener);
+            }
+        };
+
+        Messenger messenger = start(register("features-user"), network);
+        assertThat(messenger.features()).isEmpty();
+        assertThat(messenger.supports(Features.BOARDS)).isFalse();
+
+        serverInfo.set("""
+                {"name":"test","protocolVersion":3,"features":["boards","future_feature"]}
+                """);
+        messenger.reconnectNow();
+        await("updated capabilities after reconnect",
+                () -> messenger.state() == State.ONLINE && messenger.supports(Features.BOARDS));
+        assertThat(messenger.features()).containsExactly(Features.BOARDS, "future_feature");
+        assertThat(messenger.supports(Features.GIT)).isFalse();
+
+        serverInfo.set("""
+                {"name":"test","protocolVersion":3,"features":null}
+                """);
+        messenger.reconnectNow();
+        await("capabilities reset", () -> messenger.state() == State.ONLINE && messenger.features().isEmpty());
     }
 
     @Test

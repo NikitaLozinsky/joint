@@ -2,7 +2,7 @@ package org.milk13.joint.server.auth;
 
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.api.ApiError;
-import org.milk13.joint.server.chat.ChatException;
+import org.milk13.joint.server.JointException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -21,14 +21,8 @@ public class RestErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RestErrorHandler.class);
 
-    @ExceptionHandler(AuthException.class)
-    public ResponseEntity<ApiError> handleAuthException(AuthException e) {
-        return ResponseEntity.status(e.status()).body(new ApiError(e.code(), e.getMessage()));
-    }
-
-    /** A chat request that the rules reject: not a member, unknown chat, invalid text, ... */
-    @ExceptionHandler(ChatException.class)
-    public ResponseEntity<ApiError> handleChatException(ChatException e) {
+    @ExceptionHandler(JointException.class)
+    public ResponseEntity<ApiError> handleJointException(JointException e) {
         return ResponseEntity.status(statusOf(e.code())).body(new ApiError(e.code(), e.getMessage()));
     }
 

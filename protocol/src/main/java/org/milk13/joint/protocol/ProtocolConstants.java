@@ -13,6 +13,19 @@ public final class ProtocolConstants {
      */
     public static final int PROTOCOL_VERSION = 3;
 
+    /** Capability names advertised by a server that enables them. */
+    public static final class Features {
+        public static final String BOARDS = "boards";
+        public static final String PROFILES = "profiles";
+        public static final String TLS = "tls";
+        public static final String ATTACHMENTS = "attachments";
+        public static final String GIT = "git";
+        public static final String ADMIN = "admin";
+
+        private Features() {
+        }
+    }
+
     /** DNS-SD service type the server advertises via mDNS. */
     public static final String MDNS_SERVICE_TYPE = "_joint._tcp.local.";
 

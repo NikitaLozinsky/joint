@@ -24,6 +24,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Messages, users and chats survive a server restart | `RestartPersistenceTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **Update keeps the data**: a database of an earlier version (schema 1 or 2) is migrated; a copy is saved in `<data-dir>/backups` first; the oldest account becomes the owner | `MigrationTest` |
 | A client that stops reading does not slow down the others | `SlowReceiverTest` |
+| Server capabilities are advertised by `GET /api/server` and refreshed after reconnect. Older responses without the field are accepted. Service errors use a common code-to-HTTP-status mapping | `ChatApiTest`, `MessengerIntegrationTest`, `RestErrorHandlerTest` |
 | WebSocket connections have a 10 s authentication deadline and a server heartbeat (30 s ping, 60 s reply deadline). On orderly server shutdown clients receive status 1001 | `ConnectionLifecycleTest`, `ClientConnectionTest`, LAN simulation S3 |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
 | Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |

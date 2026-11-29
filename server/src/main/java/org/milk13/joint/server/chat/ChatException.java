@@ -1,23 +1,16 @@
 package org.milk13.joint.server.chat;
 
 import org.milk13.joint.protocol.ErrorCodes;
+import org.milk13.joint.server.JointException;
 
 /**
  * A chat request that the rules reject. Over WebSocket it becomes an {@code error} message,
  * over REST an HTTP error response with the same code.
  */
-public class ChatException extends RuntimeException {
-
-    private final String code;
+public class ChatException extends JointException {
 
     public ChatException(String code, String message) {
-        super(message);
-        this.code = code;
-    }
-
-    /** One of the constants in {@link ErrorCodes}. */
-    public String code() {
-        return code;
+        super(code, message);
     }
 
     static ChatException badRequest(String message) {

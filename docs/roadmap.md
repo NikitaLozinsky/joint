@@ -24,7 +24,7 @@ or a measurement, not a description.
 
 ## Next stages, in order
 
-The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
+The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
 
 ### 1. Task boards (server, desktop, terminal): the next stage
 

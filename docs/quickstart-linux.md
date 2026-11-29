@@ -83,6 +83,16 @@ Alternatively run the server in a terminal window of its own (Ctrl+C stops it):
 `joint-server run`, or choose **Joint Server (local)** in the application menu (closing that
 window stops the server).
 
+You can inspect the connected server's protocol version and optional capabilities from the same
+machine:
+
+```bash
+curl --fail --silent --show-error http://localhost:8080/api/server
+```
+
+The current server reports `"features":[]`. The capability list is used by clients when optional
+sections become available.
+
 ## 3. Open the desktop client
 
 Choose **Joint** in the application menu (or run `joint`).

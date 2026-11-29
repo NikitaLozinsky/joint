@@ -10,7 +10,6 @@ import org.milk13.joint.protocol.message.UserUpdatedPayload;
 import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -56,7 +55,7 @@ public class UserService {
      */
     public UserSummary changeRole(User actor, String username, String newRole) {
         if (!Roles.isKnown(newRole)) {
-            throw new AuthException(HttpStatus.BAD_REQUEST, ErrorCodes.BAD_REQUEST,
+            throw new AuthException(ErrorCodes.BAD_REQUEST,
                     "Field 'role' must be one of " + Roles.ALL);
         }
         // One transaction: the roles that are checked are the roles at the moment of the change
@@ -67,8 +66,8 @@ public class UserService {
             if (!Roles.isStaff(actorRole)) {
                 throw forbidden("Only the owner and the administrators of the server may change roles");
             }
-            User target = users.findUser(username).orElseThrow(() -> new AuthException(HttpStatus.NOT_FOUND,
-                    ErrorCodes.NOT_FOUND, "No such user: " + username));
+            User target = users.findUser(username).orElseThrow(() ->
+                    new AuthException(ErrorCodes.NOT_FOUND, "No such user: " + username));
             if (target.id() == actor.id()) {
                 throw forbidden("You cannot change your own role");
             }
@@ -90,6 +89,6 @@ public class UserService {
     }
 
     private static AuthException forbidden(String message) {
-        return new AuthException(HttpStatus.FORBIDDEN, ErrorCodes.FORBIDDEN, message);
+        return new AuthException(ErrorCodes.FORBIDDEN, message);
     }
 }

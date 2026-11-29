@@ -23,6 +23,10 @@ passed.` for the LAN simulation). Test reports: `<module>/build/reports/tests/<t
 
 Levels 4-6 are not part of `build`: they need multicast or Linux namespaces, or take longer.
 
+`RestErrorHandlerTest` verifies the HTTP statuses and JSON bodies for the existing service
+error codes. `MessengerIntegrationTest` checks the capability list during connection and
+reconnection against responses with a missing field, unfamiliar names and JSON `null`.
+
 ## Permission checks (thesis experiment "access without permission")
 
 `ChatPermissionTest` runs against a real server and checks, for each case, the error code and
