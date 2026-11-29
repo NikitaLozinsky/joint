@@ -440,6 +440,9 @@ the message twice; an idempotency key is future work.)
 * **Slow clients:** the server queues messages per connection. A client that does not read
   is disconnected when its 500-frame outbox overflows (Spring status 4500). A failed socket
   write also ends the connection. Other clients continue receiving messages.
+* During orderly shutdown, status 1001 takes priority over queued chat frames. All senders
+  share a five-second deadline. A connection already blocked on a socket write can end before
+  its peer receives the close frame.
 * **Close status codes** a client may see: 1000 normal close, 1001 server shutting down,
   1006 connection lost (no close frame, e.g. after an abrupt process exit),
   1008 rejected (authentication timeout, invalid token or logout), 1011 server error or

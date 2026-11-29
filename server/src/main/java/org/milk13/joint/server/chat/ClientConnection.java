@@ -243,7 +243,7 @@ public final class ClientConnection {
         if (status.equals(CloseStatus.SESSION_NOT_RELIABLE) && session instanceof NativeWebSocketSession nativeSession) {
             WsSession tomcat = nativeSession.getNativeSession(WsSession.class);
             if (tomcat != null) {
-                var reason = new CloseReason(CloseReason.CloseCodes.getCloseCode(status.getCode()), "");
+                var reason = new CloseReason(CloseReason.CloseCodes.getCloseCode(status.getCode()), status.getReason());
                 tomcat.doClose(reason, reason, true);
                 return;
             }
