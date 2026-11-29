@@ -307,7 +307,7 @@ is rejected with an `error` message (`bad_request`).
   "payload": { "token": "q3Vh..." } }
 ```
 
-Must be the first message on a connection. The server answers with `ack` (`ref` = id of the
+The first message must authenticate the connection within 10 seconds. Otherwise the server closes it with status 1008. The server answers with `ack` (`ref` = id of the
 `auth` message) or with `error` (`unauthorized`) and closes the connection with status
 1008 (policy violation). After the `ack` the server sends the user's new messages and chat
 changes on this connection; it does not send old messages (see 3.3).
@@ -434,13 +434,16 @@ the message twice; an idempotency key is future work.)
   15 s; the server answers with a pong automatically. If no pong arrives within 10 s, the
   client treats the connection as dead and reports it. This detects connections that die
   without any packet (pulled cable, Wi-Fi gone), which TCP alone notices only after minutes.
+* The server also pings each authenticated client every 30 s. After sending the first
+  unanswered ping it allows 60 s for a pong, then closes with status 1011. Text messages,
+  ping frames and close frames all use the connection's sender thread.
 * **Slow clients:** the server queues messages per connection. A client that does not read
-  is disconnected with status 1011 when 500 messages are waiting, or when one write blocks for
-  20 s. Other clients are not delayed by it.
+  is disconnected when its 500-frame outbox overflows (Spring status 4500). A failed socket
+  write also ends the connection. Other clients continue receiving messages.
 * **Close status codes** a client may see: 1000 normal close, 1001 server shutting down,
-  1006 connection lost (no close frame; currently also when the server process stops),
-  1008 rejected (`auth` failed, or the session was ended with logout), 1011 server error or
-  client too slow.
+  1006 connection lost (no close frame, e.g. after an abrupt process exit),
+  1008 rejected (authentication timeout, invalid token or logout), 1011 server error or
+  missing pong, 4500 unreliable session.
 
 ## 4. Versioning
 

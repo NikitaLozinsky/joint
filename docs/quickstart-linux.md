@@ -15,7 +15,7 @@ cd ~/IdeaProjects/joint
 ./gradlew buildAndInstall
 ```
 
-This compiles everything, runs all unit and integration tests (about a minute) and then installs:
+This compiles everything, runs all unit and integration tests (several minutes) and then installs:
 
 | What | Where |
 |------|-------|
@@ -191,6 +191,21 @@ red line "no connection · next attempt in N s · Ctrl+R now" in the terminal; a
 meanwhile stays in the input field. `joint-server start`, and both reconnect by themselves
 within half a minute (**Reconnect now** / Ctrl+R do it at once). Messages are not shown twice,
 and what was written meanwhile arrives.
+
+To try an orderly shutdown separately from your running server, start a test JAR in one terminal:
+
+```bash
+java -jar server/build/libs/joint-server.jar --server.port=18082 --joint.mdns-enabled=false --joint.data-dir="$(mktemp -d)"
+```
+
+In another terminal, start the line client and register a test account:
+
+```bash
+JOINT_CONFIG_DIR="$(mktemp -d)" joint-tui --plain --lang en localhost:18082
+```
+
+Send a message to the general chat. Press Ctrl+C in the test server's terminal. The client
+prints “The server is shutting down” and WebSocket status 1001. Quit the client with `/quit`.
 
 Useful: `joint-tui --discover` shows what mDNS finds on each network interface.
 

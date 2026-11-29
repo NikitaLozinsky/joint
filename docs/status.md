@@ -24,6 +24,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Messages, users and chats survive a server restart | `RestartPersistenceTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **Update keeps the data**: a database of an earlier version (schema 1 or 2) is migrated; a copy is saved in `<data-dir>/backups` first; the oldest account becomes the owner | `MigrationTest` |
 | A client that stops reading does not slow down the others | `SlowReceiverTest` |
+| WebSocket connections have a 10 s authentication deadline and a server heartbeat (30 s ping, 60 s reply deadline). On orderly server shutdown clients receive status 1001 | `ConnectionLifecycleTest`, `ClientConnectionTest`, LAN simulation S3 |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
 | Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |
 | **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
@@ -110,7 +111,7 @@ was not examined again in stages 4 and 5.
 
 ## Technical debt
 
-* No TLS; unauthenticated WebSocket connections are not closed by a timeout; no login rate limit.
+* TLS and login rate limiting remain open.
 * The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
   `rwx------`), not in an operating system keyring.
 * A message whose `ack` was lost can be stored twice when the user retries it (no idempotency key).
@@ -131,11 +132,6 @@ was not examined again in stages 4 and 5.
   Java char at a time); the client writes whole strings instead. Windows: line mode only.
 * The line mode prints an incoming message in the middle of the line being typed.
 * "System" theme means light: JavaFX 21 cannot ask the system for its dark mode.
-* The server does not close WebSocket sessions with status 1001 when it shuts down (clients
-  see 1006 "connection lost"); a `SmartLifecycle` that closes sessions before Tomcat stops
-  would fix that.
-* The server does not ping clients: a client that vanishes without closing stays registered
-  until TCP gives up (its outbox limit protects the others).
 * mDNS: IPv4 only; virtual interfaces (Docker, Hyper-V) are advertised too.
 * `LanAddresses` exists twice (server and client-core) to keep the server independent of
   client code.

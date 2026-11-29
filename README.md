@@ -53,7 +53,7 @@ and Android in the same repository: [`docs/platforms.md`](docs/platforms.md).
 ## Build, test, install
 
 ```bash
-./gradlew build             # compile, unit + integration tests, Android API check (about a minute)
+./gradlew build             # compile, unit + integration tests, Android API check (several minutes)
 ./gradlew buildAndInstall   # the same, then install for the current user (Linux)
 ./gradlew uninstallJoint    # remove the installation (keeps the server data)
 scripts/iteration-build.sh  # build + tests + install, then print the installed build (version)
