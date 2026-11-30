@@ -239,6 +239,8 @@ class MessengerIntegrationTest {
         bob.openChat(dialog);
         alice.send(dialog, "before the outage");
         await("first message at bob", () -> deliveredTexts(bob, dialog).contains("before the outage"));
+        // The conversation is published before the server receives Bob's read mark.
+        await("bob's first read mark stored", () -> find(bobUser.api().chats(), dialog).lastReadMessageId() > 0);
 
         // Bob's network goes away: he notices, and what he writes meanwhile is marked as not sent.
         bobNetwork.goDown();
