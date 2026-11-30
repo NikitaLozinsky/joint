@@ -12,6 +12,7 @@ tasks.withType<JavaCompile>().configureEach {
 
 dependencies {
     api(project(":client-core"))
+    implementation(project(":client-texts"))
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

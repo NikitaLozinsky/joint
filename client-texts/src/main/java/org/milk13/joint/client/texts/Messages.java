@@ -1,13 +1,18 @@
-package org.milk13.joint.client.jvm.i18n;
+package org.milk13.joint.client.texts;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.util.Locale;
 import java.util.MissingResourceException;
-import java.util.ResourceBundle;
+import java.util.Properties;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.ConnectionProblem;
 import org.milk13.joint.client.core.Disconnect;
-import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.protocol.BuildInfo;
 
 /**
@@ -21,24 +26,39 @@ import org.milk13.joint.protocol.BuildInfo;
  */
 public final class Messages {
 
-    private static final String BUNDLE = "org.milk13.joint.client.jvm.i18n.messages";
-    /** Without this, "English" on a Russian system would silently fall back to the Russian file. */
-    private static final ResourceBundle.Control NO_FALLBACK =
-            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+    /** Follow the operating system's language. */
+    public static final String SYSTEM = "system";
+
+    private static final Properties ENGLISH = load("messages.properties", null);
+    private static final Properties RUSSIAN = load("messages_ru.properties", ENGLISH);
 
     private final String language;
     private final Locale locale;
-    private final ResourceBundle bundle;
+    private final Properties texts;
 
     private Messages(String language) {
         this.language = language;
         this.locale = "ru".equals(language) ? Locale.forLanguageTag("ru") : Locale.ENGLISH;
-        this.bundle = ResourceBundle.getBundle(BUNDLE, "ru".equals(language) ? locale : Locale.ROOT, NO_FALLBACK);
+        this.texts = "ru".equals(language) ? RUSSIAN : ENGLISH;
+    }
+
+    private static Properties load(String name, Properties defaults) {
+        InputStream input = Messages.class.getResourceAsStream(name);
+        if (input == null) {
+            throw new MissingResourceException("Missing text resource " + name, Messages.class.getName(), name);
+        }
+        Properties properties = new Properties(defaults);
+        try (Reader reader = new InputStreamReader(input, StandardCharsets.UTF_8)) {
+            properties.load(reader);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read text resource " + name, e);
+        }
+        return properties;
     }
 
     /**
      * @param choice {@code "en"}, {@code "ru"}, or anything else (for example
-     *               {@link ClientStore#SYSTEM}) for the language of the operating system
+     *               {@link #SYSTEM}) for the language of the operating system
      */
     public static Messages forChoice(String choice) {
         if ("en".equals(choice) || "ru".equals(choice)) {
@@ -80,10 +100,8 @@ public final class Messages {
      * A missing key is shown as {@code !key!}, so that it is noticed and nothing crashes.
      */
     public String get(String key, Object... arguments) {
-        String pattern;
-        try {
-            pattern = bundle.getString(key);
-        } catch (MissingResourceException e) {
+        String pattern = texts.getProperty(key);
+        if (pattern == null) {
             return "!" + key + "!";
         }
         if (arguments.length == 0) {
@@ -98,7 +116,7 @@ public final class Messages {
     }
 
     public boolean has(String key) {
-        return bundle.containsKey(key);
+        return texts.getProperty(key) != null;
     }
 
     /**
@@ -137,9 +155,9 @@ public final class Messages {
         if (code != null && has(key)) {
             String text = get(key);
             boolean addDetail = "bad_request".equals(code) || "not_found".equals(code);
-            return addDetail && fallback != null && !fallback.isBlank() ? text + " (" + fallback + ")" : text;
+            return addDetail && hasText(fallback) ? text + " (" + fallback + ")" : text;
         }
-        return fallback != null && !fallback.isBlank() ? fallback : get("error.unknown");
+        return hasText(fallback) ? fallback : get("error.unknown");
     }
 
     /** {@link #error} for an exception of a request: the server's refusal or a network problem. */
@@ -168,6 +186,10 @@ public final class Messages {
             return get("problem.none");
         }
         String text = problem(disconnect.problem());
-        return disconnect.detail() == null || disconnect.detail().isBlank() ? text : text + " (" + disconnect.detail() + ")";
+        return hasText(disconnect.detail()) ? text + " (" + disconnect.detail() + ")" : text;
+    }
+
+    private static boolean hasText(String text) {
+        return text != null && text.codePoints().anyMatch(cp -> !Character.isWhitespace(cp));
     }
 }

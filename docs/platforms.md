@@ -11,21 +11,22 @@ protocol          Java 17   shared by everything: message format, REST bodies, J
 client-core       Java 17   shared client logic: Messenger (chats, messages, unread,     (Android-safe, checked)
                             reconnect), JointApi, AuthClient, ChatConnection, discovery,
                             Transport interface (no HTTP/WebSocket implementation)
+client-texts      Java 17   shared English/Russian strings, plural forms, errors        (Android-safe, checked)
 client-jvm        Java 17   for desktop JVMs: Transport on java.net.http + heartbeat,     (Linux, Windows, macOS)
-                            saved settings and session (files), English/Russian texts
+                            saved settings and session (files)
 client-tui        Java 21   terminal client: full screen on Unix terminals,           (desktop)
                             line mode everywhere (Windows: line mode only)
 client-desktop    Java 21   JavaFX client                                             (desktop: Linux, Windows)
 server            Java 21   Spring Boot server                                        (any JVM)
 packaging/linux             per-user installation (XDG)                               (Linux only)
 client-android    (later)   Android app: Compose UI + Transport (e.g. OkHttp) +       (Android)
-                            session in a Keystore-protected store + string resources
+                            session in a Keystore-protected store + client-texts for app strings
 packaging/windows (later)   e.g. jpackage app image / installer                       (Windows only)
 ```
 
 Rules:
 
-* Shared code (`protocol`, `client-core`) never depends on a platform: no Spring, JavaFX,
+* Shared code (`protocol`, `client-core`, `client-texts`) never depends on a platform: no Spring, JavaFX,
   `java.net.http`, Android SDK. The build enforces the Java part: `--release 17` plus an
   **Android API 26 signature check** (animal-sniffer with the gummy-bears signature) that runs
   in `check`/`build` and needs no Android SDK. It fails, for example, on `java.net.http.*` or
@@ -63,8 +64,9 @@ its own background thread. The desktop and terminal clients are thin layers over
 Android client would wrap it in a `ViewModel` and show the same states with Compose. It uses
 only what the Android API 26 check allows (`ScheduledExecutorService`, `CompletableFuture`,
 `java.time`). What stays platform-specific, and exists only for desktop JVMs so far
-(`client-jvm`): the `Transport`, where the session token is stored, and the texts (Android
-uses string resources; the keys of `messages.properties` are the list to translate).
+(`client-jvm`): the `Transport` and where the session token is stored. Desktop and TUI use
+`Messages` from `client-texts`, which loads both dictionaries as UTF-8. Android can reuse it
+for app strings and keep Android resources for system-visible names.
 
 Stage 5 added the roles to the same shared code, and it still passes the API 26 check:
 `Messenger.role()` with a listener call when the role changes, `Messenger.setRole(...)`, and
@@ -140,8 +142,8 @@ if (androidSdkConfigured && file("client-android").isDirectory) {
 
 Plus `google()` in `pluginManagement` and `dependencyResolutionManagement` repositories, and
 the AGP plugin version declared only in the Android module, so that machines without the
-module never download it. The Android module depends on `project(":client-core")` and
-implements `Transport`.
+module never download it. The Android module uses `client-core` for client state and
+`client-texts` for translations. Android supplies its own implementation of `Transport`.
 
 ### Open Android risks (to check with the emulator first)
 

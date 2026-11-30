@@ -16,6 +16,7 @@ dependencyResolutionManagement {
 include(
     "protocol",
     "client-core",
+    "client-texts",
     "client-jvm",
     "server",
     "client-tui",

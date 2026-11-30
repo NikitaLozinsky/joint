@@ -42,7 +42,7 @@ import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.JdkTransport;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**

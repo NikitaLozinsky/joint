@@ -9,7 +9,7 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
-import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.texts.Messages;
 
 /** Layout shared by the screens before the main window: a card in the middle, the language choice in a corner. */
 final class StartScreen {
@@ -42,7 +42,7 @@ final class StartScreen {
     static ChoiceBox<String> languageChoice(Ui ui, Runnable onChanged) {
         ChoiceBox<String> choice = new ChoiceBox<>();
         choice.setId("language");
-        choice.getItems().setAll(List.of(ClientStore.SYSTEM, "en", "ru"));
+        choice.getItems().setAll(List.of(Messages.SYSTEM, "en", "ru"));
         choice.setConverter(new StringConverter<>() {
             @Override
             public String toString(String code) {
@@ -58,7 +58,7 @@ final class StartScreen {
             }
         });
         String saved = ui.store.settings().language();
-        choice.setValue(choice.getItems().contains(saved) ? saved : ClientStore.SYSTEM);
+        choice.setValue(choice.getItems().contains(saved) ? saved : Messages.SYSTEM);
         choice.valueProperty().addListener((observable, before, chosen) -> {
             ui.setLanguage(chosen);
             onChanged.run();

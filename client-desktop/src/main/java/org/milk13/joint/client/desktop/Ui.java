@@ -18,7 +18,7 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.api.ChatSummary;

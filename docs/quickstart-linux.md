@@ -107,7 +107,7 @@ Choose **Joint** in the application menu (or run `joint`).
 3. You see your chat list with `#general`, the chat everyone on the server is in. Click it and
    write a message (Enter sends, Shift+Enter starts a new line).
 
-The language follows your system (Russian or English); the button next to your name opens the
+Desktop and TUI use one Russian/English dictionary. The default follows your system; the button next to your name opens the
 settings: language, dark theme, **Switch account**, **Log out**. Closing the window keeps the
 session: the next start opens your chats without asking for the password.
 

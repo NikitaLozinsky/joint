@@ -1,4 +1,4 @@
-package org.milk13.joint.client.jvm.i18n;
+package org.milk13.joint.client.texts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -53,11 +53,11 @@ class MessagesTest {
         Locale before = Locale.getDefault();
         try {
             Locale.setDefault(Locale.forLanguageTag("ru-RU"));
-            assertThat(Messages.forChoice("system").get("login.password")).isEqualTo("Пароль");
+            assertThat(Messages.forChoice(Messages.SYSTEM).get("login.password")).isEqualTo("Пароль");
             assertThat(Messages.forChoice("en").get("login.password")).as("explicit English on a Russian system")
                     .isEqualTo("Password");
             Locale.setDefault(Locale.GERMANY);
-            assertThat(Messages.forChoice("system").language()).as("other systems get English").isEqualTo("en");
+            assertThat(Messages.forChoice(Messages.SYSTEM).language()).as("other systems get English").isEqualTo("en");
             assertThat(Messages.forChoice(null).language()).isEqualTo("en");
         } finally {
             Locale.setDefault(before);
@@ -95,6 +95,7 @@ class MessagesTest {
                 .isEqualTo("Запрос отклонён (Message text must not be empty)");
         assertThat(english.error("some_new_code", "Explained by the server")).isEqualTo("Explained by the server");
         assertThat(english.error("some_new_code", null)).isEqualTo("Unknown error");
+        assertThat(english.error("some_new_code", "\u2003")).isEqualTo("Unknown error");
         assertThat(russian.error(new ApiException(ErrorCodes.USERNAME_TAKEN, "Username is already taken")))
                 .isEqualTo("Это имя пользователя уже занято");
         assertThat(english.error(new java.util.concurrent.ExecutionException(new IOException("Connection refused"))))
@@ -109,6 +110,8 @@ class MessagesTest {
         }
         assertThat(russian.problem(new Disconnect(ConnectionProblem.NO_ANSWER, "no pong for 10 s")))
                 .isEqualTo("Сервер не отвечает (no pong for 10 s)");
+        assertThat(english.problem(new Disconnect(ConnectionProblem.NO_ANSWER, "\u2003")))
+                .isEqualTo(english.problem(ConnectionProblem.NO_ANSWER));
         assertThat(english.problem((Disconnect) null)).isEqualTo("Not connected");
         for (String code : new String[] {ErrorCodes.BAD_REQUEST, ErrorCodes.UNAUTHORIZED, ErrorCodes.FORBIDDEN,
                 ErrorCodes.NOT_FOUND, ErrorCodes.USERNAME_TAKEN, ErrorCodes.INTERNAL_ERROR}) {

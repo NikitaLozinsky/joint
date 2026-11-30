@@ -37,13 +37,14 @@ The terminal client shows an ASCII logo on its start screens.
 |-------------------|------|-----------------------------------|--------------------------------------------------------------------------|
 | `protocol`        | 17   | `org.milk13.joint.protocol`       | Message envelope, message types, REST bodies, JSON codec (Jackson 2), the rules of the roles (`Roles`) |
 | `client-core`     | 17   | `org.milk13.joint.client.core`    | `Messenger` (chat list, messages, unread counters, reconnect), `JointApi`, `AuthClient`, `ChatConnection`, discovery (JmDNS), `Transport` interface |
-| `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | For desktop JVMs: `Transport` on `java.net.http` with a heartbeat, saved settings and session, English/Russian texts |
+| `client-texts`    | 17   | `org.milk13.joint.client.texts`   | Shared English/Russian texts, locale choice, plural forms and error messages |
+| `client-jvm`      | 17   | `org.milk13.joint.client.jvm`     | For desktop JVMs: `Transport` on `java.net.http` with a heartbeat, saved settings and session |
 | `server`          | 21   | `org.milk13.joint.server`         | Spring Boot: REST, WebSocket, chats, roles and permissions, SQLite (Flyway, WAL), mDNS |
 | `client-tui`      | 21   | `org.milk13.joint.client.tui`     | Terminal client (`joint-tui`): full screen (`screen`, Lanterna) or line mode |
 | `client-desktop`  | 21   | `org.milk13.joint.client.desktop` | JavaFX desktop client (`joint`)                                          |
 | `packaging-linux` | -    | (`packaging/linux`)               | `buildAndInstall` / `uninstallJoint` for the current Linux user          |
 
-`protocol` and `client-core` are shared with the future Android client: plain Java 17, no
+`protocol`, `client-core` and `client-texts` are shared with the future Android client: plain Java 17, no
 Spring/JavaFX/desktop libraries, and **checked against the Android 8.0 (API 26) API** during
 the build (animal-sniffer). Android has no `java.net.http`, so the network access is behind
 the `Transport` interface; `client-jvm` implements it for desktop JVMs, an Android module
@@ -201,5 +202,5 @@ discovery for real and prints the addresses; `joint-tui --discover` explains a f
 * **History over REST, new messages over WebSocket**: a client connects the WebSocket first
   and reads the history afterwards, so nothing falls between the two; a message that arrives
   both ways is recognized by its id.
-* **Texts in resource files** (`messages.properties`, `messages_ru.properties`): the server
+* **Shared texts** in `client-texts` (`messages.properties`, `messages_ru.properties`) are read as UTF-8. The server
   sends stable error codes, the clients translate them.

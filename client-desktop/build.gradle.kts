@@ -15,6 +15,7 @@ javafx {
 
 dependencies {
     implementation(project(":client-jvm"))
+    implementation(project(":client-texts"))
     // JmDNS logs through SLF4J; slf4j-simple prints only warnings (see simplelogger.properties).
     runtimeOnly(libs.slf4j.simple)
 }

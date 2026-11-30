@@ -15,7 +15,7 @@ import java.util.List;
 import java.util.function.Predicate;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 
 /**
  * The full-screen client on Lanterna's virtual terminal: the test presses keys and reads the

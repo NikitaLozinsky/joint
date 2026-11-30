@@ -26,6 +26,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolException;
 
@@ -77,7 +78,7 @@ public final class ClientStore {
     /** How many servers without a saved account are remembered. */
     public static final int MAX_SERVERS = 8;
 
-    /** {@link Settings#language()} and {@link Settings#theme()}: follow the operating system. */
+    /** {@link Settings#theme()}: follow the operating system. */
     public static final String SYSTEM = "system";
 
     static final String SETTINGS = "settings.json";
@@ -173,13 +174,13 @@ public final class ClientStore {
         public static final String LESS_MOTION = "less";
 
         public Settings {
-            language = language == null ? SYSTEM : language;
+            language = language == null ? Messages.SYSTEM : language;
             theme = theme == null ? SYSTEM : theme;
             motion = LESS_MOTION.equals(motion) ? LESS_MOTION : "full";
         }
 
         public static Settings defaults() {
-            return new Settings(SYSTEM, SYSTEM, null);
+            return new Settings(Messages.SYSTEM, SYSTEM, null);
         }
 
         public Settings withLanguage(String newLanguage) {

@@ -2,7 +2,7 @@ package org.milk13.joint.client.tui.screen;
 
 import com.googlecode.lanterna.input.KeyStroke;
 import java.util.List;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 
 /**
  * Something the full-screen client shows: a screen (server choice, login, chats) or a dialog

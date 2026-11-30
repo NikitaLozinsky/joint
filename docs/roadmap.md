@@ -24,7 +24,7 @@ or a measurement, not a description.
 
 ## Next stages, in order
 
-The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.4, retrying a message without duplicates; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
+The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.4, retrying a message without duplicates; card 7.5, shared English/Russian texts in `client-texts`; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
 
 ### 1. Task boards (server, desktop, terminal): the next stage
 
@@ -50,8 +50,8 @@ See `platforms.md` for the versions that were found in the template project and 
 be checked first. The shared part is ready: `Messenger`, `JointApi` and the protocol records
 pass the Android API 26 check. To do: module `client-android` (included only when an Android
 SDK is configured), a `Transport` on OkHttp, the session token in a store protected by the
-Android Keystore, Compose screens for the same states the desktop client shows, string
-resources in English and Russian, a network security configuration that allows unencrypted
+Android Keystore, Compose screens for the same states the desktop client shows, app strings
+from `client-texts`, and a network security configuration that allows unencrypted
 traffic to local addresses while TLS is missing.
 **Verifiable result:** `assembleDebug` builds; an emulator test (`connectedCheck`) logs in
 against a server on the host (10.0.2.2, not `localhost`), reads the history, sends a message
