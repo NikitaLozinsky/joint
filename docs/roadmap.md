@@ -24,7 +24,7 @@ or a measurement, not a description.
 
 ## Next stages, in order
 
-The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
+The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.4, retrying a message without duplicates; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
 
 ### 1. Task boards (server, desktop, terminal): the next stage
 
@@ -129,8 +129,7 @@ Automate the experiments from the plan: deployment time from scratch, clients pe
 * Terminal client: task boards (with the boards of stage 1 above), mouse support, profiles of
   several accounts to choose from on the login screen.
 * Files in chats; search in the history; comments on cards.
-* Offline queue: messages written without a connection are sent later (needs an idempotency
-  key per message, which also removes the "sent twice after a lost ack" case).
+* Automatic retry after a reconnect (card 7.4b) builds on the message ids introduced in card 7.4.
 * End-to-end encryption of direct chats (X25519 + AES-GCM, fingerprints shown to the users);
   threat model first. Not to be confused with TLS.
 * CRDT for the task board when clients may edit without the server (card order and fields).

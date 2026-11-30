@@ -8,10 +8,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
@@ -102,6 +107,105 @@ class ChatIntegrationTest {
                         .contains(received);
                 assertThat(carolEvents.messages).isEmpty();
             }
+        }
+    }
+
+    @Test
+    void aRetryReplaysTheStoredMessageOnlyToTheRequestingConnection() throws Exception {
+        TestUser author = TestUser.register(transport, server, "retry-author");
+        TestUser reader = TestUser.register(transport, server, "retry-reader");
+        long general = author.generalChat();
+        long group = author.api().createGroup("Other chat", List.of(reader.name())).id();
+        String clientId = "same-envelope";
+        RecordingListener authored = new RecordingListener();
+        RecordingListener otherDevice = new RecordingListener();
+        RecordingListener observed = new RecordingListener();
+
+        try (ChatConnection sender = author.connect(authored);
+             ChatConnection secondDevice = author.connect(otherDevice);
+             ChatConnection observer = reader.connect(observed)) {
+            assertThat(secondDevice.isOpen()).isTrue();
+            sender.sendMessage(general, "original", clientId);
+            ChatMessagePayload original = authored.nextMessage();
+            assertThat(otherDevice.nextMessage()).isEqualTo(original);
+            assertThat(observed.nextMessage()).isEqualTo(original);
+            assertThat(authored.nextAck().ref()).isEqualTo(clientId);
+
+            sender.sendMessage(general, "retry body is ignored", clientId);
+            assertThat(authored.nextMessage()).isEqualTo(original);
+            assertThat(authored.nextAck().ref()).isEqualTo(clientId);
+            assertThat(author.api().messages(general, null, null, 50)).filteredOn(m -> m.author().equals(author.name()))
+                    .containsExactly(original);
+
+            sender.sendMessage(group, "wrong chat", clientId);
+            ErrorPayload rejected = authored.nextError();
+            assertThat(rejected.ref()).isEqualTo(clientId);
+            assertThat(rejected.code()).isEqualTo(ErrorCodes.BAD_REQUEST);
+            assertThat(author.api().messages(group, null, null, 50)).isEmpty();
+
+            // A different author may use the same id. Their live message follows all earlier sends.
+            observer.sendMessage(general, "other author", clientId);
+            assertThat(observed.nextMessage().text()).isEqualTo("other author");
+            assertThat(otherDevice.nextMessage().text()).isEqualTo("other author");
+        }
+    }
+
+    @Test
+    void concurrentSendsWithTheSameIdFromTwoDevicesStoreAndBroadcastOnce() throws Exception {
+        TestUser author = TestUser.register(transport, server, "concurrent-author");
+        TestUser reader = TestUser.register(transport, server, "concurrent-reader");
+        long group = author.api().createGroup("Concurrent", List.of(reader.name())).id();
+        String clientId = "concurrent-envelope";
+        RecordingListener first = new RecordingListener();
+        RecordingListener second = new RecordingListener();
+        RecordingListener observed = new RecordingListener();
+
+        try (ChatConnection one = author.connect(first);
+             ChatConnection two = author.connect(second);
+             ChatConnection observer = reader.connect(observed);
+             var senders = Executors.newFixedThreadPool(2)) {
+            var start = new CyclicBarrier(2);
+            var sentOne = senders.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return one.sendMessage(group, "one message", clientId);
+            });
+            var sentTwo = senders.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return two.sendMessage(group, "one message", clientId);
+            });
+            assertThat(sentOne.get(5, TimeUnit.SECONDS)).isEqualTo(clientId);
+            assertThat(sentTwo.get(5, TimeUnit.SECONDS)).isEqualTo(clientId);
+
+            ChatMessagePayload original = observed.nextMessage();
+            assertThat(first.nextMessage()).isEqualTo(original);
+            assertThat(second.nextMessage()).isEqualTo(original);
+            assertThat(first.nextAck().ref()).isEqualTo(clientId);
+            assertThat(second.nextAck().ref()).isEqualTo(clientId);
+            assertThat(reader.api().messages(group, null, null, 50)).containsExactly(original);
+
+            observer.sendMessage(group, "after the concurrent sends");
+            assertThat(observed.nextMessage().text()).isEqualTo("after the concurrent sends");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 65})
+    void acceptsIdsOutsideTheRetryRangeWithoutDeduplication(int length) throws Exception {
+        TestUser author = TestUser.register(transport, server, "length-" + length);
+        long general = author.generalChat();
+        String clientId = "x".repeat(length);
+        RecordingListener events = new RecordingListener();
+
+        try (ChatConnection sender = author.connect(events)) {
+            sender.sendMessage(general, "first", clientId);
+            ChatMessagePayload first = events.nextMessage();
+            assertThat(events.nextAck().ref()).isEqualTo(clientId);
+            sender.sendMessage(general, "second", clientId);
+            ChatMessagePayload second = events.nextMessage();
+            assertThat(events.nextAck().ref()).isEqualTo(clientId);
+            assertThat(second.messageId()).isGreaterThan(first.messageId());
+            assertThat(jdbc.sql("SELECT COUNT(*) FROM messages WHERE id IN (?, ?) AND client_id IS NULL")
+                    .params(first.messageId(), second.messageId()).query(Integer.class).single()).isEqualTo(2);
         }
     }
 

@@ -92,10 +92,24 @@ public class ChatRepository {
 
     // --- messages --------------------------------------------------------------------------
 
+    public Optional<ChatMessagePayload> findMessageByClientId(long authorId, String clientId) {
+        return jdbc.sql("""
+                        SELECT m.id, m.chat_id, u.username AS author, m.body, m.created_at
+                        FROM messages m JOIN users u ON u.id = m.author_id
+                        WHERE m.author_id = ? AND m.client_id = ?
+                        """)
+                .params(authorId, clientId)
+                .query(ChatRepository::mapMessage)
+                .optional();
+    }
+
     /** Stores a message and returns it with the id assigned by the database. */
-    public ChatMessagePayload insertMessage(long chatId, User author, String text, Instant sentAt) {
-        long id = jdbc.sql("INSERT INTO messages (chat_id, author_id, body, created_at) VALUES (?, ?, ?, ?) RETURNING id")
-                .params(chatId, author.id(), text, sentAt.toEpochMilli())
+    public ChatMessagePayload insertMessage(long chatId, User author, String text, Instant sentAt, String clientId) {
+        long id = jdbc.sql("""
+                        INSERT INTO messages (chat_id, author_id, body, created_at, client_id)
+                        VALUES (?, ?, ?, ?, ?) RETURNING id
+                        """)
+                .params(chatId, author.id(), text, sentAt.toEpochMilli(), clientId)
                 .query(Long.class)
                 .single();
         return new ChatMessagePayload(id, chatId, author.username(), text, sentAt);

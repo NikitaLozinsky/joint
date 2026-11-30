@@ -287,7 +287,7 @@ Every WebSocket message is one text frame containing one JSON object with four f
 | Field       | Type   | Meaning                                                              |
 |-------------|--------|----------------------------------------------------------------------|
 | `type`      | string | message type, decides the structure of `payload` (see 3.2)           |
-| `id`        | string | unique id chosen by the sender (a UUID); replies refer to it as `ref`|
+| `id`        | string | sender-chosen id (usually a UUID). Replies refer to it as `ref`|
 | `timestamp` | string | when the sender created the message, ISO-8601 in UTC                 |
 | `payload`   | object | type-specific content                                                |
 
@@ -371,9 +371,9 @@ server, which already uses the new role.
 { "type": "ack", "id": "s1", "timestamp": "2026-11-14T10:15:30Z", "payload": { "ref": "c1" } }
 ```
 
-For `auth`: the connection is authenticated. For `chat.message`: the message was stored and
-handed to the connections of the chat's members; the stored message itself (with its
-`messageId`) was sent to the sender just before the `ack`.
+For `auth`, the connection is authenticated. For `chat.message`, the server accepted the
+message and sent the stored payload to the requesting connection before the `ack`. A new
+message also goes to every other connection of the chat's members.
 
 #### `error`
 
@@ -430,8 +430,14 @@ reconnects automatically after 1, 2, 5, 10, then every 30 seconds, always to the
 
 **Delivery.** A client shows its own message as "sending" until the `ack` arrives. If the
 server answers `error`, or the connection ends before the `ack`, the message is "not sent" and
-the user decides whether to send it again. (If only the `ack` was lost, sending again stores
-the message twice; an idempotency key is future work.)
+the user decides whether to send it again. The client retries with the same envelope `id`.
+
+For each author, the server records `chat.message` envelope ids of 1–64 Java characters.
+Retrying an id in the same chat returns the original stored message and `ack` to the
+requesting connection. The history keeps one row and other connections receive one copy.
+Reusing the id in another chat returns `bad_request` if the sender is allowed to post there.
+An empty string or an id longer than 64 characters is accepted without retry protection.
+Servers prior to this change can still store a retry twice.
 
 ### 3.4 Connection health and closing
 

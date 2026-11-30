@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -276,6 +277,42 @@ class MessengerIntegrationTest {
     }
 
     @Test
+    void retriesAStoredMessageWhenItsAckWasLost() throws Exception {
+        TestUser author = register("ack-author");
+        TestUser reader = register("ack-reader");
+        FlakyNetwork network = new FlakyNetwork(transport);
+        Messenger sender = start(author, network);
+        long group = sender.createGroup("Lost confirmation", List.of(reader.name())).get(5, TimeUnit.SECONDS).id();
+        sender.openChat(group);
+        await("sender loaded the chat", () -> sender.conversation(group).loaded());
+        RecordingListener observed = new RecordingListener();
+
+        try (var observer = reader.connect(observed)) {
+            network.dropNextAck.set(true);
+            sender.send(group, "stored once");
+            var original = observed.nextMessage();
+            await("the transport discarded the ack", () -> !network.dropNextAck.get());
+
+            network.goDown();
+            await("send failed after the connection dropped",
+                    () -> lines(sender, group).stream().anyMatch(line -> line.delivery() == Delivery.FAILED));
+            Line failed = lines(sender, group).stream().filter(line -> line.delivery() == Delivery.FAILED)
+                    .findFirst().orElseThrow();
+
+            network.comeBack();
+            await("sender reconnected", () -> sender.state() == State.ONLINE);
+            sender.retry(failed.localId());
+            await("retry confirmed with one delivered line",
+                    () -> lines(sender, group).size() == 1 && lines(sender, group).get(0).delivery() == Delivery.DELIVERED);
+            assertThat(lines(sender, group).get(0).messageId()).isEqualTo(original.messageId());
+            assertThat(reader.api().messages(group, null, null, 50)).containsExactly(original);
+
+            observer.sendMessage(group, "after the retry");
+            assertThat(observed.nextMessage().text()).isEqualTo("after the retry");
+        }
+    }
+
+    @Test
     void endsAsSignedOutWhenTheSessionIsRevoked() throws Exception {
         TestUser user = register("leaver");
         Messenger messenger = start(user, transport);
@@ -401,6 +438,7 @@ class MessengerIntegrationTest {
 
         private final Transport real;
         private final List<Link> links = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean dropNextAck = new AtomicBoolean();
         private volatile boolean down;
 
         FlakyNetwork(Transport real) {
@@ -439,7 +477,7 @@ class MessengerIntegrationTest {
         }
 
         /** One WebSocket connection; when the network goes down it ends like a broken connection does. */
-        private static final class Link implements WebSocketChannel.Listener {
+        private final class Link implements WebSocketChannel.Listener {
 
             private final WebSocketChannel.Listener listener;
             private volatile WebSocketChannel channel;
@@ -457,7 +495,7 @@ class MessengerIntegrationTest {
 
             @Override
             public void onText(String message) {
-                if (!cut) {
+                if (!cut && !(message.startsWith("{\"type\":\"ack\",") && dropNextAck.compareAndSet(true, false))) {
                     listener.onText(message);
                 }
             }

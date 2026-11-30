@@ -22,8 +22,9 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Messages and chat changes reach members only | `ChatPermissionTest` |
 | A client that connects while others write misses nothing (history + live) | `ChatIntegrationTest` |
 | Messages, users and chats survive a server restart | `RestartPersistenceTest`, `TuiProcessTest`, `DesktopUiTest` |
-| **Update keeps the data**: a database of an earlier version (schema 1 or 2) is migrated; a copy is saved in `<data-dir>/backups` first; the oldest account becomes the owner | `MigrationTest` |
+| **Update keeps the data**: a database of an earlier version (schema 1 through 3) is migrated. The server saves a copy in `<data-dir>/backups` first. When upgrading a schema without roles, the oldest account becomes the owner | `MigrationTest` |
 | A client that stops reading does not slow down the others | `SlowReceiverTest` |
+| A manual retry after a lost ack returns the original message with the same id and preserves one row in the history | `ChatIntegrationTest`, `MessengerIntegrationTest`, `MigrationTest` |
 | Server capabilities are advertised by `GET /api/server` and refreshed after reconnect. Older responses without the field are accepted. Service errors use a common code-to-HTTP-status mapping | `ChatApiTest`, `MessengerIntegrationTest`, `RestErrorHandlerTest` |
 | WebSocket connections have a 10 s authentication deadline and a server heartbeat (30 s ping, 60 s reply deadline). On orderly server shutdown clients receive status 1001 | `ConnectionLifecycleTest`, `ClientConnectionTest`, LAN simulation S3 |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
@@ -115,7 +116,6 @@ was not examined again in stages 4 and 5.
 * TLS and login rate limiting remain open.
 * The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
   `rwx------`), not in an operating system keyring.
-* A message whose `ack` was lost can be stored twice when the user retries it (no idempotency key).
 * The read mark is not pushed to the user's other devices (they see it after the next chat list).
 * No presence (who is online), no typing indicator, no desktop notifications.
 * Groups: no leaving, no removing members, no renaming, no transfer of ownership.

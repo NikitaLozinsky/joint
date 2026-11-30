@@ -69,7 +69,7 @@ public final class JsonCodec {
         String typeName = requiredText(root, "type");
         MessageType type = MessageType.fromWireName(typeName)
                 .orElseThrow(() -> new UnknownMessageTypeException(typeName));
-        String id = requiredText(root, "id");
+        String id = requiredText(root, "id", type == MessageType.CHAT_MESSAGE);
         Instant timestamp = parseTimestamp(requiredText(root, "timestamp"));
 
         JsonNode payloadNode = root.get("payload");
@@ -119,9 +119,14 @@ public final class JsonCodec {
     }
 
     private static String requiredText(JsonNode root, String field) throws ProtocolException {
+        return requiredText(root, field, false);
+    }
+
+    private static String requiredText(JsonNode root, String field, boolean allowEmpty) throws ProtocolException {
         JsonNode node = root.get(field);
-        if (node == null || !node.isTextual() || node.asText().isEmpty()) {
-            throw new ProtocolException("Field '" + field + "' must be a non-empty string");
+        if (node == null || !node.isTextual() || (!allowEmpty && node.asText().isEmpty())) {
+            throw new ProtocolException("Field '" + field + "' must be "
+                    + (allowEmpty ? "a string" : "a non-empty string"));
         }
         return node.asText();
     }

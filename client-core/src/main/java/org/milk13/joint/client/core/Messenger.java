@@ -52,8 +52,8 @@ import org.slf4j.LoggerFactory;
  * <p><b>Sending.</b> A message is shown at once as {@link Delivery#SENDING}; when the server
  * confirms it, the stored message takes its place. If the server rejects it, or the connection
  * breaks before the confirmation, it stays visible as {@link Delivery#FAILED} until
- * {@link #retry} or {@link #dismiss}. (A message whose confirmation was lost may have been
- * stored: retrying it then sends it twice.)
+ * {@link #retry} or {@link #dismiss}. A retry uses the same envelope id so the server can
+ * return the stored message if only the confirmation was lost.
  */
 public final class Messenger implements AutoCloseable {
 
@@ -769,7 +769,7 @@ public final class Messenger implements AutoCloseable {
             return;
         }
         try {
-            awaitingAck.put(current.sendMessage(pending.chatId, pending.text), pending);
+            awaitingAck.put(current.sendMessage(pending.chatId, pending.text, pending.localId), pending);
         } catch (IOException e) {
             pending.fail(FAILURE_OFFLINE, describe(e));
         } catch (InterruptedException e) {

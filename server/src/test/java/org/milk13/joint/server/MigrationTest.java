@@ -23,6 +23,7 @@ import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.api.ChatSummary;
+import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -138,6 +139,56 @@ class MigrationTest {
         try (Stream<Path> files = Files.list(dataDir.resolve("backups"))) {
             assertThat(files.map(file -> file.getFileName().toString()).toList())
                     .singleElement().asString().startsWith("joint-schema-v2-");
+        }
+    }
+
+    @Test
+    void versionThreeKeepsMessagesAndStartsTrackingRetryIds() throws Exception {
+        String url = "jdbc:sqlite:" + dataDir.resolve("joint.db");
+        Flyway.configure().dataSource(url, null, null).locations("classpath:db/migration").target("3").load().migrate();
+        String hash = new BCryptPasswordEncoder().encode("old-password");
+        try (Connection connection = DriverManager.getConnection(url);
+             Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO users (id, username, password_hash, created_at, role) VALUES "
+                    + "(1, 'alice', '" + hash + "', 1000, 'owner')");
+            statement.executeUpdate("INSERT INTO chat_members (chat_id, user_id, joined_at) VALUES (1, 1, 1000)");
+            statement.executeUpdate("INSERT INTO messages (id, chat_id, author_id, body, created_at) "
+                    + "VALUES (42, 1, 1, 'from version three', 2000)");
+        }
+
+        try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+            int port = ((WebServerApplicationContext) context).getWebServer().getPort();
+            ServerAddress server = new ServerAddress("test", "localhost", port);
+            String token = new AuthClient(transport, server).login("alice", "old-password").token();
+            List<ChatMessagePayload> history =
+                    new JointApi(transport, server, token).messages(1, null, null, 50);
+            assertThat(history).singleElement().satisfies(message -> {
+                assertThat(message.messageId()).isEqualTo(42L);
+                assertThat(message.text()).isEqualTo("from version three");
+            });
+            RecordingListener events = new RecordingListener();
+            try (ChatConnection chat = ChatConnection.open(transport, server, token, events)) {
+                chat.sendMessage(1, "first after migration", "new-client-id");
+                assertThat(events.nextMessage().messageId()).isEqualTo(43L);
+                assertThat(events.nextAck().ref()).isEqualTo("new-client-id");
+            }
+        }
+
+        try (Connection connection = DriverManager.getConnection(url)) {
+            assertThat(queryText(connection, "SELECT client_id FROM messages WHERE id = 42")).isNull();
+            assertThat(queryText(connection, "SELECT client_id FROM messages WHERE id = 43")).isEqualTo("new-client-id");
+        }
+        try (Stream<Path> files = Files.list(dataDir.resolve("backups"))) {
+            List<Path> backups = files.toList();
+            assertThat(backups).hasSize(1);
+            Path backup = backups.get(0);
+            assertThat(backup.getFileName().toString()).startsWith("joint-schema-v3-");
+            try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + backup)) {
+                assertThat(queryText(connection, "SELECT body FROM messages WHERE id = 42")).isEqualTo("from version three");
+                assertThat(queryText(connection, "SELECT COUNT(*) FROM pragma_table_info('messages') WHERE name = 'client_id'"))
+                        .isEqualTo("0");
+            }
         }
     }
 

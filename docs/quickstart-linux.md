@@ -200,7 +200,9 @@ Try a connection loss: `joint-server stop` shows "no connection" in the desktop 
 red line "no connection · next attempt in N s · Ctrl+R now" in the terminal; a message typed
 meanwhile stays in the input field. `joint-server start`, and both reconnect by themselves
 within half a minute (**Reconnect now** / Ctrl+R do it at once). Messages are not shown twice,
-and what was written meanwhile arrives.
+and what was written meanwhile arrives. To resend a failed message, use **Retry** on its
+desktop message or Ctrl+R in the open chat in the full-screen TUI. If the server already
+stored it before the connection dropped, a retry keeps the original message in history.
 
 To try an orderly shutdown separately from your running server, start a test JAR in one terminal:
 

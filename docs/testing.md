@@ -27,6 +27,11 @@ Levels 4-6 are not part of `build`: they need multicast or Linux namespaces, or 
 error codes. `MessengerIntegrationTest` checks the capability list during connection and
 reconnection against responses with a missing field, unfamiliar names and JSON `null`.
 
+`ChatIntegrationTest` verifies duplicate sends on one connection and concurrently across two
+connections, the refusal to reuse the id in another chat, and ids outside the supported
+length. `MessengerIntegrationTest` drops a real server acknowledgement, reconnects, and
+checks that retrying produces one delivered message in the client and one row in history.
+
 ## Permission checks (thesis experiment "access without permission")
 
 `ChatPermissionTest` runs against a real server and checks, for each case, the error code and
@@ -72,8 +77,9 @@ switched off once: `ChatPermissionTest` and `MessengerIntegrationTest` failed, a
 
 `RoleConfigurationTest` starts server processes: with `--joint.default-role=guest` new users
 are guests and the roles survive a restart; with a value other than `member` or `guest` the
-server does not start. `MigrationTest` updates databases of the two earlier versions: the
-oldest account becomes the owner, everyone else a member, chats and messages stay.
+server does not start. `MigrationTest` upgrades SQLite schemas 1 through 3 and verifies that
+accounts, chats and messages survive. The schema 3 fixture also checks the backup and that
+new messages use retry ids while older rows retain their original message ids.
 
 **Can these tests fail?** Each role check of the server was switched off, one at a time, and
 the three permission test classes were run (a script; not part of the build):

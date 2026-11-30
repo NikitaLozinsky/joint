@@ -2,7 +2,9 @@ package org.milk13.joint.client.core;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +21,7 @@ import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
+import org.milk13.joint.protocol.message.MessageType;
 import org.milk13.joint.protocol.message.Payload;
 import org.milk13.joint.protocol.message.UserUpdatedPayload;
 
@@ -82,9 +85,13 @@ public final class ChatConnection implements AutoCloseable {
      * {@code ack} ({@link ChatListener#onAck}) or an {@code error} that refers to this id.
      */
     public String sendMessage(long chatId, String text) throws IOException, InterruptedException {
-        Envelope envelope = Envelope.of(ChatMessagePayload.outgoing(chatId, text));
-        send(envelope);
-        return envelope.id();
+        return sendMessage(chatId, text, UUID.randomUUID().toString());
+    }
+
+    /** Sends using a caller-supplied id so the server can recognize a retry. */
+    public String sendMessage(long chatId, String text, String envelopeId) throws IOException, InterruptedException {
+        send(new Envelope(MessageType.CHAT_MESSAGE, envelopeId, Instant.now(), ChatMessagePayload.outgoing(chatId, text)));
+        return envelopeId;
     }
 
     public boolean isOpen() {
