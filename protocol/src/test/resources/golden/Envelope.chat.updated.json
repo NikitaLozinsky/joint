@@ -1,1 +1,1 @@
-{"type":"chat.updated","id":"9d1c2b3a-0000-4000-8000-000000000003","timestamp":"2026-11-17T10:05:00Z","payload":{"chat":{"id":7,"kind":"direct","title":"bob","peer":"bob","members":["alice","bob"],"memberCount":2,"unreadCount":1,"lastReadMessageId":41}}}
+{"type": "chat.updated", "id": "9d1c2b3a-0000-4000-8000-000000000003", "timestamp": "2026-11-17T10:05:00Z", "payload": {"chat": {"id": 7, "kind": "direct", "title": "bob", "peer": "bob", "members": ["alice", "bob"], "memberCount": 2, "unreadCount": 1, "lastReadMessageId": 41}}}

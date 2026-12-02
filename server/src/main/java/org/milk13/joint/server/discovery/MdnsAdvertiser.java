@@ -32,11 +32,15 @@ public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedE
     private static final Logger log = LoggerFactory.getLogger(MdnsAdvertiser.class);
 
     private final JointProperties properties;
+    private final ServerIdentity identity;
+    private final TlsAdvertisement tls;
     /** Guarded by {@code this}. */
     private final List<JmDNS> instances = new ArrayList<>();
 
-    public MdnsAdvertiser(JointProperties properties) {
+    public MdnsAdvertiser(JointProperties properties, ServerIdentity identity, TlsAdvertisement tls) {
         this.properties = properties;
+        this.identity = identity;
+        this.tls = tls;
     }
 
     @Override
@@ -112,9 +116,11 @@ public class MdnsAdvertiser implements ApplicationListener<WebServerInitializedE
     }
 
     private ServiceInfo serviceInfo(int port) {
-        Map<String, String> txt = Map.of(
+        Map<String, String> txt = new java.util.HashMap<>(Map.of(
                 ProtocolConstants.TXT_PROTOCOL_VERSION, String.valueOf(ProtocolConstants.PROTOCOL_VERSION),
-                ProtocolConstants.TXT_WEBSOCKET_PATH, ProtocolConstants.WEBSOCKET_PATH);
+                ProtocolConstants.TXT_WEBSOCKET_PATH, ProtocolConstants.WEBSOCKET_PATH,
+                "id", identity.id(), "tls", tls.enabled() ? "1" : "0", "reg", "open"));
+        if (tls.enabled()) txt.put("fp", tls.fingerprint());
         // weight and priority (0, 0) only matter when several servers offer the same service.
         return ServiceInfo.create(ProtocolConstants.MDNS_SERVICE_TYPE, properties.serverName(), port, 0, 0, txt);
     }

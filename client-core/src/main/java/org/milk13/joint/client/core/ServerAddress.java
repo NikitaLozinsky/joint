@@ -57,7 +57,7 @@ public record ServerAddress(String name, String host, int port, String scheme) {
             input = input.substring(HTTP.length() + 3);
         }
         if (input.endsWith("/") && input.indexOf('/') == input.length() - 1) {
-            input = input.substring(0, input.length() - 1); // "http://host:8080/", as copied from a browser
+            input = input.substring(0, input.length() - 1); // "http://host:27346/", as copied from a browser
         }
         // "host:" has a colon but no port number; java.net.URI would silently treat it as "no port".
         if (input.isEmpty() || input.endsWith(":") || input.contains("/") || input.contains("@") || input.contains(" ")) {
@@ -96,12 +96,12 @@ public record ServerAddress(String name, String host, int port, String scheme) {
         return other != null && scheme.equals(other.scheme) && host.equalsIgnoreCase(other.host) && port == other.port;
     }
 
-    /** For example {@code http://192.0.2.10:8080/api/auth/login}. */
+    /** For example {@code http://192.0.2.10:27346/api/auth/login}. */
     public URI httpUri(String path) {
         return URI.create(scheme + "://" + authority() + path);
     }
 
-    /** For example {@code ws://192.0.2.10:8080/ws} ({@code wss://} with https). */
+    /** For example {@code ws://192.0.2.10:27346/ws} ({@code wss://} with https). */
     public URI webSocketUri() {
         return URI.create((secure() ? "wss" : "ws") + "://" + authority() + ProtocolConstants.WEBSOCKET_PATH);
     }

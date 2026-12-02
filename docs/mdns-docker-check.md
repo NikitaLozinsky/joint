@@ -10,7 +10,7 @@ behind NAT. So:
 | How the server runs                   | Discovered by clients on other machines? | Reachable with a manual address? |
 |---------------------------------------|------------------------------------------|----------------------------------|
 | `java -jar` on the host               | yes                                      | yes                              |
-| Docker, default bridge, `-p 8080:8080`| **no**                                   | yes (host IP + published port)   |
+| Docker, default bridge, `-p 27346:27346`| **no**                                   | yes (host IP + published port)   |
 | Docker on Linux, `--network host`     | yes                                      | yes                              |
 | Docker Desktop (Windows/macOS)        | **no** (expected, see 3.3)               | yes (published port)             |
 
@@ -22,7 +22,7 @@ What was and was not tested in the development sandbox is marked in section 4.
 ## 1. Tools
 
 * `joint-tui --discover` (or `client-tui/build/install/joint-tui/bin/joint-tui --discover`):
-  searches for 3 s and prints, **per network interface**, how many announcements arrived
+  runs the combined 6–8 s discovery and prints, **per network interface**, how many announcements arrived
   ("seen"), how many servers were resolved, any error, the skipped interfaces and a hint.
   Exit code 0 if a server was found. The desktop client shows the same details when it finds
   nothing.
@@ -54,23 +54,23 @@ The JAR is `server/build/libs/joint-server.jar`, the TUI start script is
    java -jar server/build/libs/joint-server.jar
    ```
    The log must contain, for every network interface, a line like
-   `Advertising 'Joint Server' via mDNS (_joint._tcp.local.) on 192.0.2.10:8080`
-   and about 5 s later `mDNS announcement of 'Joint Server' sent on 192.0.2.10:8080`.
+   `Advertising 'Joint Server' via mDNS (_joint._tcp.local.) on 192.0.2.10:27346`
+   and about 5 s later `mDNS announcement of 'Joint Server' sent on 192.0.2.10:27346`.
    (Measured: JmDNS probes the network for 4-5 s before it announces the service; a client
    searching earlier finds nothing.) The line means "sent", not "received": `joint-server
    start` therefore runs a real discovery from the same computer and reports the result.
 2. On machine B (same Wi-Fi / switch) run `joint-tui --discover`, or start the TUI without
-   arguments. It must list `Joint Server (192.0.2.10:8080)`.
+   arguments. It must list `Joint Server (192.0.2.10:27346)`.
 3. Cross-check with `avahi-browse -rt _joint._tcp` or `dns-sd -B _joint._tcp` on machine B.
 4. Repeat with A and B swapped between Linux and Windows, and with the Android phone as B.
 
 Things that block multicast on a plain network:
 
-* **Firewall.** UDP port 5353 must be allowed in, and the server port (8080) for TCP.
+* **Firewall.** UDP port 5353 must be allowed in, and the server port (27346) for TCP.
   * Windows: when Java starts listening for the first time, Windows asks whether to allow it.
     Allow it for *private* networks. If the network is marked *public*, discovery fails.
-  * Arch Linux with `firewalld`: `firewall-cmd --add-service=mdns --add-port=8080/tcp`
-    (add `--permanent` to keep it). With `ufw`: `ufw allow 5353/udp` and `ufw allow 8080/tcp`.
+  * Arch Linux with `firewalld`: `firewall-cmd --add-service=mdns --add-port=27346/tcp`
+    (add `--permanent` to keep it). With `ufw`: `ufw allow 5353/udp` and `ufw allow 27346/tcp`.
 * **Wi-Fi client isolation** ("AP isolation", typical for guest networks and many university
   networks): devices cannot see each other at all. Only manual address entry to a reachable
   address helps (or a different network).
@@ -85,21 +85,21 @@ container, so no Joint image is needed (building an image is out of scope for no
 ### 3.1 Default bridge network
 
 ```bash
-docker run --rm --name joint-bridge -p 8080:8080 \
+docker run --rm --name joint-bridge -p 27346:27346 \
   -v "$PWD/server/build/libs/joint-server.jar:/app/joint-server.jar:ro" \
   eclipse-temurin:21-jre java -jar /app/joint-server.jar --joint.data-dir=/tmp/joint-data
 ```
 
 Expected:
 
-* The log says `Advertising ... on 192.0.2.2:8080`: the container only knows its own bridge
+* The log says `Advertising ... on 192.0.2.2:27346`: the container only knows its own bridge
   address.
 * Clients on **other machines find nothing**: the multicast packets stay on the `docker0`
   bridge and never reach the physical network.
-* A client **on the Docker host itself** may find `Joint Server (192.0.2.2:8080)`, because
+* A client **on the Docker host itself** may find `Joint Server (192.0.2.2:27346)`, because
   the host is also attached to `docker0`. That address works only on this host. Do not take
   this as proof that discovery works in the LAN.
-* Manual address entry works from everywhere: `<host-LAN-IP>:8080` (the published port).
+* Manual address entry works from everywhere: `<host-LAN-IP>:27346` (the published port).
 
 ### 3.2 Host network (Linux only)
 
@@ -120,11 +120,11 @@ Docker Desktop runs the Linux containers inside a virtual machine. The bridge ne
 driver is only an opt-in feature of newer Docker Desktop versions (4.34+), and "host" there
 means the VM, not the Windows machine, so multicast from the container is not expected to reach
 the physical LAN. Expected result: discovery does not work; manual address entry with a
-published port (`-p 8080:8080`) does.
+published port (`-p 27346:27346`) does.
 
 To check: run the command from 3.1 in PowerShell (replace `$PWD/...` with the full Windows
 path), then run the TUI on another machine (nothing found expected) and connect manually to
-the Windows machine's LAN address and port 8080 (works expected). Optionally enable host
+the Windows machine's LAN address and port 27346 (works expected). Optionally enable host
 networking in Docker Desktop settings and repeat with the command from 3.2.
 
 ## 4. Results from the development sandbox
@@ -136,14 +136,14 @@ exactly the traffic another machine in the LAN would receive.
 
 | Check                                                                 | Result in sandbox                                   |
 |-----------------------------------------------------------------------|-----------------------------------------------------|
-| Plain JAR, discovery from a second process on the same machine        | **works**: `Joint Server (192.0.2.2:8080)` found    |
+| Plain JAR, discovery from a second process on the same machine        | **works**: `Joint Server (192.0.2.2:27346)` found    |
 | Two TUI clients chatting (one via discovery, one via manual address)  | **works** (both on the same machine)                |
 | Discovery right after the server started                              | nothing during the first 4-5 s (measured with a running browser: announcement 4.0 s after `registerService`); found at once after the "is now discoverable" log line |
 | Simulated LAN: 3 network namespaces on a bridge (`lanSimulation`)     | **works**: both client machines discover the server; chat, restart, pulled cable OK |
 | Docker bridge: what is visible on `eth0`                              | **nothing** (as expected)                           |
-| Docker bridge: discovery on the Docker host (all interfaces)          | finds `192.0.2.2:8080` via `docker0` (host-only address) |
-| Docker bridge: manual address `192.0.2.2:8080` (published port)       | **works** (register returned HTTP 201)              |
-| Docker `--network host`: what is visible on `eth0`                    | **found** `Joint Server -> 192.0.2.2:8080`          |
+| Docker bridge: discovery on the Docker host (all interfaces)          | finds `192.0.2.2:27346` via `docker0` (host-only address) |
+| Docker bridge: manual address `192.0.2.2:27346` (published port)       | **works** (register returned HTTP 201)              |
+| Docker `--network host`: what is visible on `eth0`                    | **found** `Joint Server -> 192.0.2.2:27346`          |
 
 **Not tested in the sandbox** (must be checked on real machines):
 
@@ -203,11 +203,20 @@ server; `amn0` (point-to-point, VPN?) skipped; the LAN simulation passes on the 
 (rules can still be loaded by other software). Matching candidates from 5.2: an outgoing or
 incoming packet filter rule, or a rule for UDP 5353. **Not determined yet**: the next run of
 `mdnsTest` or `scripts/mdns-host-check.sh` on that machine shows the self-test result, which
-selects one of the rows above. Until then: manual address (`localhost:8080`).
+selects one of the rows above. Until then: manual address (`localhost:27346`).
 
-## 6. Fallbacks if discovery is not available
+## 6. Discovery fallbacks (updated in card 17.1)
 
-1. **Manual address** (implemented): the user enters `host` or `host:port`; default port 8080.
-2. **UDP broadcast** (not implemented, possible later): the client sends a broadcast to
-   255.255.255.255 on a fixed port and the server answers with its port. It works in some
-   networks where mDNS is filtered, but has the same problem with Docker bridge networks.
+1. **Manual address** (implemented): the user enters `host` or `host:port`; default port 27346.
+2. **UDP broadcast** (implemented in card 17.1): requests to each interface's broadcast
+   address and 255.255.255.255, three times, ephemeral client ports. The server's beacon listens
+   on UDP 27346 and reports the actual HTTP port. No periodic server broadcasts.
+3. **Private-subnet unicast sweep** (implemented in card 17.1): starts after 1.5 s if nothing
+   was found; bounded to at most 512 targets per interface and two paced passes (C8). It can
+   pass a stateful incoming client filter. It cannot pass a firewall that rejects the server's
+   incoming port, client isolation or a missing route. A setting can disable subnet queries.
+
+`joint-tui --discover` now combines all three methods and reports which found each space;
+full discovery takes about 6–8 s including cleanup, and an empty result also includes the
+multicast self-test. The tables in sections 3–5 describe historical mDNS-only experiments.
+For the current packet-filter matrix see the card 17.1 report and `docs/testing.md`.

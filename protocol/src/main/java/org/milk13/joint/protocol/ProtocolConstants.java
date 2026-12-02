@@ -34,7 +34,8 @@ public final class ProtocolConstants {
     public static final String TXT_WEBSOCKET_PATH = "ws";
 
     /** Port used when a manually entered address has no port. */
-    public static final int DEFAULT_PORT = 8080;
+    public static final int DEFAULT_PORT = 27346;
+    public static final int BEACON_PORT = DEFAULT_PORT;
 
     public static final String WEBSOCKET_PATH = "/ws";
 

@@ -1,11 +1,16 @@
 package org.milk13.joint.client.jvm;
 
+import com.sun.nio.file.ExtendedOpenOption;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.net.ServerSocket;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -19,10 +24,12 @@ import java.util.concurrent.TimeUnit;
 public final class ServerProcess {
 
     private final Process process;
+    private final Path dataDir;
     private final List<String> output = new ArrayList<>();
 
-    private ServerProcess(Process process) {
+    private ServerProcess(Process process, Path dataDir) {
         this.process = process;
+        this.dataDir = dataDir;
     }
 
     public static int freePort() throws IOException {
@@ -40,10 +47,10 @@ public final class ServerProcess {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         // A modest heap is plenty for a test server and keeps the tests light on small machines.
         Process process = new ProcessBuilder(java, "-Xmx256m", "-XX:+UseSerialGC", "-jar", jar, "--server.port=" + port,
-                "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false")
+                "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false", "--joint.beacon.enabled=false")
                 .redirectErrorStream(true)
                 .start();
-        ServerProcess server = new ServerProcess(process);
+        ServerProcess server = new ServerProcess(process, dataDir);
         CountDownLatch started = new CountDownLatch(1);
         Thread reader = new Thread(() -> {
             try (BufferedReader lines = new BufferedReader(
@@ -77,10 +84,28 @@ public final class ServerProcess {
     }
 
     /** Stops the server like Ctrl+C (SIGTERM on Linux) and waits until it has exited. */
-    public void stop() throws InterruptedException {
+    public void stop() throws IOException, InterruptedException {
         process.destroy();
         if (!process.waitFor(20, TimeUnit.SECONDS)) {
             process.destroyForcibly().waitFor();
+        }
+        if (!process.supportsNormalTermination()) {
+            // Windows signals process exit before SQLite's file handles have finished closing.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            for (String name : List.of("joint.db", "joint.db-shm", "joint.db-wal")) {
+                while (true) {
+                    try (var ignored = FileChannel.open(dataDir.resolve(name), StandardOpenOption.READ,
+                            StandardOpenOption.WRITE, ExtendedOpenOption.NOSHARE_READ,
+                            ExtendedOpenOption.NOSHARE_WRITE, ExtendedOpenOption.NOSHARE_DELETE)) {
+                        break;
+                    } catch (NoSuchFileException e) {
+                        break;
+                    } catch (FileSystemException e) {
+                        if (System.nanoTime() >= deadline) throw e;
+                        Thread.sleep(20);
+                    }
+                }
+            }
         }
     }
 }

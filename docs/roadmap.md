@@ -1,23 +1,30 @@
 # Roadmap: next stages towards the thesis
 
+For the verified snapshot and unfinished card dependencies (8.1 → stage 11 → 17.3),
+see [the agent handoff](agent-state.md). The physical LAN/TLS stand does not close them.
+
+External CA/keystore configuration now supports opt-in HTTPS/WSS and discovery metadata;
+[physical acceptance](windows-arch-lan-tls.md). Stage 11 still includes automatic certificate
+generation, fingerprint policies, downgrade protection and trust UI; it is not closed by this stand.
+
 The thesis plan (`План_ВКР_v2_...md`) lists the mandatory part (P0). This file says what of it
 exists, and orders the rest. Each stage ends with a **verifiable result**: an automated test
 or a measurement, not a description.
 
-## Where P0 stands (after stage 6)
+## Where P0 stands (foundation and discovery)
 
 | P0 item of the plan | State |
 |---------------------|-------|
 | Server on Spring Boot, SQLite | done |
 | Users, login, safe password storage | done |
-| Finding the server (JmDNS) with manual address as fallback | done; mDNS fails on the developer's machine (cause open), the manual address works and is remembered |
+| Finding the server (mDNS + UDP beacon + private-subnet sweep) with manual address as fallback | cards 17.1–17.2: default port 27346, streaming search screens in JavaFX/TUI, help and saved sweep toggle; packet-filter checks in isolated LAN; real networks remain subject to firewall/client isolation |
 | Direct chats, group chats, history | **done in stage 4** (general chat, direct chats, groups; unread counters; history in pages) |
-| Desktop client on JavaFX (Linux; Windows not run yet) | done for chats; boards and Git missing |
+| Desktop client on JavaFX (Linux and Windows) | done for chats; visible Windows LAN/TLS checks passed; boards and Git missing |
 | Shared client library `client-core` | done (`Messenger`, `JointApi`); ready for Android |
 | TUI, minimal | **done in stage 6 as a full-screen client** (chat list, chat, input field, dialogs, key hints); line mode kept for scripts and Windows |
 | Roles and permissions: owner, administrator, member, guest | **done in stage 5** for chats and groups: roles of the server, checked on the server with negative tests, shown and changed in both clients. Boards will use the same roles. Not done: closed registration, passing on ownership, leaving a group and removing members |
 | Executable JAR and first-run wizard; Docker image | JAR: done. Wizard and image: missing |
-| TLS | missing |
+| TLS | external CA/keystore HTTPS/WSS supported; automatic setup, fingerprint trust and downgrade protection missing |
 | Task board: columns, cards, moving, scrum and waterfall templates | missing |
 | Android client: chat, groups, board, notifications | missing (a template project exists outside this repository) |
 | Git on the desktop: send a branch to a chat, fetch it into a folder | missing |
@@ -26,7 +33,12 @@ or a measurement, not a description.
 
 The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.4, retrying a message without duplicates; card 7.5, shared English/Russian texts in `client-texts`; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
 
-### 1. Task boards (server, desktop, terminal): the next stage
+The discovery implementation (17.1) and live search screens (17.2) are complete. Card 17.6
+now has 60 namespace measurements for the available discovery methods and physical two-host
+WFP/CRL evidence ([report](network-scenarios.md)); invitations remain SKIP until 17.4. The board route needs
+desktop navigation (9.2/9.4) before 10.1–10.3. Address following (17.3) waits for TLS (11.2).
+
+### 1. Task boards (server, desktop, terminal)
 
 * **Model:** board → columns → cards (title, description, assignee, position); a board belongs
   to a group or to the general chat, and its members are the chat's members, so the membership
@@ -52,7 +64,7 @@ pass the Android API 26 check. To do: module `client-android` (included only whe
 SDK is configured), a `Transport` on OkHttp, the session token in a store protected by the
 Android Keystore, Compose screens for the same states the desktop client shows, app strings
 from `client-texts`, and a network security configuration that allows unencrypted
-traffic to local addresses while TLS is missing.
+traffic to local addresses for the default HTTP test mode until Android TLS trust is implemented.
 **Verifiable result:** `assembleDebug` builds; an emulator test (`connectedCheck`) logs in
 against a server on the host (10.0.2.2, not `localhost`), reads the history, sends a message
 and decodes every protocol message (the records/Jackson risk).
@@ -66,9 +78,9 @@ encryption: the server still reads everything.
   directory) with **trust on first use**: the client shows the fingerprint (SHA-256) on the
   first connection, stores it with the saved server, and refuses another certificate later,
   like SSH; the fingerprint is also printed on the server console.
-* Spring Boot serves HTTPS/WSS with `server.ssl.*`; `JdkTransport` (and the Android transport)
-  get an `X509TrustManager` that checks the pinned fingerprint. `ServerAddress` learns the
-  scheme; plain HTTP stays only as a clearly marked test mode.
+* Spring Boot already serves HTTPS/WSS with `server.ssl.*` and `ServerAddress` stores the
+  scheme. Next, `JdkTransport` (and the Android transport) get an `X509TrustManager` that
+  checks the pinned fingerprint; plain HTTP remains a clearly marked test mode.
 * **Verifiable result:** integration test: client connects over `wss://`, pins the
   fingerprint; a second server with another certificate on the same address is rejected
   (the thesis experiment "certificate substitution").

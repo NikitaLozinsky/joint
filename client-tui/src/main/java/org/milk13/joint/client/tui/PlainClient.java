@@ -173,8 +173,8 @@ final class PlainClient {
             terminal.println(m.get("tui.searching", DISCOVERY_TIMEOUT.toSeconds()));
             List<ServerAddress> servers = new ArrayList<>();
             try {
-                ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT);
-                servers.addAll(result.servers());
+                ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT, store.settings().subnetScan(), false, ignored -> { });
+                servers.addAll(result.servers().stream().map(org.milk13.joint.client.core.DiscoveredServer::address).collect(java.util.stream.Collectors.toList()));
                 if (servers.isEmpty()) {
                     terminal.println(m.get("tui.noServerFound"));
                     terminal.println(result.describe().stripTrailing().indent(2).stripTrailing());

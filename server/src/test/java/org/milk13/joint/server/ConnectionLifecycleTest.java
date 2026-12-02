@@ -83,7 +83,7 @@ class ConnectionLifecycleTest {
 
     private ConfigurableApplicationContext startServer() {
         return new SpringApplicationBuilder(JointServerApplication.class)
-                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir);
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false", "--joint.data-dir=" + dataDir);
     }
 
     private static int port(ConfigurableApplicationContext context) {

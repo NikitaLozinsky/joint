@@ -66,8 +66,8 @@ class MessagesTest {
 
     @Test
     void insertsArgumentsAsPlainText() {
-        assertThat(english.get("server.unreachable", "localhost:8080", "Connection refused"))
-                .isEqualTo("Cannot reach localhost:8080: Connection refused");
+        assertThat(english.get("server.unreachable", "localhost:27346", "Connection refused"))
+                .isEqualTo("Cannot reach localhost:27346: Connection refused");
         assertThat(english.get("server.version", "lab:18080", 1, 2)).contains("version 1,").contains("version 2.");
         assertThat(russian.get("tui.searching", 12345L)).as("no digit grouping").contains("(12345 с)");
         assertThat(english.get("no.such.key")).isEqualTo("!no.such.key!");
@@ -136,4 +136,19 @@ class MessagesTest {
         }
         return found;
     }
+    @org.junit.jupiter.api.Test
+    void discoveryExplainsTheActualReportAndEveryEntryModeInBothLanguages() {
+        var result = new org.milk13.joint.client.core.ServerDiscovery.Result(java.util.List.of(),
+                java.util.List.of(new org.milk13.joint.client.core.ServerDiscovery.InterfaceReport("wifi", "10.0.0.2",
+                        java.util.List.of(), java.util.List.of(), "blocked")), java.util.List.of(), java.util.List.of());
+        for (String language : java.util.List.of("en", "ru")) {
+            var messages = Messages.forChoice(language);
+            assertThat(messages.discoverySummary(result, false)).contains(messages.get("discovery.scanOff"),
+                    messages.get("discovery.announcementsUnavailable"), messages.get("discovery.reportCounts", 0, 1));
+            assertThat(messages.discoverySummary(result, true)).doesNotContain(messages.get("discovery.scanOff"));
+            for (String mode : java.util.List.of("open", "approval", "invite", "closed", "future"))
+                assertThat(messages.discoveryRegistration(mode)).doesNotContain("!").isNotBlank();
+        }
+    }
+
 }

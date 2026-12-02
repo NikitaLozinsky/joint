@@ -17,12 +17,12 @@ public class ServerInfoController {
 
     private final ServerInfo info;
 
-    public ServerInfoController(JointProperties properties) {
+    public ServerInfoController(JointProperties properties, org.milk13.joint.server.discovery.ServerIdentity identity) {
         // Version and build of this server, e.g. 0.7.1+61.47357e5 (BuildInfo); null when the build
         // did not know them (no git).
         BuildInfo build = BuildInfo.current();
         this.info = new ServerInfo(properties.serverName(), ProtocolConstants.PROTOCOL_VERSION,
-                build.known() ? build.full() : null);
+                build.known() ? build.full() : null, null, identity.id());
         LoggerFactory.getLogger(ServerInfoController.class).info("{}", build);
     }
 

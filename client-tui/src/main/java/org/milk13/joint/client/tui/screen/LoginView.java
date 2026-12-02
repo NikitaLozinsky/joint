@@ -55,7 +55,7 @@ final class LoginView extends View {
         int left = x + 2;
         int room = width - 4;
         List<String> hint = Cells.wrap(m().get("login.hint"), room);
-        List<String> warning = Cells.wrap(m().get("login.unencrypted"), room);
+        List<String> warning = server.secure() ? List.of() : Cells.wrap(m().get("login.unencrypted"), room);
         int height = 12 + hint.size() + warning.size();
         int y = StartScreen.logo(c, rows, height);
         height = Math.min(height, rows - y);

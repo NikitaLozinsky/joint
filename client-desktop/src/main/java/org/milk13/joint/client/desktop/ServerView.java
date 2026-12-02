@@ -6,6 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import javafx.geometry.Pos;
+import javafx.application.Platform;
+import javafx.animation.PauseTransition;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import org.milk13.joint.client.core.DiscoveredServer;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -35,7 +42,7 @@ final class ServerView extends StackPane {
     private static final Duration DISCOVERY_TIMEOUT = Duration.ofSeconds(3);
 
     /** A server in the list, and how the client knows about it. */
-    private record Entry(ServerAddress server, boolean discovered) {
+    private record Entry(ServerAddress server, DiscoveredServer discovery, boolean known) {
     }
 
     private final Ui ui;
@@ -49,11 +56,23 @@ final class ServerView extends StackPane {
     private final Button connectManual = new Button();
     private final Label error = new Label();
     private boolean busy;
+    private final Button thorough = new Button();
+    private final Button why = new Button();
+    private final FlowPane rescue = new FlowPane(8, 8);
+    private final CheckBox noScan = new CheckBox();
+    private final PauseTransition retryDelay = new PauseTransition(javafx.util.Duration.seconds(3));
+    private java.util.concurrent.Future<?> searchTask;
+    private int generation;
+    private List<DiscoveredServer> found = List.of();
+    private List<SavedServer> recents;
+    private ServerDiscovery.Result latest;
+    private String searchFailure;
 
     /** @param onSavedAccounts back to the saved accounts (the button is shown only when there are some) */
     ServerView(Ui ui, Consumer<ServerAddress> onChosen, Runnable onLanguageChanged, Runnable onSavedAccounts) {
         this.ui = ui;
         this.onChosen = onChosen;
+        this.recents = ui.store.servers();
 
         var title = Ui.screenTitle(ui.t("server.title"));
         Label subtitle = new Label(ui.t("server.subtitle"));
@@ -61,7 +80,7 @@ final class ServerView extends StackPane {
         subtitle.setWrapText(true);
         VBox titles = new VBox(4, title, subtitle);
         HBox.setHgrow(titles, Priority.ALWAYS);
-        HBox header = new HBox(16, Branding.logoView(92), titles);
+        HBox header = new HBox(16, Branding.logoView(72), titles);
         header.setAlignment(Pos.CENTER_LEFT);
 
         servers.setId("servers");
@@ -69,7 +88,8 @@ final class ServerView extends StackPane {
         placeholder.getStyleClass().add("muted");
         placeholder.setWrapText(true);
         servers.setPlaceholder(placeholder);
-        servers.setPrefHeight(150);
+        servers.setPrefHeight(160);
+        servers.setMinHeight(90);
         servers.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(Entry entry, boolean empty) {
@@ -80,10 +100,15 @@ final class ServerView extends StackPane {
                 }
                 Label name = new Label(entry.server().name());
                 name.getStyleClass().add("heading");
-                Label where = new Label(entry.server().authority() + "  ·  "
-                        + ui.t(entry.discovered() ? "server.found" : "server.usedBefore"));
+                Label where = new Label(entry.server().authority() + (entry.known() ? "  ·  " + ui.t("server.usedBefore") : ""));
                 where.getStyleClass().addAll("muted", "small");
-                VBox texts = new VBox(1, name, where);
+                where.setWrapText(true);
+                String registration = entry.discovery() == null ? null : entry.discovery().registration();
+                Label metadata = new Label(ui.t(entry.server().secure() ? "discovery.tls" : "discovery.plain")
+                        + "  ·  " + ui.messages().discoveryRegistration(registration));
+                metadata.getStyleClass().addAll("muted", "small");
+                metadata.setWrapText(true);
+                VBox texts = new VBox(1, name, where, metadata);
                 texts.setMinWidth(0);
                 HBox row = new HBox(10, Ui.avatar(entry.server().name(), false, 34), texts);
                 row.getStyleClass().add("row");
@@ -109,9 +134,33 @@ final class ServerView extends StackPane {
         details.setId("discoveryDetails");
         details.getStyleClass().add("details");
         details.setEditable(false);
-        details.setPrefRowCount(5);
+        details.setPrefRowCount(4);
+        details.setWrapText(true);
         details.setVisible(false);
         details.setManaged(false);
+
+        noScan.setId("disableSubnetScan");
+        noScan.setText(ui.t("discovery.disableScan"));
+        noScan.setWrapText(true);
+        noScan.setSelected(!ui.store.settings().subnetScan());
+        noScan.setOnAction(event -> {
+            ui.store.saveSettings(ui.store.settings().withSubnetScan(!noScan.isSelected()));
+            search();
+        });
+        thorough.setId("searchThoroughly");
+        thorough.setText(ui.t("discovery.thorough"));
+        thorough.setOnAction(event -> search(true));
+        why.setId("discoveryWhy");
+        why.setText(ui.t("discovery.why"));
+        why.setOnAction(event -> {
+            boolean show = !details.isVisible();
+            details.setVisible(show);
+            details.setManaged(show);
+            explain();
+        });
+        rescue.getChildren().setAll(thorough);
+        rescue.setVisible(false);
+        rescue.setManaged(false);
 
         Label manual = Ui.caption(ui.t("server.manual"));
         address.setId("address");
@@ -139,59 +188,106 @@ final class ServerView extends StackPane {
         }
 
         Label found = Ui.caption(ui.t("server.list"));
-        StartScreen.arrange(this, ui, onLanguageChanged,
-                header,
-                found,
-                servers,
-                new HBox(8, connectSelected, searchAgain),
-                details,
-                manual,
-                new HBox(8, address, connectManual),
-                error,
-                // Back to the saved accounts, in a row of its own (narrow windows).
-                savedAccounts);
+        FlowPane actions = new FlowPane(8, 8, connectSelected, searchAgain);
+        VBox network = new VBox(10, found, servers, actions, noScan, rescue);
+        ScrollPane networkScroll = new ScrollPane(network);
+        networkScroll.setFitToWidth(true);
+        networkScroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        networkScroll.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
+        networkScroll.setMinHeight(60);
+        // Keep the manual address reachable, including at the minimum window size.
+        VBox bottom = new VBox(8, why, details, manual, new HBox(8, address, connectManual), error, savedAccounts);
+        BorderPane form = new BorderPane(networkScroll, header, null, bottom, null);
+        BorderPane.setMargin(header, new javafx.geometry.Insets(0, 0, 12, 0));
+        BorderPane.setMargin(bottom, new javafx.geometry.Insets(12, 0, 0, 0));
+        form.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(300, heightProperty().subtract(160)));
+        StartScreen.arrange(this, ui, onLanguageChanged, form);
         showServers(List.of());
         updateButtons();
         servers.getSelectionModel().selectedItemProperty().addListener((observable, before, now) -> updateButtons());
     }
 
-    /** Searches the local network in the background (takes a few seconds). */
-    void search() {
+    void search() { search(false); }
+
+    private void search(boolean thoroughSearch) {
+        closed();
+        int request = generation;
+        recents = ui.store.servers();
+        found = List.of();
+        latest = null;
+        searchFailure = null;
+        showServers(found);
         searchAgain.setDisable(true);
         placeholder.setText(ui.t("server.searching"));
         details.setVisible(false);
         details.setManaged(false);
-        ui.background.run(() -> new ServerDiscovery().search(DISCOVERY_TIMEOUT),
+        rescue.setVisible(false);
+        rescue.setManaged(false);
+        thorough.setDisable(noScan.isSelected());
+        retryDelay.setOnFinished(event -> {
+            if (request == generation && found.isEmpty()) {
+                rescue.setVisible(true);
+                rescue.setManaged(true);
+            }
+        });
+        retryDelay.playFromStart();
+        boolean scan = !noScan.isSelected();
+        searchTask = ui.background.run(() -> ui.discovery.search(DISCOVERY_TIMEOUT, scan, thoroughSearch,
+                        result -> Platform.runLater(() -> { if (request == generation) received(result); })),
                 result -> {
+                    if (request != generation) return;
                     searchAgain.setDisable(false);
-                    showServers(result.servers());
-                    if (result.servers().isEmpty()) {
-                        placeholder.setText(ui.t("server.noneFound"));
-                        details.setText(result.describe());
-                        details.setVisible(true);
-                        details.setManaged(true);
-                    }
-                },
-                failure -> {
+                    received(result);
+                    if (found.isEmpty()) placeholder.setText(ui.t("server.noneFound"));
+                }, failure -> {
+                    if (request != generation) return;
                     searchAgain.setDisable(false);
-                    placeholder.setText(ui.t("server.searchFailed", Background.describe(failure)));
+                    searchFailure = Background.describe(failure);
+                    placeholder.setText(ui.t("server.searchFailed", searchFailure));
+                    explain();
                 });
     }
 
-    /** The servers found in the network, then the ones used before that were not found again. */
-    private void showServers(List<ServerAddress> discovered) {
+    private void received(ServerDiscovery.Result result) {
+        latest = result;
+        found = result.servers();
+        showServers(found);
+        if (!found.isEmpty()) {
+            retryDelay.stop();
+            rescue.setVisible(false);
+            rescue.setManaged(false);
+        }
+        explain();
+    }
+
+    private void explain() {
+        details.setText(ui.messages().discoverySummary(latest, !noScan.isSelected()) + "\n\n"
+                + ui.t("discovery.technical") + "\n" + (searchFailure != null ? searchFailure : latest == null ? "" : latest.describe()));
+    }
+
+    void closed() {
+        generation++;
+        retryDelay.stop();
+        if (searchTask != null) searchTask.cancel(true);
+    }
+
+    /** Live metadata updates preserve the user's selected row. */
+    private void showServers(List<DiscoveredServer> discovered) {
+        Entry selected = servers.getSelectionModel().getSelectedItem();
         List<Entry> entries = new ArrayList<>();
-        discovered.forEach(server -> entries.add(new Entry(server, true)));
-        for (SavedServer recent : ui.store.servers()) {
-            boolean listed = entries.stream().anyMatch(entry -> entry.server().sameServer(recent.address()));
-            if (!listed) {
-                entries.add(new Entry(recent.address(), false));
-            }
+        for (DiscoveredServer server : discovered) {
+            boolean known = recents.stream().anyMatch(recent -> recent.address().sameServer(server.address()));
+            entries.add(new Entry(server.address(), server, known));
+        }
+        for (SavedServer recent : recents) {
+            if (entries.stream().noneMatch(entry -> entry.server().sameServer(recent.address())))
+                entries.add(new Entry(recent.address(), null, true));
         }
         servers.getItems().setAll(entries);
-        if (!entries.isEmpty()) {
-            servers.getSelectionModel().selectFirst();
-        }
+        Entry keep = selected == null ? null : entries.stream()
+                .filter(entry -> entry.server().sameServer(selected.server())).findFirst().orElse(null);
+        if (keep != null) servers.getSelectionModel().select(keep);
+        else if (!entries.isEmpty()) servers.getSelectionModel().selectFirst();
     }
 
     private void chooseSelected() {

@@ -28,7 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * message promptly and in order.
  */
 @Tag("integration")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @Import(SlowReceiverTest.SmallSendBuffer.class)
 @DirtiesContext
 class SlowReceiverTest {

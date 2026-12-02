@@ -65,19 +65,18 @@ running_pid() {
 check_discovery() {
     local announced=false
     for _ in $(seq 1 30); do
-        grep -q "mDNS announcement of" "$LOG" && { announced=true; break; }
+        grep -qE "mDNS announcement of|mDNS advertising is disabled" "$LOG" && { announced=true; break; }
         sleep 0.5
     done
     if ! $announced; then
         echo "mDNS: the announcement was not sent within 15 s (see $LOG)."
-        return
     fi
     local report="$STATE_DIR/discovery-check.txt"
     if JAVA_HOME="$JAVA_HOME" "@JOINT_HOME@/app/tui/bin/joint-tui" --discover > "$report" 2>&1; then
-        echo "mDNS check: a client on this computer found the server."
+        echo "Discovery check: local spaces found (mDNS / UDP); methods and addresses: $report"
     else
-        echo "mDNS check: a client on this computer did NOT find the server via mDNS."
-        echo "  Details per interface, with a multicast self-test: $report"
+        echo "Discovery check: no local space found."
+        echo "  Details per method and interface, with a multicast self-test: $report"
     fi
 }
 
@@ -89,7 +88,7 @@ case "$command" in
         mkdir -p "$DATA_DIR"
         echo "Joint server: Ctrl+C or closing this window stops it. Data: $DATA_DIR"
         echo "Clients: localhost:<port> on this computer, or this computer's IP address and the port"
-        echo "(default port 8080; 'ip -4 addr' shows the IP addresses)."
+        echo "(default port 27346; 'ip -4 addr' shows the IP addresses)."
         exec "$JAVA" -jar "$JAR" "${SERVER_ARGS[@]}"
         ;;
     start)
@@ -106,10 +105,8 @@ case "$command" in
             if grep -q "Started JointServerApplication" "$LOG" 2> /dev/null; then
                 port="$(grep -oE 'Tomcat started on port [0-9]+' "$LOG" | grep -oE '[0-9]+$' | head -n 1)"
                 echo "Joint server started (PID $(cat "$PID_FILE"), port ${port:-?}). Log: $LOG"
-                if ! grep -q "mDNS advertising is disabled" "$LOG"; then
-                    check_discovery
-                fi
-                print_addresses "${port:-8080}"
+                check_discovery
+                print_addresses "${port:-27346}"
                 exit 0
             fi
             if ! running_pid > /dev/null; then

@@ -65,6 +65,6 @@ class ServerDiscoveryTest {
      * ("Name (2)"), so only the start of the name is compared.
      */
     private static boolean containsServer(ServerDiscovery.Result result, String name) {
-        return result.servers().stream().anyMatch(server -> server.name().startsWith(name) && server.port() == 18080);
+        return result.servers().stream().anyMatch(server -> server.name().startsWith(name) && server.address().port() == 18080);
     }
 }

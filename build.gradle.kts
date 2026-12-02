@@ -10,7 +10,7 @@ plugins {
 // Version of Joint: 0.<stage>.<card> of docs/plan (0.7.1 = card 7.1 done). Raise it with every
 // card merged into master. The build number (commits on HEAD) and the commit are added at build
 // time (protocol: BuildInfo), so every installed build shows which code it is.
-val jointVersion = "0.9.3"
+val jointVersion = "0.17.6"
 
 subprojects {
     group = "org.milk13"

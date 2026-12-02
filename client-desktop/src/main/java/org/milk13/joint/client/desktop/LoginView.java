@@ -82,6 +82,8 @@ final class LoginView extends StackPane {
         unencrypted.getStyleClass().addAll("notice", "small");
         unencrypted.setWrapText(true);
         unencrypted.setMaxWidth(Double.MAX_VALUE);
+        unencrypted.setVisible(!server.secure());
+        unencrypted.setManaged(!server.secure());
 
         message.setId("loginError");
         message.setWrapText(true);

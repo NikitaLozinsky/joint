@@ -19,6 +19,10 @@ jobs:
           # The whole history: the build number of BuildInfo is the number of commits.
           fetch-depth: 0
 
+      - name: Check publication privacy
+        if: github.ref != 'refs/heads/master'
+        run: python scripts/check-publication.py --self-test && python scripts/check-publication.py
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

@@ -16,7 +16,7 @@
 |---|---|
 | `./gradlew clean build --warning-mode all --console=plain` | **PASS**, 32 с, 50 задач выполнены и 1 up-to-date. По JUnit XML: 44 обычных теста, из них 42 прошли и 2 пропущены по условиям; 15 интеграционных прошли. Предупреждений `this-escape` и Gradle deprecation нет. JVM вывела отдельное предупреждение о class sharing при тесте сервера. |
 | `./gradlew lanSimulation --console=plain` | **PASS**, 1 мин 15 с, `All 10 checks passed.` |
-| `DISPLAY=:0 XAUTHORITY=$XDG_RUNTIME_DIR/gdm/Xauthority ./gradlew :client-desktop:guiTest --console=plain` | **PASS**, 18 с, 1 GUI-тест. Брендинг GUI сохранился. |
+| `DISPLAY=:0 XAUTHORITY=/run/user/1000/gdm/Xauthority ./gradlew :client-desktop:guiTest --console=plain` | **PASS**, 18 с, 1 GUI-тест. Брендинг GUI сохранился. |
 | `./gradlew :client-core:mdnsTest --console=plain` | **FAIL**, 22 с, 1 тест/1 failure, ожидаемый локальный сбой; полный текст ниже. |
 | `scripts/mdns-host-check.sh` | Сам скрипт **PASS**, exit 0; его команда `joint-tui --discover` внутри отчёта завершилась exit 1. Файл: `mdns-host-report-20261115-061122.txt`. |
 | `./gradlew buildAndInstall --console=plain` | **PASS** после импорта и повторно после исправления запускателя; установленная копия обновлена, PNG-значок и логотип сохранены. |

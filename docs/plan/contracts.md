@@ -382,7 +382,7 @@ SHA-256), клиент при сохранении берёт последний
 ```
 запрос  JOINT1 {"t":"probe","n":"9f1c2a7b03d4e685","id":"<serverId>"}      id необязателен
 ответ   JOINT1 {"t":"here","n":"9f1c2a7b03d4e685","id":"<serverId>","name":"Lab 3",
-                "port":5646,"tls":true,"fp":"Y2K17VBEXFJ0YCXB9GZH","proto":3,
+                "port":27346,"tls":true,"fp":"Y2K17VBEXFJ0YCXB9GZH","proto":3,
                 "version":"0.3.0","reg":"approval"}
 ```
 
@@ -482,7 +482,7 @@ CREATE UNIQUE INDEX idx_join_requests_pending ON join_requests (username) WHERE 
 
 Код приглашения: 16 знаков алфавита C9.1 (80 случайных бит), показ группами по четыре. Сервер
 хранит SHA-256 кода (таблица `invites`, C5). `GET /api/admin/addresses` (владелец,
-администратор) → `["192.0.2.10:5646", …]`: адреса интерфейсов сервера и значения настройки
+администратор) → `["192.0.2.10:27346", …]`: адреса интерфейсов сервера и значения настройки
 `joint.public-addresses`.
 
 Ссылка (класс `InviteLink` в `protocol`: разбор и запись, без сети):

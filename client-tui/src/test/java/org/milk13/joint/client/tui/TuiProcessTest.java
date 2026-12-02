@@ -34,6 +34,16 @@ class TuiProcessTest {
     Path carolConfig;
 
     @Test
+    void stoppedServerReleasesItsDatabaseFiles() throws Exception {
+        ServerProcess server = ServerProcess.start(ServerProcess.freePort(), dataDir);
+        server.stop();
+        Path database = dataDir.resolve("joint.db");
+        Path moved = dataDir.resolve("stopped.db");
+        Files.move(database, moved);
+        Files.delete(moved);
+    }
+
+    @Test
     void twoClientsChatAndReconnectAfterServerRestart() throws Exception {
         int port = ServerProcess.freePort();
         String address = "localhost:" + port;

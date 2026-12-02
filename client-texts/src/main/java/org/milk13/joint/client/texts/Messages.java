@@ -115,6 +115,24 @@ public final class Messages {
         return new MessageFormat(pattern, locale).format(texts);
     }
 
+    /** Human explanation of the actual discovery report; raw method diagnostics stay available separately. */
+    public String discoverySummary(org.milk13.joint.client.core.ServerDiscovery.Result result, boolean subnetScan) {
+        StringBuilder text = new StringBuilder(get("discovery.help"));
+        if (!subnetScan) text.append("\n\n").append(get("discovery.scanOff"));
+        if (result != null) {
+            if (result.interfaces().isEmpty()) text.append("\n\n").append(get("discovery.noInterfaces"));
+            else if (result.interfaces().stream().anyMatch(report -> report.error() != null))
+                text.append("\n\n").append(get("discovery.announcementsUnavailable"));
+            text.append("\n\n").append(get("discovery.reportCounts", result.servers().size(), result.interfaces().size()));
+        }
+        return text.toString();
+    }
+
+    public String discoveryRegistration(String mode) {
+        return get("discovery.registration." + ("open".equals(mode) || "approval".equals(mode)
+                || "invite".equals(mode) || "closed".equals(mode) ? mode : "unknown"));
+    }
+
     public boolean has(String key) {
         return texts.getProperty(key) != null;
     }

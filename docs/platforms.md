@@ -48,12 +48,18 @@ an HTTP/WebSocket library that exists on Android (OkHttp has both and a built-in
 
 Everything except `packaging-linux` and `lanSimulation` (both skip themselves on non-Linux
 systems) builds the same way: `gradlew.bat build`. The JavaFX plugin picks the Windows
-JavaFX jars automatically. The CI workflow builds on `windows-latest`. **Not verified yet**:
-no Windows machine or CI run was available; the first CI run after a push is the check.
+JavaFX jars automatically. The CI workflow builds on `windows-latest`, but that CI run has
+not been verified. On 2026-12-01, Windows 11 Home x64 build 26100 with Oracle JDK 21.0.4
+built both client distributions, passed unit tests (160 executed, 9 expected skips) and
+all 10 headless JavaFX scenarios. The full Windows `build`/`integrationTest` remains unrun.
 
 The terminal client starts in line mode on Windows: its full-screen mode uses Lanterna's Unix
 terminal (`stty`), which a Windows console does not have. (WSL, being Linux, gets the full
-screen.) Not run on Windows yet.
+screen.) Real Windows and Arch plain clients have now exchanged general/direct/group
+messages, Cyrillic text and restored sessions/history over direct LAN HTTPS/WSS, with
+AmneziaVPN enabled on both machines. Visible Windows JavaFX discovery, chat, automatic
+reconnect and persisted history also passed. mDNS remains unsuccessful on this link;
+the UDP broadcast probe finds both servers. See [the LAN/TLS report](windows-arch-lan-tls.md).
 
 ## What an Android client gets from the shared code (stages 4 and 5)
 
@@ -88,7 +94,7 @@ The template lies outside this repository, in `~/IdeaProjects/jointandroid`: one
 | `minSdk`                | 33    | a template default, not a decision; the shared code is checked against API 26, see risk 1 below |
 | Java level              | 11    | must be 17: the shared modules are compiled for Java 17 |
 | Application id          | `com.milk13.joint_android` | to decide (the Java packages here are `org.milk13.joint...`) |
-| Emulator                | AVD `Medium_Phone`, system image `android-37.0` | for `connectedCheck`; the server on the host is `10.0.2.2:8080` from inside the emulator |
+| Emulator                | AVD `Medium_Phone`, system image `android-37.0` | for `connectedCheck`; the server on the host is `10.0.2.2:27346` from inside the emulator |
 
 Not done in stage 4, and why: building the template or an Android module was not attempted,
 because the developer's machine had about 1 GB of free memory and a full swap during the

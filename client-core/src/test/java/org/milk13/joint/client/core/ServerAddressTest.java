@@ -15,7 +15,7 @@ class ServerAddressTest {
         ServerAddress address = ServerAddress.parse("192.168.1.10");
 
         assertThat(address.host()).isEqualTo("192.168.1.10");
-        assertThat(address.port()).isEqualTo(8080);
+        assertThat(address.port()).isEqualTo(27346);
     }
 
     @Test
@@ -37,16 +37,16 @@ class ServerAddressTest {
 
     @Test
     void buildsUris() {
-        ServerAddress address = new ServerAddress("Joint Server", "10.0.0.5", 8080);
+        ServerAddress address = new ServerAddress("Joint Server", "10.0.0.5", 27346);
 
-        assertThat(address.httpUri("/api/auth/login")).isEqualTo(URI.create("http://10.0.0.5:8080/api/auth/login"));
-        assertThat(address.webSocketUri()).isEqualTo(URI.create("ws://10.0.0.5:8080/ws"));
-        assertThat(address).hasToString("Joint Server (10.0.0.5:8080)");
+        assertThat(address.httpUri("/api/auth/login")).isEqualTo(URI.create("http://10.0.0.5:27346/api/auth/login"));
+        assertThat(address.webSocketUri()).isEqualTo(URI.create("ws://10.0.0.5:27346/ws"));
+        assertThat(address).hasToString("Joint Server (10.0.0.5:27346)");
     }
 
     @Test
     void schemeIsHttpUnlessHttpsIsGiven() {
-        assertThat(new ServerAddress("Lab", "10.0.0.5", 8080).scheme()).isEqualTo("http");
+        assertThat(new ServerAddress("Lab", "10.0.0.5", 27346).scheme()).isEqualTo("http");
         assertThat(ServerAddress.parse("10.0.0.5:9000")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
         assertThat(ServerAddress.parse("http://10.0.0.5:9000/")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
         assertThat(ServerAddress.parse("HTTP://10.0.0.5:9000")).isEqualTo(new ServerAddress("10.0.0.5", "10.0.0.5", 9000));
@@ -57,7 +57,7 @@ class ServerAddressTest {
         assertThat(secure.httpUri("/api/server")).isEqualTo(URI.create("https://joint.lan:8443/api/server"));
         assertThat(secure.webSocketUri()).isEqualTo(URI.create("wss://joint.lan:8443/ws"));
         assertThat(secure).hasToString("https://joint.lan:8443");
-        assertThat(ServerAddress.parse("https://[fe80::1]").webSocketUri()).isEqualTo(URI.create("wss://[fe80::1]:8080/ws"));
+        assertThat(ServerAddress.parse("https://[fe80::1]").webSocketUri()).isEqualTo(URI.create("wss://[fe80::1]:27346/ws"));
 
         assertThat(secure.sameServer(secure.withName("Other name"))).isTrue();
         assertThat(secure.sameServer(new ServerAddress("joint.lan", "JOINT.lan", 8443))).as("http is another server").isFalse();

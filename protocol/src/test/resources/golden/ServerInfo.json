@@ -1,1 +1,7 @@
-{"name":"Joint","protocolVersion":3,"version":"0.1.0","features":[]}
+{
+  "name": "Joint",
+  "protocolVersion": 3,
+  "version": "0.1.0",
+  "features": [],
+  "serverId": "05b1bfb8-1e99-43ba-84d3-38222b5e0ca1"
+}

@@ -50,7 +50,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * user's role.
  */
 @Tag("integration")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
 class MessengerIntegrationTest {
 

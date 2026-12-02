@@ -37,7 +37,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /** Real WebSocket clients chatting through a running server. */
 @Tag("integration")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 // Close the server after this class, so that the SQLite files can be deleted (needed on Windows).
 @DirtiesContext
 class ChatIntegrationTest {

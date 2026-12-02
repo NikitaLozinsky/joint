@@ -17,14 +17,14 @@ A client uses two channels:
 | REST/HTTP | accounts and sessions, chat list, message history, users, roles | `http://<host>:<port>/api/...` |
 | WebSocket | new messages, chat and role changes as they happen; sending messages | `ws://<host>:<port>/ws`   |
 
-TLS is not used yet (planned: self-signed certificate with fingerprint check on first
-connection, like SSH). Until then, run the server only in trusted networks: passwords, tokens
-and messages travel unencrypted.
+HTTP/WS is the default unencrypted test mode. External `server.ssl.*` configuration enables
+HTTPS/WSS with JVM CA and SAN verification; see the external TLS section below. Automatic
+certificate generation and fingerprint trust on first connection (like SSH) remain planned.
 
 **Identity.** Users, their names and their tokens belong to one server. The same name on another
 Joint server is a different account; there are no contacts across servers.
 
-## 1. Finding the server (mDNS / DNS-SD)
+## 1. Finding the server (mDNS and UDP beacon)
 
 The server advertises itself in the local network with multicast DNS:
 
@@ -32,12 +32,49 @@ The server advertises itself in the local network with multicast DNS:
 |--------------|---------------------------------------------------|
 | Service type | `_joint._tcp.local.`                              |
 | Instance     | the server name (`joint.server-name`, default `Joint Server`) |
-| Port         | the HTTP/WebSocket port (`server.port`, default `8080`)       |
+| Port         | the HTTP/WebSocket port (`server.port`, default `27346`)       |
 | TXT `version`| protocol version, currently `3`                   |
 | TXT `ws`     | WebSocket path, currently `/ws`                   |
 
+TXT also carries `id` (persistent UUID), `tls` (`1` for TLS, `0` for HTTP; legacy `true` is
+also accepted), `fp` (20-character C9.1 fingerprint for TLS), and `reg` (`open`).
+The same UUID is stored in `<joint.data-dir>/server-id` and returned by
+`GET /api/server` as optional `serverId`; older responses without it remain valid.
+
+The UDP beacon listens on `ProtocolConstants.BEACON_PORT` (27346), independently of the actual
+HTTP port. `joint.beacon.enabled=false` disables it; `joint.beacon.port` overrides it for tests.
+It only replies, on its own worker, to senders in interface subnets or loopback. A bind failure
+logs a warning and leaves HTTP running. Limits: five replies per source IP per sliding second,
+100 replies per sliding second overall, bounded source tracking. Malformed packets are silent.
+
+Datagrams are ASCII `JOINT1 ` followed by UTF-8 JSON, at most 512 bytes for requests and 1024
+for replies. Example (each request gets a random 16-hex-digit nonce):
+
+```text
+JOINT1 {"t":"probe","n":"0123456789abcdef"}
+JOINT1 {"t":"here","n":"0123456789abcdef","id":"05b1bfb8-1e99-43ba-84d3-38222b5e0ca1","name":"Lab","port":27346,"tls":false,"proto":3,"version":"0.17.1","reg":"open"}
+```
+
+A request can include `id`; another server does not answer it. Clients require a matching nonce,
+use the packet sender as the address, validate the advertised port, and remove controls and
+invisible characters from names before display (at most 64 code points). These are **untrusted
+hints**, with no automatic change of a saved address or certificate trust.
+
+mDNS and broadcast probes start concurrently. Each interface uses an ephemeral UDP socket,
+three broadcasts at 300 ms intervals, to its broadcast address and 255.255.255.255. If nothing
+was found after 1.5 s, a unicast sweep starts: only 10/8, 172.16/12, 192.168/16, 169.254/16;
+/23 and narrower are searched in full, larger networks only in the local /24. Own, network,
+and broadcast addresses are excluded. At most 512 targets per interface, batches of 32 every
+50 ms, two passes separated by 700 ms. Replies to unicast must come from the contacted address.
+Results merge by server UUID, otherwise by address and port, retaining methods `mdns`, `probe`,
+`sweep`. `discover(Duration)` still returns addresses. UDP sockets accept a caller-supplied
+network binder for Android; shared code remains compatible with API 26.
+
+The default HTTP port is 27346; if occupied, the server chooses from the next nine. An explicit
+non-default port is preserved. The beacon stays on 27346 and reports the actual HTTP port.
+
 If discovery finds nothing (for example multicast is blocked, see `mdns-docker-check.md`),
-the user enters the address manually as `host` or `host:port`; the default port is `8080`.
+the user enters the address manually as `host` or `host:port`; the default port is `27346`.
 Clients remember the servers they have used.
 
 ## 2. REST
@@ -469,3 +506,13 @@ For that to work, a client ignores fields it does not know and, from version 3 o
 WebSocket message whose `type` it does not know. (A version 2 client reported such a message as
 an error, which is one reason why the roles came with a new version number.) The server stays
 strict: a client that sends an unknown type gets `bad_request`.
+
+## External TLS configuration
+
+With `server.ssl.*` configured, REST and WebSocket use HTTPS/WSS on the configured server
+port. Discovery publishes `tls=true` with a 20-character C9.1 certificate fingerprint in UDP
+replies and `tls=1` plus `fp` in mDNS TXT. The mDNS client accepts legacy `tls=true` too.
+A JVM client needs a trusted CA and a matching SAN; discovery metadata never grants trust.
+Default HTTP/WS and existing endpoints remain unchanged. Stage 11 fingerprint policies and
+downgrade protection are not implemented by this external-CA configuration. See
+[the stand instructions](lan-tls-stand.md).

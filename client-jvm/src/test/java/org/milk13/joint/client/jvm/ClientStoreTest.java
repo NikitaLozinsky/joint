@@ -26,7 +26,7 @@ import org.milk13.joint.client.jvm.ClientStore.Settings;
 class ClientStoreTest {
 
     private static final Instant LATER = Instant.now().plus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.MILLIS);
-    private static final ServerAddress LAB = new ServerAddress("Lab 3", "192.168.1.10", 8080);
+    private static final ServerAddress LAB = new ServerAddress("Lab 3", "192.168.1.10", 27346);
 
     @TempDir
     Path directory;
@@ -74,14 +74,14 @@ class ClientStoreTest {
                 .containsExactly("Home", "Lab renamed");
         assertThat(alice.server().id()).isEqualTo(bob.server().id());
         assertThat(store.accounts()).extracting(p -> p.username() + "@" + p.address().port() + "=" + p.token())
-                .containsExactly("alice@9000=token-home", "bob@8080=token-b", "alice@8080=token-a");
+                .containsExactly("alice@9000=token-home", "bob@27346=token-b", "alice@27346=token-a");
         assertThat(store.accountsOn(LAB)).extracting(Profile::username).containsExactly("bob", "alice");
 
         // Continuing alice moves her to the top; a new login of "ALICE" replaces her token (names ignore case).
         clock.advance();
         store.touch(store.accountsOn(LAB).get(1));
         assertThat(store.lastAccount().orElseThrow().username()).isEqualTo("alice");
-        assertThat(store.lastAccount().orElseThrow().address().port()).isEqualTo(8080);
+        assertThat(store.lastAccount().orElseThrow().address().port()).isEqualTo(27346);
         store.saveAccount(LAB, "ALICE", "token-a2", LATER);
         assertThat(store.accountsOn(LAB)).extracting(Profile::token).containsExactly("token-a2", "token-b");
 
@@ -124,10 +124,10 @@ class ClientStoreTest {
         Files.writeString(directory.resolve("settings.json"), """
                 {"language":"ru","theme":"dark","servers":[
                   {"name":"Home","host":"localhost","port":9000},
-                  {"name":"Lab 3","host":"192.168.1.10","port":8080},
+                  {"name":"Lab 3","host":"192.168.1.10","port":27346},
                   {"name":"broken","host":"x","port":0}]}""");
         Files.writeString(directory.resolve("session.json"), """
-                {"server":{"name":"Lab 3","host":"192.168.1.10","port":8080},
+                {"server":{"name":"Lab 3","host":"192.168.1.10","port":27346},
                  "username":"alice","token":"old-token","expiresAt":"%s"}""".formatted(LATER));
 
         ClientStore store = new ClientStore(directory);
@@ -166,7 +166,7 @@ class ClientStoreTest {
         }
 
         Files.writeString(directory.resolve("settings.json"), """
-                {"language":"ru","servers":[{"name":"Lab 3","host":"192.168.1.10","port":8080}]}""");
+                {"language":"ru","servers":[{"name":"Lab 3","host":"192.168.1.10","port":27346}]}""");
         assertThat(store.servers()).hasSize(1);
         store.saveAccount(LAB, "alice", "t", LATER);
         Files.delete(directory.resolve("servers.json"));
@@ -233,7 +233,7 @@ class ClientStoreTest {
 
         static void write(ClientStore store, String name, int count) {
             for (int i = 0; i < count; i++) {
-                store.saveAccount(new ServerAddress("s" + (i % 3), "host" + (i % 3), 8080), name + "-" + i, "token-" + name + i, LATER);
+                store.saveAccount(new ServerAddress("s" + (i % 3), "host" + (i % 3), 27346), name + "-" + i, "token-" + name + i, LATER);
             }
         }
     }
@@ -266,7 +266,7 @@ class ClientStoreTest {
     @Test
     void anExpiredSessionOfVersionOneBecomesAnAccountThatNeedsThePassword() throws Exception {
         Files.writeString(directory.resolve("session.json"), """
-                {"server":{"name":"Lab 3","host":"192.168.1.10","port":8080},
+                {"server":{"name":"Lab 3","host":"192.168.1.10","port":27346},
                  "username":"alice","token":"old","expiresAt":"2020-01-01T00:00:00Z"}""");
         ClientStore store = new ClientStore(directory);
         assertThat(store.accounts()).singleElement().satisfies(profile -> {
@@ -305,16 +305,29 @@ class ClientStoreTest {
         ClientStore store = new ClientStore(directory);
         store.saveAccount(LAB, "alice", "t", LATER);
         for (int i = 0; i < 20; i++) {
-            store.rememberServer(new ServerAddress("n" + i, "host" + i, 8080));
+            store.rememberServer(new ServerAddress("n" + i, "host" + i, 27346));
         }
         assertThat(store.servers()).hasSize(ClientStore.MAX_SERVERS + 1);
         assertThat(store.servers().get(0).name()).isEqualTo("n19");
         assertThat(store.servers()).extracting(SavedServer::name).contains("Lab 3");
         assertThat(store.accounts()).hasSize(1);
 
-        SavedServer secure = store.rememberServer(ServerAddress.parse("https://192.168.1.10:8080"));
+        SavedServer secure = store.rememberServer(ServerAddress.parse("https://192.168.1.10:27346"));
         assertThat(secure.scheme()).isEqualTo("https");
         assertThat(secure.id()).as("https is another server than http").isNotEqualTo(store.lastAccount().orElseThrow().server().id());
         assertThat(new SavedAccount(secure.id(), "x", "t", null, null).usable(Instant.now())).isTrue();
     }
+    @org.junit.jupiter.api.Test
+    void subnetScanDefaultsOnAndSurvivesOtherSettingsAndReload() throws Exception {
+        ClientStore store = new ClientStore(directory);
+        assertThat(store.settings().subnetScan()).isTrue();
+        store.saveSettings(store.settings().withSubnetScan(false).withLanguage("ru").withTheme("dark").withLessMotion(true));
+        var saved = new ClientStore(directory).settings();
+        assertThat(saved.subnetScan()).isFalse();
+        assertThat(saved.language()).isEqualTo("ru");
+        assertThat(saved.theme()).isEqualTo("dark");
+        assertThat(saved.lessMotion()).isTrue();
+        assertThat(new ClientStore.Settings("en", "light", null).subnetScan()).isTrue();
+    }
+
 }

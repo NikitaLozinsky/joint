@@ -37,8 +37,15 @@ final class VirtualScreen implements AutoCloseable {
     private volatile Throwable failure;
 
     private VirtualScreen(Path configDir, String language, ServerAddress server, int columns, int rows) throws IOException {
+        // UI fixtures must never select a real LAN server and register test accounts there.
+        this(configDir, language, server, columns, rows,
+                (timeout, subnetScan, thorough, progress) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+    }
+
+    private VirtualScreen(Path configDir, String language, ServerAddress server, int columns, int rows,
+                          org.milk13.joint.client.core.DiscoverySearch discovery) throws IOException {
         this.terminal = new DefaultVirtualTerminal(new TerminalSize(columns, rows));
-        this.client = new ScreenClient(terminal, new ClientStore(configDir), Messages.forChoice(language), false);
+        this.client = new ScreenClient(terminal, new ClientStore(configDir), Messages.forChoice(language), false, discovery);
         this.thread = new Thread(() -> {
             try {
                 client.run(server);
@@ -53,6 +60,11 @@ final class VirtualScreen implements AutoCloseable {
     /** A client on a terminal of 110 x 32 characters. */
     static VirtualScreen start(Path configDir, String language, ServerAddress server) throws IOException {
         return new VirtualScreen(configDir, language, server, 110, 32);
+    }
+
+    static VirtualScreen discovery(Path configDir, String language,
+                                   org.milk13.joint.client.core.DiscoverySearch discovery) throws IOException {
+        return new VirtualScreen(configDir, language, null, 110, 32, discovery);
     }
 
     ScreenClient client() {

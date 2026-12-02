@@ -39,7 +39,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * The users here are all plain members; what the roles change is in {@link RolePermissionTest}.
  */
 @Tag("integration")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
 class ChatPermissionTest {
 

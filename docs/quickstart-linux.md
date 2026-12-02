@@ -61,19 +61,19 @@ owner and everyone else a member. Log in with that account to give roles (step 5
 In the background:
 
 ```bash
-joint-server start      # waits until the server is ready (~15 s), then checks mDNS discovery
+joint-server start      # waits until the server is ready (~15 s), then checks local discovery
 joint-server status
 ```
 
-`start` prints whether a client on this computer found the server via mDNS (`mDNS check:
+`start` prints whether a client on this computer found local spaces (`Discovery check:
 ...`) and the addresses clients can always enter by hand, for example:
 
 ```
-mDNS check: a client on this computer did NOT find the server via mDNS.
-  Details per interface, with a multicast self-test: ~/.local/state/joint/discovery-check.txt
+Discovery check: no local space found.
+  Details per method and interface, with a multicast self-test: ~/.local/state/joint/discovery-check.txt
 Clients can always connect with an address:
-  localhost:8080   (on this computer)
-  192.0.2.10:8080   (from other devices, interface wlan0)
+  localhost:27346   (on this computer)
+  192.0.2.10:27346   (from other devices, interface wlan0)
 ```
 
 If the check fails, use the address: everything else works the same. (On the developer's
@@ -87,7 +87,7 @@ You can inspect the connected server's protocol version and optional capabilitie
 machine:
 
 ```bash
-curl --fail --silent --show-error http://localhost:8080/api/server
+curl --fail --silent --show-error http://localhost:27346/api/server
 ```
 
 The current server reports `"features":[]`. The capability list is used by clients when optional
@@ -97,8 +97,8 @@ sections become available.
 
 Choose **Joint** in the application menu (or run `joint`).
 
-1. Type `localhost:8080` in the address field and press **Connect** (this always works on the
-   server's computer). If mDNS works on your machine, the server also appears in the list; then
+1. Type `localhost:27346` in the address field and press **Connect** (this always works on the
+   server's computer). If discovery works on your machine, the space also appears in the list; then
    you can select it instead. If nothing is found, the window shows what the search did on each
    network interface. Servers you have used are listed next time ("used before").
 2. Enter a user name (e.g. `alice`) and a password (at least 8 characters), press **Register**.
@@ -129,7 +129,7 @@ The terminal client would continue the account you have just saved (as `alice`).
 second user at the same time on the same computer, give it its own settings directory:
 
 ```bash
-JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:8080
+JOINT_CONFIG_DIR=$HOME/.config/joint-bob joint-tui localhost:27346
 ```
 
 (On another computer, or for your own account, plain `joint-tui` is enough: it continues the
@@ -219,7 +219,7 @@ JOINT_CONFIG_DIR="$(mktemp -d)" joint-tui --plain --lang en localhost:18082
 Send a message to the general chat. Press Ctrl+C in the test server's terminal. The client
 prints “The server is shutting down” and WebSocket status 1001. Quit the client with `/quit`.
 
-Useful: `joint-tui --discover` shows what mDNS finds on each network interface.
+Useful: `joint-tui --discover` shows all discovery methods and the interfaces they searched.
 
 ## 5. Roles: owner, administrator, member, guest
 
@@ -287,5 +287,51 @@ To remove everything including the data, run this **instead of** the normal unin
 | No **People and roles** button, no **New chat** | your role is guest: the owner or an administrator can make you a member |
 | No server in the list | use the manual address. To find the cause: `joint-tui --discover` (the multicast self-test at the end says where packets are lost) and `scripts/mdns-host-check.sh` (read-only report); see `docs/mdns-docker-check.md`, section 5 |
 | `Address already in use` in the discovery details | another program holds UDP 5353 without sharing it: `ss -ulpn 'sport = :5353'` |
-| Server does not start | `joint-server log`; port 8080 busy? `joint-server start --server.port=9000` and connect to `localhost:9000` |
+| Server does not start | `joint-server log`; port 27346 busy? `joint-server start --server.port=9000` and connect to `localhost:9000` |
 | Desktop client does not open from the menu | run `joint` in a terminal to see the error; the commands use the JDK recorded at install time (set `JOINT_JAVA_HOME` to override) |
+
+## Discovery after cards 17.1–17.2
+
+The new default is TCP **27346**, with the UDP beacon on the same number. Saved addresses with
+an explicit old port remain valid; when updating an existing server, either keep its port with
+`--server.port=8080` or enter its new address. If the default TCP port is busy, the server tries
+the next nine; the beacon reports the actual port. A running server keeps its current build
+and port until you restart it yourself.
+
+```bash
+joint-server start
+joint-tui --discover
+joint-tui --probe 127.0.0.1
+joint-tui 127.0.0.1:27346
+joint
+```
+
+The discovery result lists `mdns`, `probe` (broadcast) or `sweep` (private-subnet unicast).
+The sweep can pass a client's stateful incoming filter; it cannot make a server reachable
+through a firewall that rejects the server port. Manual address entry remains available.
+Physical Arch/Windows with AmneziaVPN enabled passed direct LAN and broadcast discovery;
+see the LAN/TLS report. Phones, other networks and application proxy profiles need separate tests.
+
+With no saved account, both clients show **Find a space** (**Найти пространство** in Russian).
+Spaces appear as replies arrive; choose a row and connect. Rows indicate encryption and entry
+mode, and mark previously used addresses. After 3 s without results, use **Search more
+thoroughly** or **Why is nothing found?**. The explanation includes the actual search report.
+You can always enter an address manually or open diagnostics. To return to this screen from
+an existing account, use **Switch account → Other server** (TUI: F3, then **Other server**).
+
+Full-screen TUI: arrows select a space, Enter connects, Tab returns to the address field;
+F5 repeats the search, F6 retries thoroughly after an empty search, F7 opens diagnostics
+(arrows scroll, Esc closes), F8 toggles **Do not query individual network addresses**.
+The setting is shared with JavaFX and saved across restarts. It leaves mDNS and broadcast
+enabled, and disables the thorough retry until address queries are enabled again.
+
+Boards, invitation links and automatic TLS trust remain future cards; default HTTP/WS is
+unencrypted, while an external CA enables HTTPS/WSS (see below). To demonstrate chats, connect two clients, register separate users and exchange
+a general and a direct message; switch the interface language through the start screen or F2
+in the TUI. A board or a VPN route cannot be demonstrated yet.
+
+## Optional external TLS stand
+
+For opt-in HTTPS/WSS with an administrator-provided certificate and a separate Java truststore,
+see [LAN/TLS stand](lan-tls-stand.md). Default startup remains HTTP. Automatic certificate
+generation and fingerprint trust UI are still future stage-11 work.

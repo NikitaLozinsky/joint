@@ -27,6 +27,7 @@ public class JointDesktopApp extends Application {
     private final JdkTransport transport = new JdkTransport();
     private final Background background = new Background();
     private final ClientStore store;
+    private final org.milk13.joint.client.core.DiscoverySearch discovery;
     private Ui ui;
     private Scene scene;
     private Stage stage;
@@ -38,13 +39,18 @@ public class JointDesktopApp extends Application {
 
     /** For tests: settings and session in a directory of their own. */
     JointDesktopApp(ClientStore store) {
+        this(store, new org.milk13.joint.client.core.ServerDiscovery());
+    }
+
+    JointDesktopApp(ClientStore store, org.milk13.joint.client.core.DiscoverySearch discovery) {
         this.store = store;
+        this.discovery = discovery;
     }
 
     @Override
     public void start(Stage stage) {
         this.stage = stage;
-        ui = new Ui(store, transport, background);
+        ui = new Ui(store, transport, background, discovery);
         scene = new Scene(new StackPane(), 1000, 680);
         Motion.hoverGlow(scene, () -> ui.lessMotion());
         stage.setTitle(Ui.TITLE);
@@ -73,6 +79,7 @@ public class JointDesktopApp extends Application {
     /** Called by JavaFX when the window is closed: close the connection properly. */
     @Override
     public void stop() {
+        if (scene != null && scene.getRoot() instanceof ServerView servers) servers.closed();
         closeMain();
         background.shutdown();
     }
@@ -86,6 +93,7 @@ public class JointDesktopApp extends Application {
     }
 
     private void show(Parent view) {
+        if (scene.getRoot() instanceof ServerView servers) servers.closed();
         scene.setRoot(view);
         ui.applyTheme(scene);
         Motion.rise(view, ui.lessMotion());

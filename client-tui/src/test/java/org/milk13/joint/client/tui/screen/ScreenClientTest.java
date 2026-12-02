@@ -52,6 +52,82 @@ class ScreenClientTest {
     private final JdkTransport transport = new JdkTransport();
 
     @Test
+    void discoveryStreamsOneAndSeveralSpacesAndFitsTheSmallTerminal() throws Exception {
+        var discovery = new org.milk13.joint.client.jvm.ControlledDiscovery();
+        var first = org.milk13.joint.client.jvm.ControlledDiscovery.server("Local team", "10.77.0.1", false, "open");
+        var second = org.milk13.joint.client.jvm.ControlledDiscovery.server("Second team", "10.77.0.2", true, "approval");
+        new ClientStore(aliceConfig).rememberServer(first.address());
+        try (VirtualScreen screen = VirtualScreen.discovery(aliceConfig, "en", discovery)) {
+            var call = discovery.next();
+            screen.waitFor("Local team");
+            screen.press(KeyType.ArrowDown);
+            screen.waitFor("▸ Local team");
+            call.publish(second);
+            screen.waitFor("Second team");
+            screen.waitFor("▸ Local team");
+            call.publish(first);
+            screen.waitFor("Local team");
+            screen.waitFor("No encryption · Open entry");
+            screen.waitFor("Been here before");
+            assertThat(call.finished().isDone()).isFalse();
+            screen.save("17-2-one-live");
+            call.publish(first, second);
+            screen.waitFor("Second team");
+            screen.waitFor("Encrypted · Approval required");
+            screen.press(KeyType.ArrowDown, 2);
+            screen.waitFor("▸ Second team");
+            call.finish(first, second);
+            screen.waitFor("Nearby and saved spaces");
+            screen.waitFor("▸ Second team");
+            screen.save("17-2-several-live");
+            screen.resize(44, 12);
+            screen.waitUntil(text -> text.lines().findFirst().orElse("").contains("─ Find a space ─"), "discovery redrawn at 44x12");
+            screen.waitFor("Server address:");
+            screen.waitFor("Encrypted · Approval required");
+            screen.waitFor("F7 Why is nothing found?");
+            screen.waitFor("F8");
+            screen.save("17-2-several-small");
+        }
+    }
+
+    @Test
+    void emptyDiscoveryExplainsSearchAndSavesTheDisabledSubnetSetting() throws Exception {
+        var discovery = new org.milk13.joint.client.jvm.ControlledDiscovery();
+        try (VirtualScreen screen = VirtualScreen.discovery(carolConfig, "ru", discovery)) {
+            var first = discovery.next();
+            first.publish();
+            screen.waitFor("F6 Искать тщательнее");
+            assertThat(first.finished().isDone()).isFalse();
+            screen.press(KeyType.F7);
+            screen.waitFor("Оставьте пространство");
+            screen.save("17-2-empty-help-ru");
+            screen.press(KeyType.Escape);
+            screen.press(KeyType.F6);
+            var thorough = discovery.next();
+            assertThat(thorough.thorough()).isTrue();
+            assertThat(first.cancelled().await(5, TimeUnit.SECONDS)).isTrue();
+            screen.press(KeyType.F8);
+            var disabled = discovery.next();
+            assertThat(disabled.subnetScan()).isFalse();
+            assertThat(thorough.cancelled().await(5, TimeUnit.SECONDS)).isTrue();
+            first.publish(org.milk13.joint.client.jvm.ControlledDiscovery.server("Stale space", "10.77.0.9", false, "open"));
+            disabled.publish();
+            disabled.finish();
+            screen.waitFor("Опрос адресов выключен");
+            assertThat(screen.text()).doesNotContain("Stale space");
+            assertThat(new ClientStore(carolConfig).settings().subnetScan()).isFalse();
+            screen.resize(44, 12);
+            screen.waitUntil(text -> text.lines().findFirst().orElse("").contains("─ Найти пространство ─"), "discovery redrawn at 44x12");
+            screen.waitFor("Адрес сервера:");
+            screen.waitFor("[x]");
+            screen.save("17-2-disabled-small-ru");
+            screen.press(KeyType.F7);
+            screen.waitFor("Оставьте пространство");
+            screen.save("17-2-help-small-ru");
+        }
+    }
+
+    @Test
     void chatsLikeInAMessengerAndKeepsTheSession() throws Exception {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, dataDir);
@@ -209,8 +285,8 @@ class ScreenClientTest {
             new ClientStore(carolConfig).rememberServer(address);
             try (VirtualScreen carol = VirtualScreen.start(carolConfig, "ru", null)) {
                 // No session, no address: the server choice, with the server used before.
-                carol.waitFor("─ Выберите сервер ─");
-                carol.waitFor("использовался раньше");
+                carol.waitFor("─ Найти пространство ─");
+                carol.waitFor("Уже были здесь");
                 carol.waitFor("Версия " + BuildInfo.current().version());
                 // A small terminal: the version gives way to the card, never covers its frame.
                 carol.resize(44, 12);
@@ -377,7 +453,7 @@ class ScreenClientTest {
                 // The last one removed: the server choice.
                 screen.press(KeyType.ArrowDown);
                 screen.press(KeyType.Delete);
-                screen.waitFor("─ Choose a server ─");
+                screen.waitFor("─ Find a space ─");
                 assertThat(store.accounts()).isEmpty();
                 waitUntilRefused(address, alice.token());
                 screen.press(KeyType.Escape);

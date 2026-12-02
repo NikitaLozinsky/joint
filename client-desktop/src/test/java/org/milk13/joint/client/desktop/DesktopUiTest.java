@@ -105,6 +105,87 @@ class DesktopUiTest {
     }
 
     @Test
+    void discoveryStreamsOneAndSeveralSpacesBeforeCompletionAndPreservesSelection() throws Exception {
+        var discovery = new org.milk13.joint.client.jvm.ControlledDiscovery();
+        var first = org.milk13.joint.client.jvm.ControlledDiscovery.server("Local team", "10.77.0.1", false, "open");
+        var second = org.milk13.joint.client.jvm.ControlledDiscovery.server("Second team", "10.77.0.2", true, "approval");
+        ClientStore store = quiet(new ClientStore(Files.createDirectory(configDir.resolve("discovery-live"))));
+        store.rememberServer(first.address());
+        JointDesktopApp app = new JointDesktopApp(store, discovery);
+        Stage stage = open(app);
+        try {
+            var call = discovery.next();
+            assertThat(call.subnetScan()).isTrue();
+            call.publish(first);
+            waitUntil(app, "one streamed result", () -> ((ListView<?>) node(app, "servers")).getItems().size() == 1
+                    && app.scene().getRoot().lookupAll(".label").stream().anyMatch(n -> n instanceof Label label && label.getText().contains("Open entry")));
+            assertThat(onFx(() -> button(app, "searchAgain").isDisabled())).isTrue();
+            List<String> rowTexts = onFx(() -> app.scene().getRoot().lookupAll(".label").stream().filter(Label.class::isInstance)
+                    .map(n -> ((Label) n).getText()).toList());
+            assertThat(rowTexts).anyMatch(text -> text.contains("No encryption")).anyMatch(text -> text.contains("Been here before"));
+            screenshot(app, "17-2-one-live");
+            call.publish(first, second);
+            waitUntil(app, "several streamed results", () -> ((ListView<?>) node(app, "servers")).getItems().size() == 2
+                    && app.scene().getRoot().lookupAll(".label").stream().anyMatch(n -> n instanceof Label label
+                    && label.getText().equals("Second team") && label.isVisible() && label.getWidth() > 0));
+            onFx(() -> { ((ListView<?>) node(app, "servers")).getSelectionModel().select(1); return null; });
+            screenshot(app, "17-2-several-live");
+            call.finish(first, second);
+            waitUntil(app, "search completed", () -> !button(app, "searchAgain").isDisabled());
+            assertThat(onFx(() -> ((ListView<?>) node(app, "servers")).getSelectionModel().getSelectedIndex())).isEqualTo(1);
+            assertThat(onFx(() -> whole(app, "discoveryWhy"))).as("diagnostics remain reachable with results").isTrue();
+            onFx(() -> { button(app, "discoveryWhy").fire(); return null; });
+            assertThat(onFx(() -> ((javafx.scene.control.TextArea) node(app, "discoveryDetails")).getText()))
+                    .contains("Found spaces: 2");
+            onFx(() -> { stage.setWidth(420); stage.setHeight(520); return null; });
+            waitUntil(app, "manual connection fits narrow discovery", () -> app.scene().getWidth() <= 420
+                    && app.scene().getHeight() <= 520 && whole(app, "address", "connectManual", "discoveryWhy"));
+            screenshot(app, "17-2-several-narrow");
+        } finally { onFx(() -> { app.stop(); stage.close(); return null; }); }
+    }
+
+    @Test
+    void emptyDiscoveryOffersHelpAndThoroughSearchAndPersistsDisabledSweep() throws Exception {
+        var discovery = new org.milk13.joint.client.jvm.ControlledDiscovery();
+        Path discoveryConfig = Files.createDirectory(configDir.resolve("discovery-empty"));
+        ClientStore store = quiet(new ClientStore(discoveryConfig));
+        store.saveSettings(store.settings().withLanguage("ru"));
+        JointDesktopApp app = new JointDesktopApp(store, discovery);
+        Stage stage = open(app);
+        try {
+            var first = discovery.next();
+            first.publish();
+            waitUntil(app, "thorough retry after three seconds without waiting for completion", () -> button(app, "searchThoroughly").getParent().isVisible());
+            assertThat(onFx(() -> button(app, "searchAgain").isDisabled())).isTrue();
+            onFx(() -> { button(app, "discoveryWhy").fire(); return null; });
+            assertThat(onFx(() -> ((javafx.scene.control.TextArea) node(app, "discoveryDetails")).getText()))
+                    .contains("Оставьте пространство", "Найдено пространств: 0");
+            screenshot(app, "17-2-empty-help-ru");
+            onFx(() -> { button(app, "searchThoroughly").fire(); return null; });
+            var thorough = discovery.next();
+            assertThat(thorough.thorough()).isTrue();
+            assertThat(first.cancelled().await(5, TimeUnit.SECONDS)).isTrue();
+            onFx(() -> { ((CheckBox) node(app, "disableSubnetScan")).fire(); return null; });
+            var disabled = discovery.next();
+            disabled.publish();
+            assertThat(disabled.subnetScan()).isFalse();
+            assertThat(thorough.cancelled().await(5, TimeUnit.SECONDS)).isTrue();
+            // A late answer from a cancelled search must not overwrite the new list.
+            first.publish(org.milk13.joint.client.jvm.ControlledDiscovery.server("Stale space", "10.77.0.9", false, "open"));
+            disabled.finish();
+            waitUntil(app, "disabled scan completed", () -> !button(app, "searchAgain").isDisabled()
+                    && ((ListView<?>) node(app, "servers")).getItems().isEmpty());
+            assertThat(new ClientStore(discoveryConfig).settings().subnetScan()).isFalse();
+            waitUntil(app, "thorough search disabled", () -> button(app, "searchThoroughly").getParent().isVisible()
+                    && button(app, "searchThoroughly").isDisabled());
+            onFx(() -> { button(app, "discoveryWhy").fire(); stage.setWidth(420); stage.setHeight(520); return null; });
+            waitUntil(app, "manual controls fit with explanation", () -> app.scene().getWidth() <= 420
+                    && app.scene().getHeight() <= 520 && whole(app, "address", "connectManual", "discoveryWhy"));
+            screenshot(app, "17-2-scan-disabled-narrow-ru");
+        } finally { onFx(() -> { app.stop(); stage.close(); return null; }); }
+    }
+
+    @Test
     void registerChatInDirectChatsAndGroupsReconnectAndLogOut() throws Exception {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, dataDir);
@@ -1061,19 +1142,21 @@ class DesktopUiTest {
      */
     private static boolean whole(JointDesktopApp app, String... ids) {
         for (String id : ids) {
-            Button button = button(app, id);
-            if (button == null || button.getWidth() + 0.5 < button.prefWidth(-1)) {
+            Node control = node(app, id);
+            if (control == null || !shown(app, id)
+                    || control instanceof Button button && button.getWidth() + 0.5 < button.prefWidth(-1)) {
                 return false;
             }
             // Inside every container, and the card keeps its margin to the window (a row too wide
             // for the card pushes it to the edges of the window).
             // The box of the button without its effect: the glow may reach past the container.
-            var bounds = button.localToScene(button.getLayoutBounds());
+            var bounds = control.localToScene(control.getLayoutBounds());
             double right = bounds.getMaxX();
-            if (bounds.getMinX() < 16 || right > app.scene().getWidth() - 16) {
+            if (bounds.getMinX() < 16 || right > app.scene().getWidth() - 16
+                    || bounds.getMinY() < 16 || bounds.getMaxY() > app.scene().getHeight() - 16) {
                 return false;
             }
-            for (javafx.scene.Parent parent = button.getParent(); parent != null; parent = parent.getParent()) {
+            for (javafx.scene.Parent parent = control.getParent(); parent != null; parent = parent.getParent()) {
                 if (right > parent.localToScene(parent.getLayoutBounds()).getMaxX() + 0.5) {
                     return false;
                 }

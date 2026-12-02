@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * role on the server opens no chat the user is not a member of.
  */
 @Tag("integration")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "joint.mdns-enabled=false")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
 class RolePermissionTest {
 

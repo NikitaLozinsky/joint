@@ -110,9 +110,8 @@ for machine in server alice bob; do
     run_on "$machine" ip link set eth0 up
     number=$((number + 1))
 done
-# Java writes ~/.java preferences etc.; keep the namespaces' writes out of the real home.
-export HOME="$WORK/home"
-mkdir -p "$HOME"
+# Keep Java preferences out of the owner's home without overriding HOME.
+export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djava.util.prefs.userRoot=$WORK/prefs"
 
 start_server() {
     start_on server java -jar "$JAR" --joint.data-dir="$WORK/data" --joint.server-name="Sim Server" \
@@ -141,22 +140,46 @@ ok "server started and advertised via mDNS"
 step "S1: discovery from the other machines"
 for machine in alice bob; do
     if run_on "$machine" "$TUI" --discover > "$WORK/discover-$machine.out" 2>&1 \
-            && grep -qF "Sim Server (10.77.0.1:8080)" "$WORK/discover-$machine.out"; then
-        ok "$machine discovered 'Sim Server (10.77.0.1:8080)'"
+            && grep -qE "Sim Server \(10.77.0.1:27346\).*\[.*mdns" "$WORK/discover-$machine.out"; then
+        ok "$machine discovered 'Sim Server (10.77.0.1:27346)'"
     else
         fail "$machine did not discover the server: $(cat "$WORK/discover-$machine.out")"
     fi
 done
 
+step "S1b/S1c: client-side packet filters (isolated namespace only)"
+if ! command -v nft >/dev/null; then
+    echo "   SKIP S1b multicast blocked: nft not installed"
+    echo "   SKIP S1c strict stateful filter: nft not installed"
+elif ! run_on bob nft add table inet joint_test 2>"$WORK/filter-error.out"; then
+    echo "   SKIP S1b/S1c: nft unavailable inside namespace: $(cat "$WORK/filter-error.out")"
+else
+    run_on bob nft 'add chain inet joint_test input { type filter hook input priority 0; policy accept; }'
+    run_on bob nft add rule inet joint_test input ip daddr 224.0.0.0/4 drop
+    run_on bob "$TUI" --discover > "$WORK/multicast-blocked.out" 2>&1 || fail "multicast-blocked search failed"
+    grep -q 'Sim Server.*\[.*probe' "$WORK/multicast-blocked.out" || fail "broadcast probe did not find server with multicast blocked"
+    if grep -q 'Sim Server.*\[.*mdns' "$WORK/multicast-blocked.out"; then fail "mDNS passed multicast drop rule"; fi
+    ok "multicast blocked: UDP broadcast probe found the server"
+    run_on bob nft flush chain inet joint_test input
+    run_on bob nft add rule inet joint_test input iifname lo accept
+    run_on bob nft add rule inet joint_test input ct state established,related accept
+    run_on bob nft add rule inet joint_test input counter drop
+    run_on bob "$TUI" --discover > "$WORK/strict-filter.out" 2>&1 || fail "strict-filter search failed"
+    grep -q 'Sim Server.*\[.*sweep' "$WORK/strict-filter.out" || fail "unicast sweep did not pass stateful filter"
+    if grep -qE 'Sim Server.*\[.*(mdns|probe)' "$WORK/strict-filter.out"; then fail "unsolicited discovery passed strict filter"; fi
+    ok "strict stateful filter: unicast subnet sweep found the server"
+    run_on bob nft delete table inet joint_test
+fi
+
 step "S2: alice (via discovery) and bob (manual address) chat"
 start_client alice 7
-wait_for "$WORK/alice.out" "1) Sim Server (10.77.0.1:8080)" 20
+wait_for "$WORK/alice.out" "1) Sim Server (10.77.0.1:27346)" 20
 type_line 7 "1"
 wait_for "$WORK/alice.out" "(l)og in or (r)egister?" 10
 type_line 7 "r"; type_line 7 "alice"; type_line 7 "password1"
 wait_for "$WORK/alice.out" "[connected]" 15
 wait_for "$WORK/alice.out" "--- #general" 15
-start_client bob 8 "10.77.0.1:8080"
+start_client bob 8 "10.77.0.1:27346"
 wait_for "$WORK/bob.out" "(l)og in or (r)egister?" 10
 type_line 8 "r"; type_line 8 "bob"; type_line 8 "password1"
 wait_for "$WORK/bob.out" "[connected]" 15

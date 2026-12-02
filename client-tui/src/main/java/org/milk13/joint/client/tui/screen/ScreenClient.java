@@ -75,6 +75,7 @@ public final class ScreenClient {
     private final Screen screen;
     private final Canvas canvas;
     private final ClientStore store;
+    private final org.milk13.joint.client.core.DiscoverySearch discovery;
     private final JdkTransport transport = new JdkTransport();
     private final boolean captureLog;
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
@@ -103,6 +104,12 @@ public final class ScreenClient {
      *                   are collected while the screen is shown, instead of being drawn over it
      */
     public ScreenClient(Terminal terminal, ClientStore store, Messages messages, boolean captureLog) throws IOException {
+        this(terminal, store, messages, captureLog, new org.milk13.joint.client.core.ServerDiscovery());
+    }
+
+    ScreenClient(Terminal terminal, ClientStore store, Messages messages, boolean captureLog,
+                 org.milk13.joint.client.core.DiscoverySearch discovery) throws IOException {
+        this.discovery = discovery;
         this.screen = new TerminalScreen(terminal);
         this.canvas = new Canvas(screen);
         this.store = store;
@@ -177,6 +184,7 @@ public final class ScreenClient {
                 if (current != null) {
                     current.closeAndWait(3_000);
                 }
+                if (base != null) base.closed();
                 background.shutdownNow();
             }
         }
@@ -378,6 +386,8 @@ public final class ScreenClient {
         return store;
     }
 
+    org.milk13.joint.client.core.DiscoverySearch discovery() { return discovery; }
+
     JdkTransport transport() {
         return transport;
     }
@@ -388,8 +398,8 @@ public final class ScreenClient {
     }
 
     /** Runs blocking work (a request) on a background thread; the result is handed to the UI thread. */
-    <T> void background(Callable<T> work, Consumer<T> onResult, Consumer<Throwable> onFailure) {
-        background.execute(() -> {
+    <T> java.util.concurrent.Future<?> background(Callable<T> work, Consumer<T> onResult, Consumer<Throwable> onFailure) {
+        return background.submit(() -> {
             try {
                 T result = work.call();
                 post(() -> onResult.accept(result));

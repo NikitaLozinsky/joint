@@ -35,7 +35,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"joint.mdns-enabled=false"})
+        properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
 class ProtocolDocTest {
 

@@ -39,7 +39,7 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {"joint.mdns-enabled=false", "joint.server-name=Test Lab"})
+        properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false", "joint.server-name=Test Lab"})
 @DirtiesContext
 class ChatApiTest {
 

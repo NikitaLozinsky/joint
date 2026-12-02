@@ -1,4 +1,20 @@
-# Status (November 2026, after stage 7 "foundation")
+# Status (December 2026, foundation, discovery and experiment 17.6)
+
+Agent handoff, snapshot boundaries and open dependencies:
+[current agent state, audited 2026-12-02](agent-state.md).
+
+External TLS configuration is supported: `server.ssl.*`, HTTPS/WSS in JVM clients with a
+dedicated truststore, and TLS/fingerprint discovery metadata. Automatic certificate generation
+and fingerprint trust UI (stage 11) are still pending. Physical Arch/Windows acceptance is
+recorded separately in [the earlier LAN/TLS report](windows-arch-lan-tls.md) and
+[the two-host experiment and 60-sample discovery matrix](network-scenarios.md).
+
+Publication preparation: separate product-only master and full dev trees, portable README,
+privacy guard, sanitized documentation/Graphify and dependency audit. On Arch, dev passed
+259 cases (0 failures/errors, 7 skips), including headless JavaFX; master built the server
+and both client distributions. Runtime versions remain 0.17.6; no library upgrade was needed
+by the current audit. [Publication boundaries and history](publication.md),
+[checks and scope](testing.md), [dependency evidence](dependencies.md).
 
 What exists, how it was verified, which defects were found and fixed, and what is technical
 debt. The thesis features that do not exist yet are listed in `roadmap.md`.
@@ -30,10 +46,13 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
 | Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |
 | **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
-| Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (stored only; TLS and routes are later stages); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
+| Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (fingerprint policies and routes are later stages; external CA TLS is supported); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **English and Russian** in the desktop and terminal clients: both use the UTF-8 dictionaries in `client-texts`. The user can follow the system language or save a choice. Errors use the same dictionary | `MessagesTest` (same keys and placeholders in both files), `TuiProcessTest`, `DesktopUiTest` |
-| mDNS discovery between machines on one link | LAN simulation S1 (network namespaces). **Fails on the developer's Arch machine** (see below) |
+| mDNS discovery between machines on one link | LAN simulation S1 and 60-sample matrix; physical Arch/Windows PASS with temporary narrow Windows WFP exceptions, baseline FAIL diagnosed (see below) |
+| UDP beacon with nonce validation, persistent server UUID, broadcast and bounded private-subnet unicast sweep; merged mDNS results with method diagnostics, default port 27346 | `BeaconCodecTest`, `BeaconSearchTest`, `BeaconResponderTest`, `BeaconIntegrationTest`, LAN simulation S1b/S1c |
 | Manual address when discovery fails | all integration tests, quickstart |
+| Windows 11 x64: native JavaFX/TUI distributions build; earlier snapshot unit tests (160 executed, 9 expected skips) and 10 headless JavaFX scenarios passed. Direct Arch/Windows LAN HTTP and HTTPS/WSS, general/direct/group chats, UTF-8, restored history and automatic reconnect pass. Visible Windows JavaFX finds the HTTPS stand and exchanges messages | [Two-host experiment, 2026-12-02](network-scenarios.md); mDNS restored with narrow WFP exceptions, both probes and sweeps pass; reverse broadcast needed a separate narrow Defender permit; initial full Windows build found a test-file-release race, fixed in 2d036a8 |
+| **Find a space** in JavaFX and full-screen TUI: results arrive during the search, rows show encryption/entry mode/previous use, an empty search offers help and a thorough retry after 3 s; manual entry and diagnostics remain available. Saved subnet-sweep toggle keeps mDNS and broadcast enabled; cancelled searches cannot replace the new results | `DesktopUiTest`, `ScreenClientTest`, `ClientStoreTest`, `BeaconSearchTest`, `MessagesTest`; see the card 17.2 report |
 | Desktop client (JavaFX): server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
 | Conversation scrolls like a messenger: opens at the newest message, an own message and a message arriving while at the end scroll down, reading the history, a click on the open chat or loading earlier messages does not move the view; a message taller than the window shows its end in every frame; a history replaced after a long time offline keeps a user at the end there | `DesktopUiTest.conversationOpensAtTheEndAndFollowsNewMessages`, `EarlierMessagesTest` |
 | Terminal client, **full screen**: chat list with unread counters, open chat with header, history (own messages right, others left, wrapped at spaces), input field; only the open chat is drawn; dialogs for new chat, group, member, people and roles, log out, help; start screens; Russian and English; narrow terminals | `ScreenClientTest` (2 scenarios, virtual terminal, server JAR), unit tests; by hand in tmux |
@@ -48,14 +67,13 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | **Which build runs** is visible: version, build number and commit on the start screens (not over the card on a small terminal), in the desktop settings and title, in the terminal chat list, by `--version`, and in `GET /api/server` (missing when built without git) | `BuildInfoTest`, `ChatApiTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
 | Terminal client: Shift+Enter starts a new line (kitty keyboard protocol or xterm modifyOtherKeys; Alt+Enter in other terminals), Enter sends; Ctrl, Esc and keypad keys keep working with the protocol on | `ModifiedKeysTest`, `ScreenClientTest`; tmux 3.8 with `extended-keys always`, `extended-keys-format csi-u` (manual) |
 
-Not verified anywhere yet: Windows, Android, two physical machines, the GitHub Actions run,
-the installed programs of stages 4 and 5 (`buildAndInstall` and a manual run), the desktop
-client in a real window after the stage 4 rewrite (the UI test ran without a display;
-`./gradlew :client-desktop:guiTest -Pjoint.gui.display` runs it in real windows).
+Not verified yet: Android, the GitHub Actions run,
+VPN-off and disconnected-internet physical scenarios. Visible Windows JavaFX and direct
+Arch/Windows LAN with Amnezia enabled passed; other physical networks need their own checks.
 
 ## Does not exist yet
 
-TLS (everything is unencrypted: test mode only), task boards, Git functions, the Android
+Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task boards, Git functions, the Android
 client, the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
 profiles (display name, avatar), an offline queue, E2EE, CRDT. Of the permissions: closed
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
@@ -90,7 +108,17 @@ See `roadmap.md`.
 
 Defects of the earlier stages are in the Git history of this file.
 
-## mDNS on the developer machine: open, cause not yet determined
+## Physical mDNS diagnosis (2026-12-02) and historical host self-test
+
+The coordinated experiment identified Windows WFP filter `Block Internet` in
+`Amnezia-SplitTunnel-Sublayer` dropping physical-interface multicast before Ethernet.
+Four temporary app/interface/peer/group/UDP5353 permits restored real mDNS discovery in
+both directions without disabling VPN or KillSwitch. Packet traces confirm Windows replies
+on the physical Arch interface. [Exact evidence, scope and rollback](network-scenarios.md).
+The old same-host multicast self-test below is a separate historical result; it was not
+re-run on all interfaces and is not established as the same failure.
+
+### Historical stages 3–5 host self-test
 
 Unchanged from stage 3, and not examined in stage 5: `mdnsTest` and `joint-tui --discover` see
 `0 seen` on `veth_host` and
@@ -113,7 +141,7 @@ was not examined again in stages 4 and 5.
 
 ## Technical debt
 
-* TLS and login rate limiting remain open.
+* Full stage 11 fingerprint trust/automatic certificate setup and login rate limiting remain open.
 * The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
   `rwx------`), not in an operating system keyring.
 * The read mark is not pushed to the user's other devices (they see it after the next chat list).

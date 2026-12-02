@@ -48,7 +48,7 @@ class MigrationTest {
         createVersion1Database();
 
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
-                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false", "--joint.data-dir=" + dataDir)) {
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
             ServerAddress server = new ServerAddress("test", "localhost", port);
 
@@ -118,7 +118,7 @@ class MigrationTest {
         }
 
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
-                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false", "--joint.data-dir=" + dataDir)) {
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
             ServerAddress server = new ServerAddress("test", "localhost", port);
             JointApi zed = new JointApi(transport, server,
@@ -157,7 +157,7 @@ class MigrationTest {
         }
 
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
-                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false", "--joint.data-dir=" + dataDir)) {
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
             ServerAddress server = new ServerAddress("test", "localhost", port);
             String token = new AuthClient(transport, server).login("alice", "old-password").token();
@@ -202,7 +202,7 @@ class MigrationTest {
     @Test
     void newDatabaseNeedsNoBackupAndStartsAtTheCurrentSchema() throws Exception {
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(JointServerApplication.class)
-                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.data-dir=" + dataDir)) {
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false", "--joint.data-dir=" + dataDir)) {
             assertThat(context.isRunning()).isTrue();
         }
         assertThat(dataDir.resolve("joint.db")).exists();

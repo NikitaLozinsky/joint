@@ -13,18 +13,24 @@ import java.util.List;
  * @param protocolVersion see {@link org.milk13.joint.protocol.ProtocolConstants#PROTOCOL_VERSION}
  * @param version         version of the server program, or {@code null} if unknown
  * @param features        capability names advertised by the server, empty if absent
+ * @param serverId        persistent UUID of this server, null for older servers
  */
 public record ServerInfo(
         @JsonProperty("name") String name,
         @JsonProperty("protocolVersion") int protocolVersion,
         @JsonProperty("version") String version,
-        @JsonProperty("features") List<String> features) {
+        @JsonProperty("features") List<String> features,
+        @JsonProperty("serverId") String serverId) {
 
     public ServerInfo {
         features = features == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(features));
     }
 
+    public ServerInfo(String name, int protocolVersion, String version, List<String> features) {
+        this(name, protocolVersion, version, features, null);
+    }
+
     public ServerInfo(String name, int protocolVersion, String version) {
-        this(name, protocolVersion, version, null);
+        this(name, protocolVersion, version, null, null);
     }
 }

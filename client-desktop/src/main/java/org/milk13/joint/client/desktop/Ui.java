@@ -57,12 +57,14 @@ final class Ui {
     final ClientStore store;
     final Transport transport;
     final Background background;
+    final org.milk13.joint.client.core.DiscoverySearch discovery;
     private Messages messages;
 
-    Ui(ClientStore store, Transport transport, Background background) {
+    Ui(ClientStore store, Transport transport, Background background, org.milk13.joint.client.core.DiscoverySearch discovery) {
         this.store = store;
         this.transport = transport;
         this.background = background;
+        this.discovery = discovery;
         this.messages = Messages.forChoice(store.settings().language());
     }
 
