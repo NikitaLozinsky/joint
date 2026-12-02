@@ -7,7 +7,7 @@ from pathlib import Path
 import tomllib
 
 MODULES = {"protocol", "client-core", "client-texts", "client-jvm", "server", "client-tui", "client-desktop"}
-ROOT_FILES = {".editorconfig", ".gitattributes", ".gitignore", "README.md", "build.gradle.kts", "settings.gradle.kts", "gradlew", "gradlew.bat"}
+ROOT_FILES = {".editorconfig", ".gitattributes", ".gitignore", "README.md", "LICENSE", "build.gradle.kts", "settings.gradle.kts", "gradlew", "gradlew.bat"}
 
 def product_file(path):
     parts = Path(path).parts

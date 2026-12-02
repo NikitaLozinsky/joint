@@ -98,3 +98,7 @@ git switch dev
 See [project state](../../blob/dev/docs/agent-state.md),
 [testing](../../blob/dev/docs/testing.md) and
 [network scenarios](../../blob/dev/docs/network-scenarios.md).
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Joint contributors.
