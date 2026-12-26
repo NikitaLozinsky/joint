@@ -240,7 +240,8 @@ class DesktopUiTest extends TransportTestSupport {
             assertThat(onFx(() -> ((javafx.scene.layout.FlowPane) node(app, "navigation")).getOrientation()))
                     .isEqualTo(javafx.geometry.Orientation.VERTICAL);
             assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Chats");
-            assertThat(onFx(() -> button(app, "navBoards").isVisible())).isFalse();
+            assertThat(onFx(() -> button(app, "navBoards").isVisible())).isTrue();
+            assertThat(onFx(() -> button(app, "navBoards").isDisabled())).isTrue();
             assertThat(store.lastAccount()).as("the account is saved").isPresent();
             assertThat(Files.readString(configDir.resolve("accounts.json"))).doesNotContain("password-1");
             assertThat(onFx(() -> label(app, "nothingSelected").isVisible())).isTrue();

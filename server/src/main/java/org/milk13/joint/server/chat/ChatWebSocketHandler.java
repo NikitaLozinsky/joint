@@ -12,6 +12,7 @@ import org.milk13.joint.protocol.ProtocolException;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.BoardChangedPayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
@@ -129,6 +130,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements SmartL
         switch (envelope.payload()) {
             case ChatMessagePayload chatMessage -> postMessage(client, envelope.id(), chatMessage);
             case AuthPayload auth -> client.sendError(envelope.id(), ErrorCodes.BAD_REQUEST, "Already authenticated");
+            case BoardChangedPayload changed -> rejectServerOnlyType(client, envelope);
             case ChatUpdatedPayload updated -> rejectServerOnlyType(client, envelope);
             case UserUpdatedPayload updated -> rejectServerOnlyType(client, envelope);
             case AckPayload ack -> rejectServerOnlyType(client, envelope);

@@ -64,7 +64,7 @@ class MessengerTest {
     }
 
     /** No sockets: only the auth acknowledgement and REST state needed to finish connecting. */
-    private static final class LocalTransport implements Transport {
+    static class LocalTransport implements Transport {
         private final JsonCodec codec = new JsonCodec();
         final List<Envelope> messages = new CopyOnWriteArrayList<>();
 

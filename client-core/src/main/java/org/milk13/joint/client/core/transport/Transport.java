@@ -23,7 +23,7 @@ public interface Transport {
     /**
      * Sends an HTTP request and returns the response, whatever its status code.
      *
-     * @param method   {@code GET} or {@code POST}
+     * @param method   HTTP verb, including PATCH and DELETE
      * @param headers  additional request headers (for example {@code Authorization})
      * @param jsonBody the request body, sent as {@code application/json}; {@code null} for none
      */

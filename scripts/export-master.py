@@ -12,6 +12,7 @@ ROOT_FILES = {".editorconfig", ".gitattributes", ".gitignore", "README.md", "LIC
 def product_file(path):
     parts = Path(path).parts
     return (path == "client-android/proguard-rules.pro" or path in ROOT_FILES or path == ".github/workflows/build.yml"
+            or path in {"branding/screens/chat.png", "branding/screens/narrow.png", "branding/screens/roles.png", "branding/screens/dark.png"}
             or path in {"branding/joint-icon-256.png", "branding/joint-logo-512.png"}
             or path.startswith(("gradle/", "packaging/linux/"))
             or (parts[0] in MODULES and (len(parts) == 2 and parts[1] == "build.gradle.kts"

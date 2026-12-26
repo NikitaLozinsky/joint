@@ -1,5 +1,6 @@
 package org.milk13.joint.client.core;
 
+import org.milk13.joint.protocol.api.BoardPatch;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.AckPayload;
@@ -23,6 +24,9 @@ public interface ChatListener {
      * includes the user's own messages. Older messages are read with {@link JointApi#messages}.
      */
     void onMessage(ChatMessagePayload message);
+
+    default void onBoardChanged(BoardPatch patch) {
+    }
 
     /** A chat of the user is new or has changed (see {@code chat.updated} in docs/protocol.md). */
     default void onChatUpdated(ChatSummary chat) {

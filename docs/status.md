@@ -73,7 +73,7 @@ Arch/Windows LAN with Amnezia enabled passed; other physical networks need their
 
 ## Does not exist yet
 
-Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task boards, Git functions, the full Android client beyond the general-chat spike,
+Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task board UI, Git functions, the full Android client beyond the general-chat spike,
 the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
 profiles (display name, avatar), a persistent offline queue, E2EE, CRDT. Of the permissions: closed
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
@@ -205,3 +205,16 @@ loopback server, test profiles and temporary SQLite. The Linux acceptance run co
 two registrations, bidirectional chat, language change, reconnect, cancellation, EOF
 and forced exit. Windows verification remains in 16.4. The desktop distribution contains
 no MCP entry point. [Setup](testing.md#joint-mcp) · [Evidence](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).
+
+## Task boards (10.1)
+
+The server advertises [boards](protocol.md#task-boards) for general and group chats.
+V5 stores ordered columns and cards. REST and WebSocket use the same versioned patch.
+The JavaFX board button remains disabled until 10.3.
+
+## Board synchronization (10.2)
+
+After WebSocket authentication, Messenger loads the board list and refreshes open boards
+on servers advertising `boards`. BoardStore exposes immutable snapshots, asynchronous
+commands and change notifications. See the [two-client check](testing.md#board-synchronization-102).
+The desktop editor still requires 9.4 and 10.3. Live group removal belongs to 12.3.

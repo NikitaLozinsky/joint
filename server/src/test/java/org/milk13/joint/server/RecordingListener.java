@@ -7,6 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.Disconnect;
+import org.milk13.joint.protocol.api.BoardPatch;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.AckPayload;
@@ -17,6 +18,17 @@ import org.milk13.joint.protocol.message.ErrorPayload;
 class RecordingListener implements ChatListener {
 
     private static final long TIMEOUT_SECONDS = 10;
+
+    final BlockingQueue<BoardPatch> boards = new LinkedBlockingQueue<>();
+
+    @Override
+    public void onBoardChanged(BoardPatch patch) {
+        boards.add(patch);
+    }
+
+    BoardPatch nextBoard() throws InterruptedException {
+        return next(boards, "board.changed");
+    }
 
     final BlockingQueue<ChatMessagePayload> messages = new LinkedBlockingQueue<>();
     final BlockingQueue<ChatSummary> chats = new LinkedBlockingQueue<>();

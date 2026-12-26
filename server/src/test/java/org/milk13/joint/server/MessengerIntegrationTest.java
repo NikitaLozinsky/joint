@@ -38,6 +38,15 @@ import org.milk13.joint.protocol.ProtocolConstants.Features;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.UserSummary;
+import org.milk13.joint.protocol.api.CardRef;
+import org.milk13.joint.protocol.api.CreateBoardRequest;
+import org.milk13.joint.protocol.api.CreateCardRequest;
+import org.milk13.joint.protocol.api.CreateColumnRequest;
+import org.milk13.joint.protocol.api.MoveCardRequest;
+import org.milk13.joint.protocol.api.MoveColumnRequest;
+import org.milk13.joint.protocol.api.UpdateBoardRequest;
+import org.milk13.joint.protocol.api.UpdateCardRequest;
+import org.milk13.joint.protocol.api.UpdateColumnRequest;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.annotation.DirtiesContext;
@@ -401,6 +410,57 @@ class MessengerIntegrationTest extends TransportTestSupport {
     }
 
     // --- helpers ---------------------------------------------------------------------------
+
+    @Test
+    void boardsCatchUpAfterNetworkLoss() throws Exception {
+        var network = new FlakyNetwork(transport);
+        var reader = register("board-reader");
+        Messenger first = start(root, transport);
+        Messenger second = start(reader, network);
+        long chat = first.createGroup("Project", List.of()).get(5, TimeUnit.SECONDS).id();
+        var a = first.boards();
+        var b = second.boards();
+        var created = a.createBoard(new CreateBoardRequest(chat, "Plan", "kanban", null)).get(5, TimeUnit.SECONDS);
+        long id = created.boardId();
+        assertThat(b.list()).doesNotContain(created.summary());
+        first.addMember(chat, reader.name()).get(5, TimeUnit.SECONDS);
+        await("new chat brings its boards", () -> b.list().contains(created.summary()));
+        assertThat(reader.api().boards(chat)).containsExactly(created.summary());
+        assertThat(b.openBoard(id).get(5, TimeUnit.SECONDS)).isEqualTo(a.openBoard(id).get(5, TimeUnit.SECONDS));
+        long todo = created.columns().getFirst().id();
+        long done = created.columns().getLast().id();
+        var task = new CreateCardRequest(todo, "Work", "Before", reader.name());
+        var added = a.createCard(id, task).get(5, TimeUnit.SECONDS);
+        long card = added.cards().getFirst().id();
+        await("live update", () -> b.board(id).equals(a.board(id)));
+        assertThat(b.assignedCards().get(5, TimeUnit.SECONDS)).extracting(CardRef::card).isEqualTo(added.cards());
+
+        network.goDown();
+        await("offline", () -> second.state() == State.OFFLINE);
+        a.updateBoard(id, new UpdateBoardRequest("Milestone")).get(5, TimeUnit.SECONDS);
+        a.updateCard(card, new UpdateCardRequest(null, "After", null)).get(5, TimeUnit.SECONDS);
+        a.moveCard(card, new MoveCardRequest(done, null)).get(5, TimeUnit.SECONDS);
+        assertThat(b.board(id)).isNotEqualTo(a.board(id));
+        network.comeBack();
+        second.reconnectNow();
+        await("open board refreshed", () -> second.state() == State.ONLINE && b.board(id).equals(a.board(id)));
+        assertThat(b.board(id)).contains(root.api().board(id));
+        assertThat(b.list()).isEqualTo(a.list());
+        assertThat(b.board(id).orElseThrow().summary().doneCount()).isOne();
+
+        b.deleteCard(card).get(5, TimeUnit.SECONDS);
+        long col = a.createColumn(id, new CreateColumnRequest("Notes", null)).get(5, TimeUnit.SECONDS)
+                .columns().getFirst().id();
+        a.updateColumn(col, new UpdateColumnRequest("Archive", true)).get(5, TimeUnit.SECONDS);
+        a.moveColumn(col, new MoveColumnRequest(todo)).get(5, TimeUnit.SECONDS);
+        a.deleteColumn(col).get(5, TimeUnit.SECONDS);
+        await("column changes", () -> b.board(id).equals(a.board(id)));
+        assertThat(a.board(id)).contains(root.api().board(id));
+        a.deleteBoard(id).get(5, TimeUnit.SECONDS);
+        await("deleted board gone", () -> b.board(id).isEmpty()
+                && b.list().stream().noneMatch(s -> s.id() == id));
+        assertThat(a.board(id)).isEmpty();
+    }
 
     private TestUser register(String name) throws Exception {
         return TestUser.register(transport, server, name);

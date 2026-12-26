@@ -546,3 +546,32 @@ uv run --no-project --with mcp==1.30.0 python scripts/test-joint-mcp.py
   Нативные окна, трей, перетаскивание и внешний вид проверяются отдельно.
 
 [Результаты приёмки 9.5](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).
+
+## Board API (10.1)
+
+Run against disposable databases and loopback servers. No account or running server is needed.
+
+```bash
+./gradlew :server:integrationTest --tests '*Board*' --tests '*MigrationTest' --tests '*RestartPersistenceTest'
+```
+
+BoardApiTest compares the REST patch with both WebSocket sessions, moves eight cards
+concurrently, forces renumbering and reloads the result. BoardPermissionTest checks
+membership before role. MigrationTest upgrades V4 and RestartPersistenceTest checks order.
+
+## Board synchronization (10.2)
+
+For a two-client demonstration on one machine, run from the dev checkout with JDK 21.
+
+```bash
+./gradlew :server:integrationTest --tests '*MessengerIntegrationTest.boardsCatchUpAfterNetworkLoss'
+./gradlew :client-core:test --tests '*BoardStoreTest'
+```
+
+The first test starts a disposable server, creates a group and a board, adds a second user
+and opens the board in both sessions. It cuts only the second client's transport. While
+that client is offline, the first renames the board, edits the description and moves the
+card to the done column. The test restores the link, compares both snapshots to GET and
+checks that deletion closes the board. The second command covers duplicate and missing
+versions, explicit resync, immutable snapshots, access loss and a late response during close.
+No changes to system network rules or a running server are needed.

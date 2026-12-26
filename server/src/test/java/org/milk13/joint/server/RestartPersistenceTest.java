@@ -12,6 +12,7 @@ import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.TransportTestSupport;
 import org.milk13.joint.client.core.transport.Transport;
+import org.milk13.joint.protocol.api.*;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -25,6 +26,26 @@ class RestartPersistenceTest extends TransportTestSupport {
     Path dataDir;
 
     final Transport transport = newTransport();
+
+    @Test
+    void boardOrderSurvivesRestart() throws Exception {
+        Board snapshot;
+        try (var first = startServer()) {
+            var user = TestUser.owner(transport, addressOf(first));
+            var board = BoardApiTest.post(user, "boards", new CreateBoardRequest(user.generalChat(), "Plan", "kanban", null));
+            String path = "boards/" + board.boardId() + "/cards";
+            long column = board.columns().getFirst().id();
+            long a = BoardApiTest.post(user, path, new CreateCardRequest(column, "A", "", null)).cards().getFirst().id();
+            long b = BoardApiTest.post(user, path, new CreateCardRequest(column, "B", "", null)).cards().getFirst().id();
+            BoardApiTest.post(user, "cards/" + b + "/move", new MoveCardRequest(column, a));
+            snapshot = BoardApiTest.get(user, board.boardId());
+            assertThat(snapshot.cards()).extracting(Card::title).containsExactly("B", "A");
+        }
+        try (var second = startServer()) {
+            var user = TestUser.owner(transport, addressOf(second));
+            assertThat(BoardApiTest.get(user, snapshot.summary().id())).isEqualTo(snapshot);
+        }
+    }
 
     @Test
     void messagesAndUsersSurviveRestart() throws Exception {

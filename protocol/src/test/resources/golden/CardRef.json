@@ -1,0 +1,1 @@
+{"card": {"id": 1, "boardId": 1, "columnId": 1, "position": 1, "title": "Task", "description": "Details", "assignee": "alice", "createdBy": "alice", "createdAt": "2026-11-17T10:05:00Z", "updatedAt": "2026-11-17T10:05:00Z"}, "boardTitle": "Task", "columnTitle": "Task", "done": false}

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
+import org.milk13.joint.protocol.api.BoardPatch;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.ServerInfo;
 import org.milk13.joint.protocol.api.UserSummary;
@@ -112,6 +113,12 @@ public final class Messenger implements AutoCloseable {
         default void onChatsChanged() {
         }
 
+        default void onBoardsChanged() {
+        }
+
+        default void onBoardChanged(long boardId) {
+        }
+
         /** The messages of this chat changed: read {@link Messenger#conversation}. */
         default void onMessagesChanged(long chatId) {
         }
@@ -145,6 +152,7 @@ public final class Messenger implements AutoCloseable {
     private final String username;
     private final String token;
     private final JointApi api;
+    private final BoardStore boards;
     private final Listener listener;
     private final Clock clock;
     private final ScheduledExecutorService worker;
@@ -224,6 +232,7 @@ public final class Messenger implements AutoCloseable {
         this.listener = listener;
         this.clock = clock;
         this.api = new JointApi(transport, server, token);
+        this.boards = new BoardStore(this, api, listener);
         this.worker = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "joint-messenger");
             thread.setDaemon(true);
@@ -245,6 +254,14 @@ public final class Messenger implements AutoCloseable {
     }
 
     // --- state ---------------------------------------------------------------------------------
+
+    public BoardStore boards() {
+        return boards;
+    }
+
+    boolean ended() {
+        return closed || state == State.SIGNED_OUT;
+    }
 
     public ServerAddress server() {
         return server;
@@ -487,12 +504,13 @@ public final class Messenger implements AutoCloseable {
             roleIs(api.me().role());
             ServerInfo serverInfo = api.serverInfo();
             loadChats();
+            features = serverInfo.features();
+            boards.refresh(true);
             for (Map.Entry<Long, History> entry : histories.entrySet()) {
                 if (entry.getValue().loaded) {
                     catchUp(entry.getKey(), entry.getValue());
                 }
             }
-            features = serverInfo.features();
             retryIndex = 0;
             setState(State.ONLINE, null);
             if (activeChatId != null) {
@@ -572,12 +590,14 @@ public final class Messenger implements AutoCloseable {
         cancelRetry();
         dropConnection();
         failPending();
+        boards.clear();
         setState(State.SIGNED_OUT, null);
     }
 
     private void shutDown() {
         cancelRetry();
         dropConnection();
+        boards.clear();
         setState(State.CLOSED, null);
     }
 
@@ -625,6 +645,13 @@ public final class Messenger implements AutoCloseable {
                 if (attempt == generation) {
                     received(message);
                 }
+            });
+        }
+
+        @Override
+        public void onBoardChanged(BoardPatch patch) {
+            submit(() -> {
+                if (attempt == generation) boards.receive(patch);
             });
         }
 
@@ -693,6 +720,7 @@ public final class Messenger implements AutoCloseable {
             // A chat this client has not heard of yet: ask the server for the current list.
             try {
                 loadChats();
+                boards.refresh(false);
             } catch (ApiException | IOException e) {
                 log.debug("Could not reload the chat list: {}", e.toString());
             } catch (InterruptedException e) {
@@ -739,6 +767,12 @@ public final class Messenger implements AutoCloseable {
         }
         chats.put(chat.id(), merged);
         publishChats();
+        if (known == null) {
+            request(() -> {
+                boards.refresh(false);
+                return null;
+            });
+        }
         return merged;
     }
 
@@ -880,12 +914,12 @@ public final class Messenger implements AutoCloseable {
     // --- running work --------------------------------------------------------------------------
 
     /** A request to the server that may fail. */
-    private interface Request<T> {
+    interface Request<T> {
         T run() throws ApiException, IOException, InterruptedException;
     }
 
     /** Runs a request on the worker thread; reports a failure to the listener and returns {@code null}. */
-    private <T> T request(Request<T> request) {
+    <T> T request(Request<T> request) {
         try {
             return request.run();
         } catch (ApiException e) {
@@ -903,7 +937,7 @@ public final class Messenger implements AutoCloseable {
     }
 
     /** Runs a request on the worker thread and passes its result or failure to the returned future. */
-    private <T> CompletableFuture<T> async(Callable<T> call) {
+    <T> CompletableFuture<T> async(Callable<T> call) {
         CompletableFuture<T> future = new CompletableFuture<>();
         try {
             worker.execute(() -> {
@@ -924,7 +958,7 @@ public final class Messenger implements AutoCloseable {
         return future;
     }
 
-    private void submit(Runnable task) {
+    void submit(Runnable task) {
         try {
             worker.execute(() -> guarded(task));
         } catch (RejectedExecutionException e) {

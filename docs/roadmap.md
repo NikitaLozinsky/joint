@@ -19,13 +19,13 @@ or a measurement, not a description.
 | Users, login, safe password storage | done |
 | Finding the server (mDNS + UDP beacon + private-subnet sweep) with manual address as fallback | cards 17.1–17.2: default port 27346, streaming search screens in JavaFX/TUI, help and saved sweep toggle; packet-filter checks in isolated LAN; real networks remain subject to firewall/client isolation |
 | Direct chats, group chats, history | **done in stage 4** (general chat, direct chats, groups; unread counters; history in pages) |
-| Desktop client on JavaFX (Linux and Windows) | done for chats; visible Windows LAN/TLS checks passed; boards and Git missing |
+| Desktop client on JavaFX (Linux and Windows) | done for chats; visible Windows LAN/TLS checks passed; board editor and Git missing |
 | Shared client library `client-core` | done (`Messenger`, `JointApi`); ready for Android |
 | TUI, minimal | **done in stage 6 as a full-screen client** (chat list, chat, input field, dialogs, key hints); line mode kept for scripts and Windows |
-| Roles and permissions: owner, administrator, member, guest | **done in stage 5** for chats and groups: roles of the server, checked on the server with negative tests, shown and changed in both clients. Boards will use the same roles. Not done: closed registration, passing on ownership, leaving a group and removing members |
+| Roles and permissions: owner, administrator, member, guest | **done in stage 5** for chats and groups: roles of the server, checked on the server with negative tests, shown and changed in both clients. Boards use the same roles. Not done: closed registration, passing on ownership, leaving a group and removing members |
 | Executable JAR and first-run wizard; Docker image | JAR: done. Wizard and image: missing |
 | TLS | external CA/keystore HTTPS/WSS supported; automatic setup, fingerprint trust and downgrade protection missing |
-| Task board: columns, cards, moving, scrum and waterfall templates | missing |
+| Task board: columns, cards, moving, scrum and waterfall templates | API and shared client implemented, editor pending |
 | Android client: chat, groups, board, notifications | General-chat spike integrated and physical API 30 USB-tested (8.4–8.5); other chats/groups, boards, notifications and saved sessions remain |
 | Git on the desktop: send a branch to a chat, fetch it into a folder | missing |
 
@@ -36,7 +36,7 @@ The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automat
 The discovery implementation (17.1) and live search screens (17.2) are complete. Card 17.6
 now has 60 namespace measurements for the available discovery methods and physical two-host
 WFP/CRL evidence ([report](network-scenarios.md)); invitations remain SKIP until 17.4. The board route needs
-screen states (9.4) before 10.1–10.3; navigation 9.2 is implemented. Address following (17.3) waits for TLS (11.2).
+screen states (9.4) before 10.3; navigation 9.2 is implemented. Address following (17.3) waits for TLS (11.2).
 
 Card 9.2 splits the desktop into `shell`, `chat`, `people` and `settings`; navigation stays
 on the left in a wide window and moves below the content in a narrow one. See the
@@ -51,8 +51,8 @@ on the left in a wide window and moves below the content in a narrow one. See th
   only members of the chat see its board; a guest reads it; a member creates, edits and moves
   cards; whoever may manage the group (`Roles.canManageGroup`: its owner, or a member of it who
   is owner or administrator of the server) creates and deletes boards and columns.
-* **Protocol:** REST for reading and changing a board; `board.updated` over the WebSocket, the
-  same way `chat.updated` works; `Messenger` gets a board state next to the chat state.
+* **Protocol:** REST for reading and changing a board; `board.changed` over the WebSocket, the
+  same versioned patch as the REST response. See [the protocol](protocol.md#task-boards).
 * **Storage:** migration with `boards`, `board_columns`, `cards`; card order as a gap-based
   position, so that a move updates one row.
 * **Verifiable result:** two clients (multi-process test) open the same board; a card moved by

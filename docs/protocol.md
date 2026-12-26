@@ -102,6 +102,20 @@ Authorization: Bearer q3Vh...43 characters...
 | `GET /api/chats/{id}/messages`    | yes   | messages of a chat (members only)                   |
 | `POST /api/chats/{id}/read`       | yes   | mark messages as read (members only)                |
 | `POST /api/chats/{id}/members`    | yes   | add a user to a group (its owner, or a member of it who is owner or administrator of the server) |
+| `GET /api/boards?chatId=7` | yes | summaries of accessible boards, optional chat filter |
+| `GET /api/boards/{id}` | yes | board snapshot |
+| `POST /api/boards` | yes | create a board in a chat |
+| `PATCH /api/boards/{id}` | yes | rename a board |
+| `DELETE /api/boards/{id}` | yes | remove a board and its contents |
+| `POST /api/boards/{id}/columns` | yes | append a column |
+| `PATCH /api/columns/{id}` | yes | change title or done flag |
+| `POST /api/columns/{id}/move` | yes | position before another column or at the end |
+| `DELETE /api/columns/{id}` | yes | remove an empty column |
+| `POST /api/boards/{id}/cards` | yes | append a card |
+| `PATCH /api/cards/{id}` | yes | edit or assign a card |
+| `POST /api/cards/{id}/move` | yes | move a card within this board |
+| `DELETE /api/cards/{id}` | yes | remove a card |
+| `GET /api/cards?assignee=me` | yes | accessible assignments, unfinished first |
 
 ### 2.1 Errors
 
@@ -115,6 +129,8 @@ show their own text in the user's language; `message` is English, for logs and a
 | 403         | `forbidden`       | not a member of the chat; the user's role does not allow it (see 2.4); a path outside the API |
 | 404         | `not_found`       | the chat or user does not exist                                   |
 | 405         | `bad_request`     | wrong HTTP method                                                 |
+| 409 | `limit_reached` | board, column or card count exceeded |
+| 409 | `conflict` | deleting a column that contains cards |
 | 409         | `username_taken`  | register with a name that already exists                          |
 | 500         | `internal_error`  | unexpected failure on the server                                  |
 
@@ -126,7 +142,7 @@ answers `not_found`.
 ```
 GET /api/server
 
-{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5", "features": [] }
+{ "name": "Lab 3", "protocolVersion": 3, "version": "0.7.1+61.47357e5", "features": ["boards"] }
 ```
 
 `version` (of the server program: version, build number, commit, `.dirty` for a build with
@@ -134,7 +150,7 @@ uncommitted changes) is missing when unknown (built without git). A client that 
 `protocolVersion` tells the user to update instead of trying to log in.
 
 `features` lists optional capabilities the server enables, such as `boards`, `profiles`,
-`tls`, `attachments`, `git` and `admin`. The current server sends an empty list. Clients
+`tls`, `attachments`, `git` and `admin`. The current server advertises `boards`. Clients
 treat an omitted field or JSON `null` as an empty list and accept unfamiliar names.
 `Messenger` refreshes the list on every successful connection. The endpoint is public.
 
@@ -338,6 +354,7 @@ is rejected with an `error` message (`bad_request`).
 | `auth`         | client → server  | `token`                                                |
 | `chat.message` | both             | `chatId`, `text` (client); plus `messageId`, `author`, `sentAt` (server) |
 | `chat.updated` | server → client  | `chat` (a `ChatSummary`, see 2.5)                      |
+| `board.changed` | server → client | `patch` (see Task boards below) |
 | `user.updated` | server → client  | `user` (the user of the connection with their role, see 2.4) |
 | `ack`          | server → client  | `ref`                                                  |
 | `error`        | server → client  | `ref` (may be missing), `code`, `message`              |
@@ -521,3 +538,28 @@ A JVM client needs a trusted CA and a matching SAN; discovery metadata never gra
 Default HTTP/WS and existing endpoints remain unchanged. Stage 11 fingerprint policies and
 downgrade protection are not implemented by this external-CA configuration. See
 [the stand instructions](lan-tls-stand.md).
+
+## Task boards
+
+The `boards` capability enables boards in general and group chats. Membership is mandatory
+even for staff. Guests read, other members edit cards. Staff and non-guest group owners
+manage boards and columns. Direct chats return `bad_request`.
+
+Create with `{"chatId":7,"title":"Sprint","template":"kanban"}`. Templates are `kanban`,
+`scrum`, `waterfall` and `empty`. Optional `columns` supplies localized names in template
+order (custom columns for empty). Kanban and Scrum mark their final column done.
+A chat holds 20 boards. A board holds 20 columns and 1000 cards. Board and column titles
+take 1–64 Java characters, card titles 1–200 and descriptions 0–4000.
+Use `title` and `done` for columns. Card creation takes `columnId`, `title`, optional
+`description` and `assignee` (chat member name). PATCH leaves absent or null fields
+unchanged. An empty string clears the description or assignment. Move a card with
+`columnId` and optional `beforeCardId`, a column with optional `beforeColumnId`.
+An absent or missing anchor appends. See the [JSON examples](../protocol/src/test/resources/golden/).
+
+The board list sorts by latest update. A snapshot contains `summary`, `columns` and `cards`.
+Each successful write returns the same BoardPatch delivered after commit in
+`board.changed` to every member session including the author. Versions start at 1 and
+advance once per write. Ignore older or equal versions. On deletion remove the board.
+On a gap or `resync` (over 200 changed cards), reload the open board. Otherwise replace
+the summary, upsert columns and cards by id and remove listed ids. Sort columns by position,
+cards by position then id. After WebSocket authentication reload the list and open boards.

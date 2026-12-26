@@ -16,6 +16,21 @@ import org.milk13.joint.protocol.api.AddMemberRequest
 import org.milk13.joint.protocol.api.ApiError
 import org.milk13.joint.protocol.api.AuthRequest
 import org.milk13.joint.protocol.api.AuthResponse
+import org.milk13.joint.protocol.api.BoardSummary
+import org.milk13.joint.protocol.api.BoardColumn
+import org.milk13.joint.protocol.api.Card
+import org.milk13.joint.protocol.api.Board
+import org.milk13.joint.protocol.api.BoardPatch
+import org.milk13.joint.protocol.api.CardRef
+import org.milk13.joint.protocol.api.CreateBoardRequest
+import org.milk13.joint.protocol.api.UpdateBoardRequest
+import org.milk13.joint.protocol.api.CreateColumnRequest
+import org.milk13.joint.protocol.api.UpdateColumnRequest
+import org.milk13.joint.protocol.api.MoveColumnRequest
+import org.milk13.joint.protocol.api.CreateCardRequest
+import org.milk13.joint.protocol.api.UpdateCardRequest
+import org.milk13.joint.protocol.api.MoveCardRequest
+import org.milk13.joint.protocol.message.BoardChangedPayload
 import org.milk13.joint.protocol.api.ChatSummary
 import org.milk13.joint.protocol.api.CreateChatRequest
 import org.milk13.joint.protocol.api.ReadRequest
@@ -49,6 +64,21 @@ class GoldenCodecInstrumentedTest {
         "AuthRequest" to AuthRequest::class.java,
         "AuthResponse" to AuthResponse::class.java,
         "ChatMessagePayload" to ChatMessagePayload::class.java,
+        "BoardSummary" to BoardSummary::class.java,
+        "BoardColumn" to BoardColumn::class.java,
+        "Card" to Card::class.java,
+        "Board" to Board::class.java,
+        "BoardPatch" to BoardPatch::class.java,
+        "CardRef" to CardRef::class.java,
+        "CreateBoardRequest" to CreateBoardRequest::class.java,
+        "UpdateBoardRequest" to UpdateBoardRequest::class.java,
+        "CreateColumnRequest" to CreateColumnRequest::class.java,
+        "UpdateColumnRequest" to UpdateColumnRequest::class.java,
+        "MoveColumnRequest" to MoveColumnRequest::class.java,
+        "CreateCardRequest" to CreateCardRequest::class.java,
+        "UpdateCardRequest" to UpdateCardRequest::class.java,
+        "MoveCardRequest" to MoveCardRequest::class.java,
+        "BoardChangedPayload" to BoardChangedPayload::class.java,
         "ChatSummary" to ChatSummary::class.java,
         "ChatUpdatedPayload" to ChatUpdatedPayload::class.java,
         "CreateChatRequest" to CreateChatRequest::class.java,

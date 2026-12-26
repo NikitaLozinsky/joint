@@ -6,5 +6,5 @@ package org.milk13.joint.protocol.message;
  * covers every type.
  */
 public sealed interface Payload
-        permits AuthPayload, ChatMessagePayload, ChatUpdatedPayload, UserUpdatedPayload, AckPayload, ErrorPayload {
+        permits BoardChangedPayload, AuthPayload, ChatMessagePayload, ChatUpdatedPayload, UserUpdatedPayload, AckPayload, ErrorPayload {
 }

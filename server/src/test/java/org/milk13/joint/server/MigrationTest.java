@@ -45,6 +45,30 @@ class MigrationTest extends TransportTestSupport {
     final Transport transport = newTransport();
 
     @Test
+    void versionFourGetsBoardsAndKeepsRetryIds() throws Exception {
+        String url = "jdbc:sqlite:" + dataDir.resolve("joint.db");
+        Flyway.configure().dataSource(url, null, null).target("4").load().migrate();
+        try (Connection db = DriverManager.getConnection(url); Statement sql = db.createStatement()) {
+            sql.execute("INSERT INTO users(id,username,password_hash,created_at,role) VALUES (1,'alice','hash',1000,'owner')");
+            sql.execute("INSERT INTO messages(chat_id,author_id,body,created_at,client_id) VALUES(1,1,'old',1,'retry')");
+        }
+        try (var context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false",
+                        "--joint.data-dir=" + dataDir);
+             Connection db = DriverManager.getConnection(url)) {
+            assertThat(context.isRunning()).isTrue();
+            assertThat(queryText(db, "SELECT client_id FROM messages")).isEqualTo("retry");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM boards")).isEqualTo("0");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM pragma_foreign_key_check")).isEqualTo("0");
+        }
+        try (var backups = Files.list(dataDir.resolve("backups"))) {
+            assertThat(backups.map(p -> p.getFileName().toString())).singleElement().asString()
+                    .startsWith("joint-schema-v4-");
+        }
+    }
+
+
+    @Test
     void databaseOfThePreviousVersionIsUpdatedWithoutLosingData() throws Exception {
         createVersion1Database();
 

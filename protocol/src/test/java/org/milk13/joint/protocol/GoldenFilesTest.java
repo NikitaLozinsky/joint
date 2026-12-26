@@ -26,6 +26,21 @@ import org.milk13.joint.protocol.api.AddMemberRequest;
 import org.milk13.joint.protocol.api.ApiError;
 import org.milk13.joint.protocol.api.AuthRequest;
 import org.milk13.joint.protocol.api.AuthResponse;
+import org.milk13.joint.protocol.api.BoardSummary;
+import org.milk13.joint.protocol.api.BoardColumn;
+import org.milk13.joint.protocol.api.Card;
+import org.milk13.joint.protocol.api.Board;
+import org.milk13.joint.protocol.api.BoardPatch;
+import org.milk13.joint.protocol.api.CardRef;
+import org.milk13.joint.protocol.api.CreateBoardRequest;
+import org.milk13.joint.protocol.api.UpdateBoardRequest;
+import org.milk13.joint.protocol.api.CreateColumnRequest;
+import org.milk13.joint.protocol.api.UpdateColumnRequest;
+import org.milk13.joint.protocol.api.MoveColumnRequest;
+import org.milk13.joint.protocol.api.CreateCardRequest;
+import org.milk13.joint.protocol.api.UpdateCardRequest;
+import org.milk13.joint.protocol.api.MoveCardRequest;
+import org.milk13.joint.protocol.message.BoardChangedPayload;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.CreateChatRequest;
 import org.milk13.joint.protocol.api.ReadRequest;
@@ -61,6 +76,21 @@ class GoldenFilesTest {
             ApiError.class,
             AuthRequest.class,
             AuthResponse.class,
+            BoardSummary.class,
+            BoardColumn.class,
+            Card.class,
+            Board.class,
+            BoardPatch.class,
+            CardRef.class,
+            CreateBoardRequest.class,
+            UpdateBoardRequest.class,
+            CreateColumnRequest.class,
+            UpdateColumnRequest.class,
+            MoveColumnRequest.class,
+            CreateCardRequest.class,
+            UpdateCardRequest.class,
+            MoveCardRequest.class,
+            BoardChangedPayload.class,
             ChatSummary.class,
             CreateChatRequest.class,
             ReadRequest.class,

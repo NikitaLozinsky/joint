@@ -13,6 +13,18 @@ import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.ProtocolException;
 import org.milk13.joint.protocol.api.AddMemberRequest;
 import org.milk13.joint.protocol.api.ApiError;
+import org.milk13.joint.protocol.api.Board;
+import org.milk13.joint.protocol.api.BoardPatch;
+import org.milk13.joint.protocol.api.BoardSummary;
+import org.milk13.joint.protocol.api.CardRef;
+import org.milk13.joint.protocol.api.CreateBoardRequest;
+import org.milk13.joint.protocol.api.UpdateBoardRequest;
+import org.milk13.joint.protocol.api.CreateColumnRequest;
+import org.milk13.joint.protocol.api.UpdateColumnRequest;
+import org.milk13.joint.protocol.api.MoveColumnRequest;
+import org.milk13.joint.protocol.api.CreateCardRequest;
+import org.milk13.joint.protocol.api.UpdateCardRequest;
+import org.milk13.joint.protocol.api.MoveCardRequest;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.CreateChatRequest;
 import org.milk13.joint.protocol.api.ReadRequest;
@@ -135,6 +147,73 @@ public final class JointApi {
     /** Tells the server that the user has seen the chat up to this message. */
     public void markRead(long chatId, long messageId) throws ApiException, IOException, InterruptedException {
         post(ProtocolConstants.chatReadPath(chatId), new ReadRequest(messageId));
+    }
+
+    public List<BoardSummary> boards(Long chatId) throws ApiException, IOException, InterruptedException {
+        return codecReadList(get("/api/boards" + (chatId == null ? "" : "?chatId=" + chatId)), BoardSummary.class);
+    }
+
+    public Board board(long id) throws ApiException, IOException, InterruptedException {
+        return codecRead(get("/api/boards/" + id), Board.class);
+    }
+
+    public List<CardRef> assignedCards() throws ApiException, IOException, InterruptedException {
+        return codecReadList(get("/api/cards?assignee=me"), CardRef.class);
+    }
+
+    public BoardPatch createBoard(CreateBoardRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("POST", "/api/boards", request), BoardPatch.class);
+    }
+
+    public BoardPatch updateBoard(long id, UpdateBoardRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PATCH", "/api/boards/" + id, request), BoardPatch.class);
+    }
+
+    public BoardPatch deleteBoard(long id)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("DELETE", "/api/boards/" + id, null), BoardPatch.class);
+    }
+
+    public BoardPatch createColumn(long id, CreateColumnRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("POST", "/api/boards/" + id + "/columns", request), BoardPatch.class);
+    }
+
+    public BoardPatch updateColumn(long id, UpdateColumnRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PATCH", "/api/columns/" + id, request), BoardPatch.class);
+    }
+
+    public BoardPatch moveColumn(long id, MoveColumnRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("POST", "/api/columns/" + id + "/move", request), BoardPatch.class);
+    }
+
+    public BoardPatch deleteColumn(long id)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("DELETE", "/api/columns/" + id, null), BoardPatch.class);
+    }
+
+    public BoardPatch createCard(long id, CreateCardRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("POST", "/api/boards/" + id + "/cards", request), BoardPatch.class);
+    }
+
+    public BoardPatch updateCard(long id, UpdateCardRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PATCH", "/api/cards/" + id, request), BoardPatch.class);
+    }
+
+    public BoardPatch moveCard(long id, MoveCardRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("POST", "/api/cards/" + id + "/move", request), BoardPatch.class);
+    }
+
+    public BoardPatch deleteCard(long id)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("DELETE", "/api/cards/" + id, null), BoardPatch.class);
     }
 
     // --- helpers ---------------------------------------------------------------------------
