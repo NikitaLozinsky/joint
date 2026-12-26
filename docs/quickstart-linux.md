@@ -64,6 +64,11 @@ messages held only in memory.
 
 ## 2. Start the server
 
+The desktop **Create space** workflow is [planned](plan/local-host.md). Today use the
+separate launcher below. On a new database the first registration becomes owner.
+Use an isolated test network and disposable accounts for the default HTTP setup.
+For progress on TLS, boards, Android and connection profiles see the [roadmap](roadmap.md).
+
 In the background:
 
 ```bash
@@ -100,6 +105,10 @@ The current server reports `"features":[]`. The capability list is used by clien
 sections become available.
 
 ## 3. Open the desktop client
+
+If login is temporarily limited, wait up to one minute before trying again.
+The server allows 10 attempts per name and 60 per source address in a one-minute window.
+Clients sharing an address also share its allowance.
 
 Choose **Joint** in the application menu (or run `joint`).
 
@@ -152,6 +161,10 @@ and **Other server**. In the line mode (`joint-tui --plain`), `/accounts` prints
 list and `/switch 2` changes to the second account.
 
 ## 4. Open the terminal client as a second user
+
+To check read status across devices, sign in to the same account in two clients.
+Leave a chat closed in both and have another user send a message. Open it in one client.
+The unread count clears in both. A disconnected client catches up when it reconnects.
 
 The terminal client would continue the account you have just saved (as `alice`). To be a
 second user at the same time on the same computer, give it its own settings directory:
@@ -334,7 +347,7 @@ This USB scenario passed bidirectionally on API 30, with one SQLite row per mess
 Wi-Fi returned No route to host; no network rules were changed. USB is not LAN acceptance,
 and HTTP/WS remains an explicitly marked unencrypted test mode. Other Android chats/groups,
 boards, TLS trust, notifications and saved sessions remain future work.
-[Android checks and limits](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+[Android checks and limits](reports/cards/CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
 
 ### Desktop troubleshooting
 
@@ -347,7 +360,7 @@ boards, TLS trust, notifications and saved sessions remain future work.
 | Ctrl+N and the other Ctrl keys do nothing with the Russian layout | most terminals send the Latin key anyway; if yours does not, switch the layout or use the commands (`/dm`, `/group`, ...), F1 lists them |
 | "I am not the owner of my own server" | the owner is the first account that was registered there (after an update: the oldest one). `/whoami` shows your role; log in with that account and give yourself `admin`. The ownership itself cannot be passed on yet |
 | No **People and roles** button, no **New chat** | your role is guest: the owner or an administrator can make you a member |
-| No server in the list | use the manual address. To find the cause: `joint-tui --discover` (the multicast self-test at the end says where packets are lost) and `scripts/mdns-host-check.sh` (read-only report); see `docs/mdns-docker-check.md`, section 5 |
+| No server in the list | use the manual address. To find the cause: `joint-tui --discover` (the multicast self-test at the end says where packets are lost) and `scripts/mdns-host-check.sh` (read-only report); see `docs/network/mdns-docker-check.md`, section 5 |
 | `Address already in use` in the discovery details | another program holds UDP 5353 without sharing it: `ss -ulpn 'sport = :5353'` |
 | Server does not start | `joint-server log`; port 27346 busy? `joint-server start --server.port=9000` and connect to `localhost:9000` |
 | Desktop client does not open from the menu | run `joint` in a terminal to see the error; the commands use the JDK recorded at install time (set `JOINT_JAVA_HOME` to override) |
@@ -395,5 +408,5 @@ in the TUI. A board or a VPN route cannot be demonstrated yet.
 ## Optional external TLS stand
 
 For opt-in HTTPS/WSS with an administrator-provided certificate and a separate Java truststore,
-see [LAN/TLS stand](lan-tls-stand.md). Default startup remains HTTP. Automatic certificate
+see [LAN/TLS stand](network/lan-tls-stand.md). Default startup remains HTTP. Automatic certificate
 generation and fingerprint trust UI are still future stage-11 work.

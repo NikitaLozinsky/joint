@@ -80,4 +80,4 @@
 Каркас и жизненный цикл — `shell/MainView`, сообщения и прокрутка — `chat/ChatView`,
 выбор пользователей — `chat/UserSheet`, люди — `people/PeopleSheet`, настройки —
 `settings/SettingsSheet`. Общие визуальные утилиты остаются в корневом пакете десктопа.
-[Приёмка и границы](../CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md).
+[Приёмка и границы](reports/cards/CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md).

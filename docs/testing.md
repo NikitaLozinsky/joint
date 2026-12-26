@@ -23,7 +23,7 @@ python scripts/check-publication.py --ref PUBLIC_MASTER_REF --mode master
 Private deny values may be supplied from a JSON file outside Git. Current trees and
 reachable historical blobs/commit messages are checked separately: a clean HEAD cannot
 remove private data from old commits. See [publication policy](publication.md) and
-[dependency audit](dependencies.md). Full local logs and backups are not publication files.
+[dependency audit](plan/dependencies.md). Full local logs and backups are not publication files.
 
 ## Levels and commands
 
@@ -92,7 +92,7 @@ and only `Hello Android`; at this preparation stage Android chat/LAN/TLS/VPN acc
 The integrated-client acceptance later that day is documented separately below.
 The visible desktop registered on an isolated loopback server, sent a general-chat message,
 and persisted exactly one matching SQLite row. Raw device identifiers/screenshots stay outside Git.
-Commands, build results and limitations: [card 8.3 report](../CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
+Commands, build results and limitations: [card 8.3 report](reports/cards/CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
 
 The initial JVM build exposed a race in `ScreenClientTest`: Space could be sent before the
 asynchronous group member list loaded. The test now waits for `[ ] bob` before selection;
@@ -263,14 +263,14 @@ terminal emulators than tmux, a real keyboard with the Russian layout.
 
 * **Windows 11**: the GitHub Actions workflow (`.github/workflows/build.yml`) runs
   `./gradlew build` on `windows-latest` (levels 1-3, including the multi-process TUI test).
-  Not run yet: it needs a push. Alternatively a Windows 11 VM with JDK 21:
+  [Run on dev at 32b51a7](https://github.com/NikitaLozinsky/joint/actions/runs/51980823916) passed. To reproduce with JDK 21 on Windows 11:
   `gradlew.bat build`, then `gradlew.bat :client-desktop:guiTest`.
   Physical Windows 11 Home x64 (build 26100), JDK 21.0.4, was checked on 2026-12-01:
   both client `installDist` tasks PASS, `test` PASS (160 executed, 9 expected skips),
   `:client-desktop:guiTest` PASS (10 scenarios, screenshots inspected). Real plain TUI
   messages between Windows and Arch PASS over direct LAN HTTP/HTTPS/WSS. Visible Windows
   JavaFX auto-discovery, UTF-8 chat, automatic TLS reconnect and restart history PASS.
-  Full Windows `build`/`integrationTest` is not claimed. [LAN/TLS acceptance](windows-arch-lan-tls.md).
+  [LAN/TLS acceptance](network/windows-arch-lan-tls.md).
 * **Android**: integrated module; physical API 30 instrumentation and USB general chat passed
   as described below. Level 2 checks the shared code and client-okhttp against API 26 signatures.
 
@@ -278,8 +278,7 @@ terminal emulators than tmux, a real keyboard with the Russian layout.
 
 * Other physical networks, VPN-off and disconnected-internet scenarios. Direct LAN between
   Arch and Windows with Amnezia enabled passed, including HTTPS discovery via broadcast probe.
-* Android API 26 emulator, direct Wi-Fi, TLS and no-internet physical acceptance. Windows build/unit/headless GUI checks
-  have passed as described above; CI remains unverified.
+* Android API 26 emulator, direct Wi-Fi, TLS and no-internet physical acceptance.
 * Visible desktop checks on other machines. The rebuilt Windows JavaFX client was observed
   on the real desktop; automated GUI coverage still runs without a display by default.
 * The full-screen terminal client in terminal emulators other than tmux (Ghostty, Alacritty,
@@ -331,7 +330,7 @@ by JDK keytool: TLS beacon and mDNS metadata, trusted REST/WSS Cyrillic exchange
 certificate rejection, and wrong SAN rejection. It restores the JVM SSLContext in finally.
 `TlsAdvertisementTest` checks all three C9.1 fingerprint vectors. HTTP beacon regression is
 covered by `BeaconIntegrationTest`. UI tests use isolated discovery: VirtualScreen never
-selects a real LAN server. Physical two-PC results: [LAN/TLS report](windows-arch-lan-tls.md).
+selects a real LAN server. Physical two-PC results: [LAN/TLS report](network/windows-arch-lan-tls.md).
 
 ```bash
 ./gradlew :server:test --tests '*TlsAdvertisementTest' \
@@ -360,7 +359,7 @@ Production server/client code and wire contracts are unchanged.
 
 ## Card 17.6: repeatable discovery matrix and two physical hosts
 
-See [conditions, timings, exact directions, PKI/WFP diagnoses and rollback](network-scenarios.md).
+See [conditions, timings, exact directions, PKI/WFP diagnoses and rollback](network/network-scenarios.md).
 `scripts/discovery-matrix.sh ARTIFACT_DIRECTORY` runs 6 conditions × 10 searches inside
 user/network/PID namespaces, never applying simulation filters to physical interfaces.
 Build the server JAR and TUI installDist first. The helper records progress from actual
@@ -401,7 +400,7 @@ passed in 9m17s: 296 XML cases, zero failures/errors and 7 expected skips, GUI 1
 LAN 14/14. The targeted client-jvm suite then had 52 passing cases, including contracts
 JDK 12/12 and OkHttp 14/14. Initial results above remain historical evidence.
 
-[Historical comparison and limits](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+[Historical comparison and limits](reports/cards/CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
 
 ## Card 8.2 — production transport
 
@@ -416,7 +415,7 @@ ANDROID_HOME="$HOME/Android/Sdk" ./gradlew '-Dorg.gradle.jvmargs=-Xmx1536m -XX:M
 No transport flag is needed. `TransportContractTest` runs 14 OkHttp scenarios and
 `ChatConnectionTest` runs seven. Only the retired JDK variants were removed.
 `ScreenClientStartupTest` simulates a terminal that refuses full-screen mode and
-checks both error output restoration and transport shutdown. See [results](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
+checks both error output restoration and transport shutdown. See [results](reports/cards/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
 
 ## Cards 8.4–8.5: integrated Android on a physical API 30 device
 
@@ -432,7 +431,7 @@ not implemented: killing the process requires login. Direct Wi-Fi returned No ro
 Windows, API 26 emulator, physical no-internet LAN and Android TLS/pinning are SKIP.
 `android-check.sh` passed bash -n/ShellCheck and a real install/run/cleanup check; only its
 server and newly-created USB mapping are removed, previous mappings remain intact.
-[Commands, outcomes and remaining features](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+[Commands, outcomes and remaining features](reports/cards/CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
 
 ### Android build identity and combined-build memory
 
@@ -442,7 +441,7 @@ packaging. Fix `0d78557` excludes client-android from this normalization and ret
 test caching. Independent read-only review accepted it. The resulting APK's embedded resource
 exactly matches generation: 0.17.6+137.0d78557, modified=false. Verify APK contents as well as
 the generation/JAR when checking build identity; compiling Java alone missed this regression.
-The installed artifact and SHA-256 are recorded in the [Android report](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+The installed artifact and SHA-256 are recorded in the [Android report](reports/cards/CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
 
 The first combined SDK build failed in 2m55s with Metaspace 384m exhausted during Android
 release/lint and test listener work. Retry uses the agent's private Gradle home with
@@ -545,7 +544,7 @@ uv run --no-project --with mcp==1.30.0 python scripts/test-joint-mcp.py
   Дождитесь очистки перед новым start. Потеря stdin также закрывает стенд.
   Нативные окна, трей, перетаскивание и внешний вид проверяются отдельно.
 
-[Результаты приёмки 9.5](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).
+[Результаты приёмки 9.5](reports/cards/CARD9_5_JOINT_MCP_2026-12-26.md).
 
 ## Board API (10.1)
 

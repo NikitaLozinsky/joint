@@ -5,7 +5,7 @@
 # decide on.
 #
 # Usage (Joint server running or not, both are useful):
-#     scripts/mdns-host-check.sh            report in ./mdns-host-report-<date>.txt
+#     scripts/mdns-host-check.sh            private report under the XDG state directory
 #
 # Needs the terminal client: built (./gradlew :client-tui:installDist) or installed (joint-tui).
 
@@ -15,7 +15,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TUI="$ROOT/client-tui/build/install/joint-tui/bin/joint-tui"
 [[ -x "$TUI" ]] || TUI="$(command -v joint-tui || true)"
 [[ -x "$TUI" ]] || TUI="$HOME/.local/bin/joint-tui"
-REPORT="$PWD/mdns-host-report-$(date +%Y%m%d-%H%M%S).txt"
+umask 077
+REPORT_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/joint/diagnostics"
+mkdir -p "$REPORT_DIR" || exit 1
+REPORT="$(mktemp "$REPORT_DIR/mdns-host-report-XXXXXXXX.txt")" || exit 1
 
 section() { printf '\n===== %s\n' "$*"; }
 run() { printf '$ %s\n' "$*"; "$@" 2>&1; printf '(exit %s)\n' "$?"; }
@@ -55,7 +58,7 @@ run() { printf '$ %s\n' "$*"; "$@" 2>&1; printf '(exit %s)\n' "$?"; }
 
     section "6. UDP statistics (drops would show up as RcvbufErrors / InErrors)"
     run sh -c "grep -E '^Udp:' /proc/net/snmp"
-} > "$REPORT"
+} > "$REPORT" || exit 1
 
 cat << EOF
 Report written to: $REPORT

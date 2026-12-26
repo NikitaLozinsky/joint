@@ -49,24 +49,22 @@ HTTP and WebSocket. JVM clients create one instance per application through
 `ClientTransports.create()`. It survives account changes and reconnects. Exiting the
 client closes active channels, cancels HTTP requests and releases the dispatcher and pool.
 `TransportTestSupport` owns and closes each test’s instances. The JDK implementation and
-the test selector have been removed. See [acceptance](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
+the test selector have been removed. See [acceptance](reports/cards/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
 
 ## Building on Windows
 
 Everything except `packaging-linux` and `lanSimulation` (both skip themselves on non-Linux
 systems) builds the same way: `gradlew.bat build`. The JavaFX plugin picks the Windows
-JavaFX jars automatically. The CI workflow builds on `windows-latest`, but that CI run has
-not been verified. On 2026-12-01, Windows 11 Home x64 build 26100 with Oracle JDK 21.0.4
+JavaFX jars automatically. The [dev build on Linux and Windows](https://github.com/NikitaLozinsky/joint/actions/runs/51980823916) passed at `32b51a7`. On 2026-12-01, Windows 11 Home x64 build 26100 with Oracle JDK 21.0.4
 built both client distributions, passed unit tests (160 executed, 9 expected skips) and
-all 10 headless JavaFX scenarios. The full Windows `build`/`integrationTest` remains unrun.
+all 10 headless JavaFX scenarios. Later checks included a [full Windows build](agent-state.md).
 
 The terminal client starts in line mode on Windows: its full-screen mode uses Lanterna's Unix
 terminal (`stty`), which a Windows console does not have. (WSL, being Linux, gets the full
 screen.) Real Windows and Arch plain clients have now exchanged general/direct/group
 messages, Cyrillic text and restored sessions/history over direct LAN HTTPS/WSS, with
 AmneziaVPN enabled on both machines. Visible Windows JavaFX discovery, chat, automatic
-reconnect and persisted history also passed. mDNS remains unsuccessful on this link;
-the UDP broadcast probe finds both servers. See [the LAN/TLS report](windows-arch-lan-tls.md).
+reconnect and persisted history also passed. On this link, broadcast worked and mDNS initially failed. See [the LAN/TLS report](network/windows-arch-lan-tls.md) and the [later multicast diagnosis](network/network-scenarios.md).
 
 ## What an Android client gets from the shared code (stages 4 and 5)
 
@@ -119,7 +117,7 @@ scrcpy 5.0.1 mirrors it successfully; sending HOME and inspecting the Android UI
 confirmed control. No Android MCP is needed for this setup. The separate template remains
 unchanged: it displays `Hello Android`, has no Joint networking, and its minSdk 33 excludes
 this phone. Building a template does not verify Android chat or direct LAN connectivity.
-See [card 8.3 evidence and build results](../CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
+See [card 8.3 evidence and build results](reports/cards/CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
 The unchanged template build failed in `checkDebugAarMetadata`: AndroidX core/core-ktx
 1.19.1 require compileSdk 37 while the template selects 36.1. This failure is separate
 from the minimum-SDK installation restriction and the missing Joint client implementation.
@@ -186,7 +184,7 @@ OkHttp server integration 65/65, TUI 11/11, GUI 10/10 and LAN simulation 14/14.
 At the time of 8.1, JVM clients still used JDK by default. Independent review accepted the corrected transport; final
 broad regression after the corrections is recorded separately. Android module
 integration and physical acceptance are documented in the following report, separately from this JVM result.
-[Card 8.1 evidence](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+[Card 8.1 evidence](reports/cards/CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
 
 ## Integrated Android spike: cards 8.4–8.5, 2026-12-05
 
@@ -200,4 +198,4 @@ persists across process restart. The token stays in process memory; process deat
 Direct phone↔PC Wi-Fi failed with No route to host; no network rules were changed. USB is not
 LAN acceptance. HTTP/WS is a marked test mode; Android TLS/pinning, saved sessions/Keystore,
 other chats/groups, boards, discovery, notifications and route profiles remain unfinished.
-[Full evidence and commands](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+[Full evidence and commands](reports/cards/CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).

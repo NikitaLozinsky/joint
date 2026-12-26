@@ -23,6 +23,7 @@
   <a href="#english">English</a> · <a href="#install">Quick start</a> · <a href="#architecture">Architecture</a>
   &nbsp; | &nbsp;
   <a href="#русский">Русский</a> · <a href="#start-ru">Быстрый старт</a> · <a href="#архитектура">Архитектура</a>
+  <br><a href="https://github.com/NikitaLozinsky/joint/tree/dev/tasks">Tasks · Задания</a> &nbsp; | &nbsp; <a href="https://github.com/NikitaLozinsky/joint/tree/dev/docs">Docs · Документация</a>
 </p>
 
 <p align="center"><img src="branding/screens/chat.png" width="860" alt="Joint desktop showing two clients exchanging messages in general chat and an unread direct message / Общий чат и непрочитанное личное сообщение"></p>

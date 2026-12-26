@@ -1,20 +1,20 @@
-# Status (December 2026, foundation, discovery and experiment 17.6)
+# Status (December 2026, shared transport, Android preview and board synchronization)
 
 Agent handoff, snapshot boundaries and open dependencies:
-[current agent state, audited 2026-12-02](agent-state.md).
+[current agent state](agent-state.md).
 
 External TLS configuration is supported: `server.ssl.*`, HTTPS/WSS in JVM clients with a
 dedicated truststore, and TLS/fingerprint discovery metadata. Automatic certificate generation
 and fingerprint trust UI (stage 11) are still pending. Physical Arch/Windows acceptance is
-recorded separately in [the earlier LAN/TLS report](windows-arch-lan-tls.md) and
-[the two-host experiment and 60-sample discovery matrix](network-scenarios.md).
+recorded separately in [the earlier LAN/TLS report](network/windows-arch-lan-tls.md) and
+[the two-host experiment and 60-sample discovery matrix](network/network-scenarios.md).
 
-Publication preparation: separate product-only master and full dev trees, portable README,
+Historical publication check on December 2: separate product-only master and full dev trees, portable README,
 privacy guard, sanitized documentation/Graphify and dependency audit. On Arch, dev passed
 259 cases (0 failures/errors, 7 skips), including headless JavaFX; master built the server
 and both client distributions. Runtime versions remain 0.17.6; no library upgrade was needed
 by the current audit. [Publication boundaries and history](publication.md),
-[checks and scope](testing.md), [dependency evidence](dependencies.md).
+[checks and scope](testing.md), [dependency evidence](plan/dependencies.md).
 
 What exists, how it was verified, which defects were found and fixed, and what is technical
 debt. The thesis features that do not exist yet are listed in `roadmap.md`.
@@ -51,7 +51,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | mDNS discovery between machines on one link | LAN simulation S1 and 60-sample matrix; physical Arch/Windows PASS with temporary narrow Windows WFP exceptions, baseline FAIL diagnosed (see below) |
 | UDP beacon with nonce validation, persistent server UUID, broadcast and bounded private-subnet unicast sweep; merged mDNS results with method diagnostics, default port 27346 | `BeaconCodecTest`, `BeaconSearchTest`, `BeaconResponderTest`, `BeaconIntegrationTest`, LAN simulation S1b/S1c |
 | Manual address when discovery fails | all integration tests, quickstart |
-| Windows 11 x64: native JavaFX/TUI distributions build; earlier snapshot unit tests (160 executed, 9 expected skips) and 10 headless JavaFX scenarios passed. Direct Arch/Windows LAN HTTP and HTTPS/WSS, general/direct/group chats, UTF-8, restored history and automatic reconnect pass. Visible Windows JavaFX finds the HTTPS stand and exchanges messages | [Two-host experiment, 2026-12-02](network-scenarios.md); mDNS restored with narrow WFP exceptions, both probes and sweeps pass; reverse broadcast needed a separate narrow Defender permit; initial full Windows build found a test-file-release race, fixed in 2d036a8 |
+| Windows 11 x64: native JavaFX/TUI distributions build; earlier snapshot unit tests (160 executed, 9 expected skips) and 10 headless JavaFX scenarios passed. Direct Arch/Windows LAN HTTP and HTTPS/WSS, general/direct/group chats, UTF-8, restored history and automatic reconnect pass. Visible Windows JavaFX finds the HTTPS stand and exchanges messages | [Two-host experiment, 2026-12-02](network/network-scenarios.md); mDNS restored with narrow WFP exceptions, both probes and sweeps pass; reverse broadcast needed a separate narrow Defender permit; initial full Windows build found a test-file-release race, fixed in 2d036a8 |
 | **Find a space** in JavaFX and full-screen TUI: results arrive during the search, rows show encryption/entry mode/previous use, an empty search offers help and a thorough retry after 3 s; manual entry and diagnostics remain available. Saved subnet-sweep toggle keeps mDNS and broadcast enabled; cancelled searches cannot replace the new results | `DesktopUiTest`, `ScreenClientTest`, `ClientStoreTest`, `BeaconSearchTest`, `MessagesTest`; see the card 17.2 report |
 | Desktop client (JavaFX): card 9.2 navigation on the left (at the bottom below 640 px), Chats/People/Settings; boards hidden unless advertised and disabled until card 10.3; separate shell/chat/people/settings packages; server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
 | Conversation scrolls like a messenger: opens at the newest message, an own message and a message arriving while at the end scroll down, reading the history, a click on the open chat or loading earlier messages does not move the view; a message taller than the window shows its end in every frame; a history replaced after a long time offline keeps a user at the end there | `DesktopUiTest.conversationOpensAtTheEndAndFollowsNewMessages`, `EarlierMessagesTest` |
@@ -67,7 +67,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | **Which build runs** is visible: version, build number and commit on the start screens (not over the card on a small terminal), in the desktop settings and title, in the terminal chat list, by `--version`, and in `GET /api/server` (missing when built without git) | `BuildInfoTest`, `ChatApiTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
 | Terminal client: Shift+Enter starts a new line (kitty keyboard protocol or xterm modifyOtherKeys; Alt+Enter in other terminals), Enter sends; Ctrl, Esc and keypad keys keep working with the protocol on | `ModifiedKeysTest`, `ScreenClientTest`; tmux 3.8 with `extended-keys always`, `extended-keys-format csi-u` (manual) |
 
-Not verified yet: Android API 26 emulator and Android TLS, the GitHub Actions run,
+Not verified yet: Android API 26 emulator and Android TLS,
 VPN-off and disconnected-internet physical scenarios. Visible Windows JavaFX and direct
 Arch/Windows LAN with Amnezia enabled passed; other physical networks need their own checks.
 
@@ -114,7 +114,7 @@ The coordinated experiment identified Windows WFP filter `Block Internet` in
 `Amnezia-SplitTunnel-Sublayer` dropping physical-interface multicast before Ethernet.
 Four temporary app/interface/peer/group/UDP5353 permits restored real mDNS discovery in
 both directions without disabling VPN or KillSwitch. Packet traces confirm Windows replies
-on the physical Arch interface. [Exact evidence, scope and rollback](network-scenarios.md).
+on the physical Arch interface. [Exact evidence, scope and rollback](network/network-scenarios.md).
 The old same-host multicast self-test below is a separate historical result; it was not
 re-run on all interfaces and is not established as the same failure.
 
@@ -180,12 +180,12 @@ server integration 65/65 (including trusted TLS and rejected CA/SAN), TUI 11/11,
 LAN simulation 14/14. JDK was the production default during card 8.1.
 Default-JDK iteration build+GUI passed in 7m7s and installation in 2s, version
 `Joint 0.17.6+130.bceb985 (2026-12-05)`. Independent review accepted the corrected transport; final broad regression of those
-corrections is recorded separately; subsequent Android integration and acceptance are documented separately. [Evidence and limitations](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+corrections is recorded separately; subsequent Android integration and acceptance are documented separately. [Evidence and limitations](reports/cards/CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
 
 ## Card 8.2 — OkHttp on all clients
 
 JavaFX, both TUI modes and the server integration suite now use the same transport as Android.
-The clients close it on exit, including failed startup. [Acceptance report](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
+The clients close it on exit, including failed startup. [Acceptance report](reports/cards/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
 
 ## Cards 8.4–8.5: physical Android general-chat spike
 
@@ -196,7 +196,7 @@ Android↔real PC TUI chat passed through an explicit USB tunnel, with one SQLit
 message. Rotation and live/saved language choice passed. Token storage is process-memory
 only; HTTP/WS is a marked unencrypted test mode. Direct Wi-Fi failed with No route to host;
 Android TLS, API 26 emulator, no-internet LAN, other chats and boards are not claimed.
-[Android evidence and demo](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+[Android evidence and demo](reports/cards/CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
 
 ## Card 9.5 — isolated desktop MCP
 
@@ -204,7 +204,7 @@ The development build provides a local stdio driver for JavaFX Monocle with a pr
 loopback server, test profiles and temporary SQLite. The Linux acceptance run covered
 two registrations, bidirectional chat, language change, reconnect, cancellation, EOF
 and forced exit. Windows verification remains in 16.4. The desktop distribution contains
-no MCP entry point. [Setup](testing.md#joint-mcp) · [Evidence](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).
+no MCP entry point. [Setup](testing.md#joint-mcp) · [Evidence](reports/cards/CARD9_5_JOINT_MCP_2026-12-26.md).
 
 ## Task boards (10.1)
 

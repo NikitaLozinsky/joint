@@ -1,164 +1,261 @@
-# Roadmap: next stages towards the thesis
+# Joint — дорожная карта до защиты
 
-For the verified snapshot and unfinished card dependencies (8.2 / stage 11 → 17.3; D8 passed in 8.1),
-see [the agent handoff](agent-state.md). The physical LAN/TLS stand does not close them.
+Цель — команда в локальной сети без интернета создаёт своё пространство, общается,
+ведёт доску с ПК и Android и передаёт ветку Git между ПК. Внешний аккаунт не требуется.
+[Все задания](../tasks/README.md) · [Сверка с ВКР](plan/alignment.md) · [Как обновлять](plan/README.md#карта-этапов) · [Отчёты](card-status.md) ·
+[Разбор архитектуры и запуска своего сервера](plan/local-host.md) · [Проверенные границы](agent-state.md).
 
-External CA/keystore configuration now supports opt-in HTTPS/WSS and discovery metadata;
-[physical acceptance](windows-arch-lan-tls.md). Stage 11 still includes automatic certificate
-generation, fingerprint policies, downgrade protection and trust UI; it is not closed by this stand.
+[Личный буфер между устройствами](plan/stages.md#stage-18) · [Карточки 18.1–18.10](#stage-18) · P1
 
-The thesis plan (`План_ВКР_v2_...md`) lists the mandatory part (P0). This file says what of it
-exists, and orders the rest. Each stage ends with a **verifiable result**: an automated test
-or a measurement, not a description.
+## Статусы карточек по этапам
 
-## Where P0 stands (foundation and discovery)
+[Как отметить подзадачу](../tasks/README.md) · [Порядок работы](#next) · [Изменения плана](#review)
 
-| P0 item of the plan | State |
-|---------------------|-------|
-| Server on Spring Boot, SQLite | done |
-| Users, login, safe password storage | done |
-| Finding the server (mDNS + UDP beacon + private-subnet sweep) with manual address as fallback | cards 17.1–17.2: default port 27346, streaming search screens in JavaFX/TUI, help and saved sweep toggle; packet-filter checks in isolated LAN; real networks remain subject to firewall/client isolation |
-| Direct chats, group chats, history | **done in stage 4** (general chat, direct chats, groups; unread counters; history in pages) |
-| Desktop client on JavaFX (Linux and Windows) | done for chats; visible Windows LAN/TLS checks passed; board editor and Git missing |
-| Shared client library `client-core` | done (`Messenger`, `JointApi`); ready for Android |
-| TUI, minimal | **done in stage 6 as a full-screen client** (chat list, chat, input field, dialogs, key hints); line mode kept for scripts and Windows |
-| Roles and permissions: owner, administrator, member, guest | **done in stage 5** for chats and groups: roles of the server, checked on the server with negative tests, shown and changed in both clients. Boards use the same roles. Not done: closed registration, passing on ownership, leaving a group and removing members |
-| Executable JAR and first-run wizard; Docker image | JAR: done. Wizard and image: missing |
-| TLS | external CA/keystore HTTPS/WSS supported; automatic setup, fingerprint trust and downgrade protection missing |
-| Task board: columns, cards, moving, scrum and waterfall templates | API and shared client implemented, editor pending |
-| Android client: chat, groups, board, notifications | General-chat spike integrated and physical API 30 USB-tested (8.4–8.5); other chats/groups, boards, notifications and saved sessions remain |
-| Git on the desktop: send a branch to a chat, fetch it into a folder | missing |
+✅ выполнено · 🔵 в работе · ⬜ можно начать · ⏳ ожидание зависимости.
+Нажмите на этап для перехода к таблице, на номер карточки — для редактирования подзадач.
+Столбец «Подзадачи» в сводке показывает число выполненных шагов и их общее количество.
 
-## Next stages, in order
+<!-- roadmap.py -->
 
-The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automatic checks (sample JSON of the protocol, `checkSources`, `ProtocolDocTest`); card 7.2, the shared connection registry, authentication deadline, server heartbeat and orderly WebSocket shutdown; card 7.3, the advertised server capability list and common service error mapping; card 7.4, retrying a message without duplicates; card 7.5, shared English/Russian texts in `client-texts`; card 7.6, saved servers and accounts with switching without the password (done before 7.2-7.5 at the owner's request). Card 9.1, the desktop look of the owner's jrnl web app: Obsidian Lavender / Alabaster Violet colours, JetBrains Mono, lavender-pink gradient buttons (`docs/design.md`). Card 9.3, transitions of screens, sheets and toasts, a pulsing dot while reconnecting, the drifting "aurora" of jrnl, and the setting "less animation".
+| Этап | ✅ Выполнено | 🔵 В работе | ⬜ Доступно | ⏳ Ждут | Подзадачи |
+|---|---:|---:|---:|---:|---:|
+| [7. Страховочная сетка и фундамент](#stage-7) | 7 | 0 | 0 | 0 | 23/23 |
+| [8. Android: проверка пути](#stage-8) | 5 | 0 | 0 | 0 | 19/19 |
+| [9. Оформление десктопа и каркас навигации](#stage-9) | 4 | 0 | 1 | 0 | 14/18 |
+| [10. Доски задач](#stage-10) | 2 | 0 | 1 | 3 | 9/23 |
+| [11. TLS и защита сервера](#stage-11) | 0 | 0 | 4 | 6 | 3/39 |
+| [12. Профили пользователей, контакты, хвосты групп](#stage-12) | 0 | 0 | 6 | 2 | 3/26 |
+| [13. Android-клиент полностью](#stage-13) | 0 | 0 | 1 | 6 | 0/27 |
+| [14. Свой сервер: мастер, контейнер, маршруты](#stage-14) | 0 | 0 | 0 | 6 | 0/25 |
+| [15. Вложения и Git](#stage-15) | 0 | 0 | 0 | 3 | 0/12 |
+| [16. Замеры, платформы, подготовка к защите](#stage-16) | 0 | 0 | 1 | 6 | 0/25 |
+| [17. Подключение без настройки](#stage-17) | 2 | 0 | 0 | 12 | 9/53 |
+| [18. Личный буфер между устройствами](#stage-18) | 0 | 0 | 1 | 9 | 0/40 |
+| **Всего карточек — 88** | 20 | 0 | 15 | 53 | 80/330 |
 
-The discovery implementation (17.1) and live search screens (17.2) are complete. Card 17.6
-now has 60 namespace measurements for the available discovery methods and physical two-host
-WFP/CRL evidence ([report](network-scenarios.md)); invitations remain SKIP until 17.4. The board route needs
-screen states (9.4) before 10.3; navigation 9.2 is implemented. Address following (17.3) waits for TLS (11.2).
+<a id="stage-7"></a>
 
-Card 9.2 splits the desktop into `shell`, `chat`, `people` and `settings`; navigation stays
-on the left in a wide window and moves below the content in a narrow one. See the
-[card register](card-status.md) and [9.2 report](../CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md).
+## 7. Страховочная сетка и фундамент
 
-### 1. Task boards (server, desktop, terminal)
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [7.1 Автоматические проверки](../tasks/07/7.1.md) · P0 | ✅ Выполнена · 4/4 | ✅ Закрепить имена полей DTO<br>✅ Проверить эталонные JSON<br>✅ Добавить checkSources<br>✅ Сверить REST с документацией | — |
+| [7.2 Реестр соединений](../tasks/07/7.2.md) · P0 | ✅ Выполнена · 3/3 | ✅ Выделить реестр WebSocket<br>✅ Ограничить ожидание входа<br>✅ Проверить heartbeat и закрытие | ✅ [7.1](../tasks/07/7.1.md) |
+| [7.3 Возможности сервера и общее исключение](../tasks/07/7.3.md) · P0 | ✅ Выполнена · 3/3 | ✅ Объявить возможности сервера<br>✅ Унифицировать исключения сервисов<br>✅ Проверить совместимость клиентов | ✅ [7.2](../tasks/07/7.2.md) |
+| [7.4 Идемпотентность сообщений](../tasks/07/7.4.md) · P0 | ✅ Выполнена · 3/3 | ✅ Сохранить идентификатор сообщения<br>✅ Устранить дубли при повторе<br>✅ Проверить потерю подтверждения | ✅ [7.3](../tasks/07/7.3.md) |
+| [7.4b Досылка после обрыва](../tasks/07/7.4b.md) · P1 | ✅ Выполнена · 3/3 | ✅ Выбрать сообщения моложе 10 минут<br>✅ Повторить по порядку с прежним ID<br>✅ Проверить ручной повтор для остальных | ✅ [7.4](../tasks/07/7.4.md) |
+| [7.5 Модуль `client-texts`](../tasks/07/7.5.md) · P0 | ✅ Выполнена · 3/3 | ✅ Вынести общий модуль строк<br>✅ Подключить словари RU и EN<br>✅ Проверить UTF-8 и совпадение ключей | ✅ [7.1](../tasks/07/7.1.md) |
+| [7.6 Профили: серверы и аккаунты](../tasks/07/7.6.md) · P0 | ✅ Выполнена · 4/4 | ✅ Перенести старые настройки<br>✅ Разделить серверы и аккаунты<br>✅ Добавить переключение профилей<br>✅ Проверить сохранение после перезапуска | ✅ [7.5](../tasks/07/7.5.md), ✅ [7.3](../tasks/07/7.3.md) |
 
-* **Model:** board → columns → cards (title, description, assignee, position); a board belongs
-  to a group or to the general chat, and its members are the chat's members, so the membership
-  check exists already. Scrum and waterfall templates create the columns.
-* **Permissions**, with the roles of stage 5 and the same rule that a role opens nothing:
-  only members of the chat see its board; a guest reads it; a member creates, edits and moves
-  cards; whoever may manage the group (`Roles.canManageGroup`: its owner, or a member of it who
-  is owner or administrator of the server) creates and deletes boards and columns.
-* **Protocol:** REST for reading and changing a board; `board.changed` over the WebSocket, the
-  same versioned patch as the REST response. See [the protocol](protocol.md#task-boards).
-* **Storage:** migration with `boards`, `board_columns`, `cards`; card order as a gap-based
-  position, so that a move updates one row.
-* **Verifiable result:** two clients (multi-process test) open the same board; a card moved by
-  one appears at the same place for the other; the order survives a restart; a non-member is
-  refused, a guest cannot change anything, and a refused request changes nothing (a table of
-  request × role like `RolePermissionTest`).
+<a id="stage-8"></a>
 
-### 2. Android client in this repository
+## 8. Android: проверка пути
 
-Cards 8.4–8.5 now provide `client-android` in the root build when an SDK exists:
-Kotlin/Compose, shared Messenger/AuthClient/JointApi, OkHttp and UTF-8 client-texts; minSdk 26.
-The unchanged original template remains separate. Physical A50/API 30 passed two
-instrumentation tests covering all 24 golden JSON samples and RU/EN, and two-way general chat
-with a real PC TUI over explicit USB forwarding. Five unit tests and a clean no-SDK JVM build
-passed. Rotation retains the session; language changes live and persists.
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [8.1 Модуль `client-okhttp` и контракт транспорта](../tasks/08/8.1.md) · P0 | ✅ Выполнена · 4/4 | ✅ Реализовать OkHttpTransport<br>✅ Сравнить контракты двух транспортов<br>✅ Проверить закрытие и гонки<br>✅ Пройти матрицу D8 | ✅ [7.6](../tasks/07/7.6.md) |
+| [8.2 Переход клиентов на OkHttp](../tasks/08/8.2.md) · P0 | ✅ Выполнена · 4/4 | ✅ Заменить фабрику транспорта и прямые вызовы<br>✅ Обеспечить закрытие при выходе<br>✅ Удалить JDK-реализацию и тестовый переключатель<br>✅ Прогнать build, GUI и LAN, обновить инструкцию | ✅ [8.1](../tasks/08/8.1.md) |
+| [8.3 Диагностика сборки исходного Android-шаблона](../tasks/08/8.3.md) · P0 | ✅ Выполнена · 3/3 | ✅ Проверить SDK и подключение телефона<br>✅ Зафиксировать FAIL сборки шаблона<br>✅ Установить причины несовместимости | — |
+| [8.4 Модуль `client-android` в общей сборке](../tasks/08/8.4.md) · P0 | ✅ Выполнена · 4/4 | ✅ Подключить Android при наличии SDK<br>✅ Проверить сборку без SDK<br>✅ Собрать APK с общими модулями<br>✅ Проверить JSON на API 30 | ✅ [8.1](../tasks/08/8.1.md), ✅ [8.3](../tasks/08/8.3.md) |
+| [8.5 Один экран: адрес → вход → общий чат](../tasks/08/8.5.md) · P0 | ✅ Выполнена · 4/4 | ✅ Подключить вход и регистрацию<br>✅ Открыть общий чат и историю<br>✅ Проверить поворот и выбор языка<br>✅ Обменяться сообщениями с ПК по USB | ✅ [8.4](../tasks/08/8.4.md) |
 
-Next Android work: encrypted saved token (current token is memory-only), other chats/groups,
-boards, discovery, notifications, TLS and explicit network selection. Direct Wi-Fi returned
-No route to host; USB does not demonstrate LAN or operation without internet. API 26 emulator
-and Android TLS remain untested. [8.4–8.5 evidence](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md),
-[platform limits](platforms.md). Stage 8 still requires JVM transition 8.2.
+<a id="stage-9"></a>
 
-### 3. TLS (transport encryption)
+## 9. Оформление десктопа и каркас навигации
 
-Protects passwords, tokens and messages between client and server. It is **not** end-to-end
-encryption: the server still reads everything.
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [9.1 Цвета, шрифты, значки](../tasks/09/9.1.md) · P0 | ✅ Выполнена · 3/3 | ✅ Задать палитры и размеры<br>✅ Применить темы и шрифты<br>✅ Проверить оформление | ✅ [7.6](../tasks/07/7.6.md) |
+| [9.2 Каркас и разбиение `MainView`](../tasks/09/9.2.md) · P0 | ✅ Выполнена · 3/3 | ✅ Разделить пакеты интерфейса<br>✅ Добавить навигацию и проверку boards<br>✅ Проверить узкое окно и GUI | ✅ [9.1](../tasks/09/9.1.md) |
+| [9.3 Переходы и индикатор соединения](../tasks/09/9.3.md) · P1 | ✅ Выполнена · 2/2 | ✅ Оформить переходы<br>✅ Отобразить состояние соединения | ✅ [9.1](../tasks/09/9.1.md) |
+| [9.4 Состояния экранов](../tasks/09/9.4.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⬜ Ожидает работы · 0/4 | ⬜ Оформить пустые экраны и загрузку<br>⬜ Показать ошибку и потерю связи на RU и EN<br>⬜ Обновить экран аккаунтов<br>⬜ Снять все состояния в guiTest | ✅ [9.2](../tasks/09/9.2.md) |
+| [9.5 MCP для управления тестовым клиентом Joint](../tasks/09/9.5.md) · P0 | ✅ Выполнена · 6/6 | ✅ Выделить общую оснастку из DesktopUiTest и сохранить независимый запуск guiTest<br>✅ Поднять локальный MCP через stdio с изолированным сервером и клиентами JavaFX Monocle<br>✅ Описать дерево элементов и стабильные идентификаторы для входа, чата, настроек и диалогов<br>✅ Реализовать действия, ожидание условий и структурированную диагностику<br>✅ Проверить два клиента, обрыв, отмену, повторный запуск и очистку после аварии<br>✅ Добавить автотест протокола и инструкции подключения Codex и Antigravity в docs/testing.md | ✅ [9.2](../tasks/09/9.2.md) |
 
-* Self-signed certificate generated by the server on first start (PKCS12 in the data
-  directory) with **trust on first use**: the client shows the fingerprint (SHA-256) on the
-  first connection, stores it with the saved server, and refuses another certificate later,
-  like SSH; the fingerprint is also printed on the server console.
-* Spring Boot already serves HTTPS/WSS with `server.ssl.*` and `ServerAddress` stores the
-  scheme. Next, `JdkTransport` (and the Android transport) get an `X509TrustManager` that
-  checks the pinned fingerprint; plain HTTP remains a clearly marked test mode.
-* **Verifiable result:** integration test: client connects over `wss://`, pins the
-  fingerprint; a second server with another certificate on the same address is rejected
-  (the thesis experiment "certificate substitution").
+<a id="stage-10"></a>
 
-### 4. Running your own server: wizard, Docker/Podman, VPN and proxy
+## 10. Доски задач
 
-* **First-run wizard** in the server JAR (terminal, English and Russian): server name, port,
-  data directory, who may register, limits; prints the LAN addresses and checks that the port
-  can be reached; writes a configuration file next to the data.
-* **Who may register:** today everyone who reaches the server, as a member or (with
-  `joint.default-role=guest`) as a guest. To add: registration closed or by invitation,
-  switched by the owner; the account of the owner created by the wizard instead of "whoever
-  registers first".
-* **Docker/Podman:** an image and a compose file with a named volume for the data and a health
-  check (`GET /api/server` exists for that). Multicast does not leave a bridge network, and
-  Docker Desktop on Windows has no host network: discovery works only with `--network host`
-  on Linux, otherwise clients use the address (see `mdns-docker-check.md`).
-* **Connection profiles:** a saved server gets a route: direct, or through an HTTP or SOCKS
-  proxy, chosen by the user and shown in the client, never switched silently and never taken
-  from global Java proxy properties by accident. The JDK HTTP client accepts a proxy through a
-  `ProxySelector`; whether REST *and* WebSocket work through an HTTP proxy, and whether SOCKS
-  works at all, has not been tried yet and must be shown by a test before it is offered (if a
-  mode does not work, the client says so instead of pretending). A VPN needs nothing but the
-  server's address inside the VPN; mDNS does not cross it. Diagnostics: which route, which
-  address, why it failed.
-* **Verifiable result:** image builds and serves the API with data in a volume across an
-  update; proxy test with a local HTTP proxy (REST and WebSocket), reconnect after the proxy
-  restarts; the documented manual scenarios for VPN and for a LAN without internet.
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [10.1 Сервер и протокол](../tasks/10/10.1.md) · P0 | ✅ Выполнена · 5/5 | ✅ Создать миграцию и шаблоны досок<br>✅ Описать DTO и ограничения<br>✅ Реализовать REST и проверку прав<br>✅ Разослать board.changed после записи<br>✅ Проверить сортировку, миграцию и отказы | ✅ [7.4](../tasks/07/7.4.md) |
+| [10.2 `BoardStore` в `client-core`](../tasks/10/10.2.md) · P0 | ✅ Выполнена · 4/4 | ✅ Добавить методы JointApi<br>✅ Связать BoardStore и Messenger<br>✅ Применять патчи с проверкой версий<br>✅ Сверить два клиента после обрыва | ✅ [10.1](../tasks/10/10.1.md) |
+| [10.3 Доски в десктопе](../tasks/10/10.3.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Добавить список и создание досок<br>⏳ Реализовать колонки и редактор карточки<br>⏳ Подключить перенос мышью и меню<br>⏳ Проверить роли, темы и узкое окно | ✅ [10.2](../tasks/10/10.2.md), ⬜ [9.4](../tasks/09/9.4.md) |
+| [10.4 Доски в терминале](../tasks/10/10.4.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 0/3 | ⬜ Добавить команды построчного режима<br>⬜ Открывать доску и менять карточки с клавиатуры<br>⬜ Проверить оба режима TUI | ✅ [10.2](../tasks/10/10.2.md) |
+| [10.5 Сводка задач](../tasks/10/10.5.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Показать задачи текущего пользователя<br>⏳ Подсчитать прогресс по доскам<br>⏳ Проверить смену исполнителя и исключение | ⏳ [10.3](../tasks/10/10.3.md), ⬜ [12.3](../tasks/12/12.3.md) |
+| [10.6 История изменений доски](../tasks/10/10.6.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Записывать активность в транзакции<br>⏳ Добавить API с пагинацией<br>⏳ Показать ленту изменений<br>⏳ Проверить откат и потерю доступа | ⏳ [10.5](../tasks/10/10.5.md) |
 
-### 5. Git integration (desktop only)
+<a id="stage-11"></a>
 
-* JGit creates a bundle of a branch, the client uploads it (REST, size limit, members of the
-  chat only), a chat message links it; another desktop client downloads it and fetches the
-  branch into a chosen local repository.
-* **Verifiable result:** test with two temporary Git repositories: a branch sent from one
-  arrives with the same commits (same SHA-1) in the other; a bundle that is too large or
-  damaged is refused with a clear message.
+## 11. TLS и защита сервера
 
-### 6. Thesis measurements
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [11.1 Сервер: сертификат и HTTPS](../tasks/11/11.1.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Создать и повторно открыть хранилище ключей<br>⬜ Подключить HTTPS и WSS<br>⬜ Публиковать отпечаток и признак TLS<br>⬜ Проверить права файла и внешний PKCS12 | ✅ [8.1](../tasks/08/8.1.md) |
+| [11.2 Клиент: политика доверия и проба](../tasks/11/11.2.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Реализовать пробу без секретов<br>⏳ Сохранить и проверять отпечаток<br>⏳ Применить политику к REST и WS<br>⏳ Проверить смену адреса, redirect и отказ до передачи токена | ⬜ [11.1](../tasks/11/11.1.md), ✅ [8.2](../tasks/08/8.2.md) |
+| [11.3 Интерфейс доверия](../tasks/11/11.3.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Подтвердить доверие в JavaFX<br>⏳ Добавить подтверждение в оба режима TUI<br>⏳ Показать смену сертификата и тестовый HTTP<br>⏳ Проверить все состояния в UI | ⏳ [11.2](../tasks/11/11.2.md) |
+| [11.4 Опыт «подмена сертификата»](../tasks/11/11.4.md) · P0<br>gpt-6-luna · low<br>gemini-4-hydrogen-low | ⏳ Ожидает зависимостей · 0/4 | ⏳ Сохранить доверие к серверу A<br>⏳ Подменить сертификат на том же адресе<br>⏳ Проверить отказ при переходе на HTTP<br>⏳ Зафиксировать отсутствие утечки токена | ⏳ [11.3](../tasks/11/11.3.md) |
+| [11.5 Защита сервера](../tasks/11/11.5.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 3/4 | ✅ Ограничить попытки по имени и адресу<br>✅ Ограничить размер запроса без Content-Length<br>✅ Проверить восстановление после окна ограничения<br>⬜ Включить реализацию в dev и повторить приёмку | ✅ [7.3](../tasks/07/7.3.md) |
+| [11.6 Включение TLS по умолчанию](../tasks/11/11.6.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Перевести рабочий запуск на TLS<br>⏳ Настроить тесты и примеры запуска<br>⏳ Проверить обновление HTTP-профилей на всех клиентах<br>⏳ Проверить отказ без перехода к открытому порту | ⏳ [11.4](../tasks/11/11.4.md), ⬜ [11.5](../tasks/11/11.5.md), ⏳ [13.2](../tasks/13/13.2.md) |
+| [11.7 Пароль и отзыв сессий](../tasks/11/11.7.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/3 | ⏳ Реализовать смену пароля<br>⏳ Показать список и отзыв сессий<br>⏳ Проверить разрыв WS и запрет REST | ⏳ [11.6](../tasks/11/11.6.md) |
+| [11.8 Требования организации к управлению ключами](../tasks/11/11.8.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Собрать сценарий организации и модель угроз<br>⬜ Сверить D11, стандартные хранилища и существующие границы модулей<br>⬜ Описать необходимый объём изменений и тесты отказа<br>⬜ Обосновать выбор штатной настройки или адаптера | — |
+| [11.9 Пилот подключения корпоративного хранилища ключей](../tasks/11/11.9.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Зафиксировать контрольный запуск со штатной настройкой<br>⏳ По решению 11.8 подготовить отдельный профиль или адаптер проверенной библиотеки<br>⏳ Проверить отказ, ротацию, повторное доверие и возврат к штатному профилю<br>⏳ Сопоставить объём правок и сопровождение двух сборок | ⏳ [11.6](../tasks/11/11.6.md), ⬜ [11.8](../tasks/11/11.8.md) |
+| [11.10 Корпоративный вход и отзыв доступа](../tasks/11/11.10.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Уточнить сценарии администратора и сотрудника<br>⬜ Сравнить локальные аккаунты и интеграцию с LDAP или Active Directory<br>⬜ Проверить на модели отзыв доступа, коллизию имён и потерю связи<br>⬜ Описать ограничения и оценить стоимость внедрения | — |
 
-Automate the experiments from the plan: deployment time from scratch, clients per server
-(the multi-process test harness can start N clients), delivery latency (time from `send` to
-`ack`), memory (reference only), permission checks, certificate substitution.
+<a id="stage-12"></a>
 
-### Small items left over from the roles (any stage)
+## 12. Профили пользователей, контакты, хвосты групп
 
-* Groups: leave, remove a member, rename, pass on the ownership of a group.
-* Server: pass on the ownership to another user (today the owner is fixed; a lost owner
-  account needs a manual change in the database); a list of role changes the owner can read.
-* Tell the open clients of the staff when someone else's role changes (today only the user
-  concerned is told).
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [12.1 Профили и контакты в API](../tasks/12/12.1.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 0/3 | ⬜ Добавить миграцию профилей и контактов<br>⬜ Реализовать API и поиск по кириллице<br>⬜ Подключить client-core и проверить ограничения гостя | ✅ [7.6](../tasks/07/7.6.md) |
+| [12.2 Профили на ПК](../tasks/12/12.2.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Сделать профиль и список людей на ПК<br>⏳ Подключить действия в TUI<br>⏳ Проверить отображаемые имена и переход в диалог | ⬜ [12.1](../tasks/12/12.1.md), ✅ [9.2](../tasks/09/9.2.md) |
+| [12.3 Управление группой](../tasks/12/12.3.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Реализовать выход и удаление участника<br>⬜ Добавить переименование и передачу владения<br>⬜ Обработать chat.removed и очистку досок<br>⬜ Проверить отказы и запоздалые ответы | ✅ [10.2](../tasks/10/10.2.md) |
+| [12.4 Присутствие](../tasks/12/12.4.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 0/3 | ⬜ Учитывать активные сессии<br>⬜ Показывать присутствие<br>⬜ Проверить обрыв последней сессии | ✅ [7.2](../tasks/07/7.2.md) |
+| [12.5 Открытые группы](../tasks/12/12.5.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Добавить признак открытой группы<br>⏳ Реализовать список и вступление<br>⏳ Проверить гостя, закрытые группы и повтор | ⬜ [12.3](../tasks/12/12.3.md) |
+| [12.6 Индикатор набора](../tasks/12/12.6.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 0/3 | ⬜ Передавать событие набора участникам<br>⬜ Показать индикатор<br>⬜ Снять его по тайм-ауту и при смене чата | ✅ [7.2](../tasks/07/7.2.md) |
+| [12.7 Статус чтения](../tasks/12/12.7.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 3/4 | ✅ Синхронизировать отметки чтения<br>✅ Обновить счётчики на втором устройстве<br>✅ Проверить поздние события и reconnect<br>⬜ Включить реализацию в dev и повторить приёмку | ✅ [7.2](../tasks/07/7.2.md) |
+| [12.8 Уведомления на ПК](../tasks/12/12.8.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⬜ Ожидает работы · 0/3 | ⬜ Показывать уведомления на ПК<br>⬜ Добавить переход к чату<br>⬜ Проверить отключение и выход | ✅ [9.2](../tasks/09/9.2.md) |
 
-## After P0 (P1 and P2 of the plan)
+<a id="stage-13"></a>
 
-* Contacts and profiles: display name and avatar, a contact list per user (all users of a
-  server can be found already; identities stay per server).
-* Presence, typing indicator, desktop notifications; read marks pushed to other devices.
-* Terminal client: task boards (with the boards of stage 1 above), mouse support, profiles of
-  several accounts to choose from on the login screen.
-* Files in chats; search in the history; comments on cards.
-* Card 7.4b is implemented: after connecting, offline failures younger than ten minutes are retried in creation order per chat with the original ids. Pending messages are kept in memory for the current session; a persistent offline queue is still future work.
-* End-to-end encryption of direct chats (X25519 + AES-GCM, fingerprints shown to the users);
-  threat model first. Not to be confused with TLS.
-* CRDT for the task board when clients may edit without the server (card order and fields).
-* Installers with a bundled runtime (`jpackage`) for Linux and Windows; PostgreSQL only if a
-  measured need appears.
+## 13. Android-клиент полностью
 
-## Card 8.1 transport prerequisite: D8 PASS
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [13.1 Сессия Android](../tasks/13/13.1.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Перенести сессию на уровень приложения<br>⬜ Защитить токены в Keystore<br>⬜ Добавить навигацию, темы и выбор языка<br>⬜ Проверить перезапуск, выход и утрату ключа | ✅ [8.5](../tasks/08/8.5.md) |
+| [13.2 Вход и доверие на Android](../tasks/13/13.2.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Реализовать выбор сервера<br>⏳ Подтверждать отпечаток до входа<br>⏳ Поддержать регистрацию и смену аккаунта<br>⏳ Пройти сценарии C6 на устройстве | ⬜ [13.1](../tasks/13/13.1.md), ⏳ [11.2](../tasks/11/11.2.md) |
+| [13.3 Чаты и группы на Android](../tasks/13/13.3.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Добавить список чатов и непрочитанные<br>⏳ Показать историю и доставку<br>⏳ Подключить создание групп и выход<br>⏳ Проверить исключение и восстановление связи | ⏳ [13.2](../tasks/13/13.2.md), ⬜ [12.3](../tasks/12/12.3.md) |
+| [13.4 Доски на Android](../tasks/13/13.4.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Вывести список досок и колонки<br>⏳ Добавить карточку и перенос через меню<br>⏳ Открыть сводку задач<br>⏳ Сверить изменения с ПК и права гостя | ⏳ [13.3](../tasks/13/13.3.md), ⏳ [10.5](../tasks/10/10.5.md) |
+| [13.5 Профили и настройки на Android](../tasks/13/13.5.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Подключить профили и роли<br>⏳ Открыть настройки и диагностику<br>⏳ Проверить локализацию и ограничения гостя | ⏳ [12.2](../tasks/12/12.2.md), ⏳ [13.3](../tasks/13/13.3.md), ⏳ [14.5](../tasks/14/14.5.md) |
+| [13.6 Уведомления Android](../tasks/13/13.6.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Управлять сервисом соединения<br>⏳ Запрашивать разрешения и показывать уведомления<br>⏳ Открывать нужный чат<br>⏳ Проверить остановку, отказ и отсутствие дублей | ⏳ [13.3](../tasks/13/13.3.md) |
+| [13.8 Приёмка Android](../tasks/13/13.8.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Проверить сценарий на API 26<br>⏳ Пройти LAN без USB на телефоне<br>⏳ Проверить возврат из фона<br>⏳ Исправить дефекты и описать установку APK | ⏳ [13.4](../tasks/13/13.4.md), ⏳ [13.6](../tasks/13/13.6.md), ⏳ [17.7](../tasks/17/17.7.md), ⏳ [11.6](../tasks/11/11.6.md) |
 
-The shared client-okhttp module and dual transport contract are implemented. D8 JVM
-acceptance passed; independent review accepted the fixes for empty close and close/start race.
-The final broad regression after those fixes is recorded separately. Production
-desktop/TUI still use JDK by default; card 8.2 is the next transport change. Android 8.4/8.5
-was integrated after this JVM result; its acceptance is documented separately. Stage 11 remains open.
-[8.1 matrix and boundaries](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+<a id="stage-14"></a>
+
+## 14. Свой сервер: мастер, контейнер, маршруты
+
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [14.1 Настройки и первый владелец](../tasks/14/14.1.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/5 | ⏳ Сохранить настройки и журнал в БД<br>⏳ Создать владельца до сетевого доступа<br>⏳ Ввести режимы регистрации и приглашения<br>⏳ Добавить управление в JavaFX<br>⏳ Проверить гонки, права и повторный запуск | ⬜ [11.5](../tasks/11/11.5.md), ⬜ [11.1](../tasks/11/11.1.md), ✅ [9.2](../tasks/09/9.2.md) |
+| [14.2 Консольный мастер](../tasks/14/14.2.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Собрать параметры мастера на RU и EN<br>⏳ Проверить порт и сохранить конфигурацию<br>⏳ Вывести адреса, отпечаток и QR<br>⏳ Проверить ввод и запуск без терминала | ⏳ [17.4](../tasks/17/17.4.md), ⏳ [17.12](../tasks/17/17.12.md) |
+| [14.3 Контейнер](../tasks/14/14.3.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Собрать образ с JAR<br>⏳ Настроить том и проверку готовности<br>⏳ Проверить запуск без интернета и multicast<br>⏳ Обновить образ с сохранением данных | ⏳ [14.2](../tasks/14/14.2.md) |
+| [14.4 Маршруты клиентов](../tasks/14/14.4.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Реализовать выбор маршрута<br>⏳ Добавить тестовые HTTP и SOCKS5 прокси<br>⏳ Проверить REST и WS на всех маршрутах<br>⏳ Проверить reconnect без обхода прокси | ⏳ [13.2](../tasks/13/13.2.md), ⏳ [11.3](../tasks/11/11.3.md) |
+| [14.5 Диагностика](../tasks/14/14.5.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Измерить сетевые шаги и причины отказов<br>⏳ Добавить диагностику в TUI<br>⏳ Подключить экраны ПК и Android<br>⏳ Различить отказ и тайм-аут | ⏳ [14.4](../tasks/14/14.4.md), ⏳ [17.3](../tasks/17/17.3.md) |
+| [14.6 Физическая сеть](../tasks/14/14.6.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Пройти LAN без интернета на двух устройствах<br>⏳ Проверить VPN и прокси<br>⏳ Сменить интерфейс и восстановить связь<br>⏳ Записать результаты при недоступном mDNS | ⏳ [14.5](../tasks/14/14.5.md), ⏳ [17.5](../tasks/17/17.5.md), ⏳ [17.7](../tasks/17/17.7.md) |
+
+<a id="stage-15"></a>
+
+## 15. Вложения и Git
+
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [15.1 Потоковые вложения для Git](../tasks/15/15.1.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Реализовать потоковую загрузку и скачивание<br>⏳ Проверить членство и лимиты<br>⏳ Очистить незавершённые загрузки<br>⏳ Проверить обрыв и отзыв доступа | ⏳ [11.6](../tasks/11/11.6.md), ⏳ [14.1](../tasks/14/14.1.md), ⬜ [12.3](../tasks/12/12.3.md) |
+| [15.2 Обмен ветками](../tasks/15/15.2.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/5 | ⏳ Создать bundle ветки через JGit<br>⏳ Отправить его в чат<br>⏳ Получить в выбранный репозиторий<br>⏳ Сверить SHA и неизменность рабочей ветки<br>⏳ Отклонить повреждённый или большой файл | ⏳ [15.1](../tasks/15/15.1.md), ✅ [9.2](../tasks/09/9.2.md) |
+| [15.3 Обычные файлы](../tasks/15/15.3.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Подключить обычные файлы на ПК<br>⏳ Добавить обмен на Android<br>⏳ Проверить отмену, коллизии имён и права | ⏳ [15.1](../tasks/15/15.1.md), ⏳ [13.3](../tasks/13/13.3.md) |
+
+<a id="stage-16"></a>
+
+## 16. Замеры, платформы, подготовка к защите
+
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [16.1 Нагрузка](../tasks/16/16.1.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Подготовить нагрузочный стенд<br>⏳ Замерить подтверждение и доставку<br>⏳ Определить предел нагрузки<br>⏳ Сохранить CSV и таблицу p50/p95 | ⏳ [11.6](../tasks/11/11.6.md), ⏳ [10.3](../tasks/10/10.3.md) |
+| [16.2 Развёртывание и память](../tasks/16/16.2.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Измерить подготовку и запуск<br>⏳ Замерить время до сообщения второго клиента<br>⏳ Снять показатели памяти | ⏳ [14.3](../tasks/14/14.3.md), ⏳ [17.5](../tasks/17/17.5.md) |
+| [16.3 Проверки прав и доверия](../tasks/16/16.3.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/3 | ⏳ Собрать результаты отказов доступа<br>⏳ Добавить опыт подмены TLS<br>⏳ Свести мутационные проверки | ⬜ [12.3](../tasks/12/12.3.md), ⏳ [15.2](../tasks/15/15.2.md), ⏳ [17.4](../tasks/17/17.4.md) |
+| [16.4 Windows и CI](../tasks/16/16.4.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Проверить CI на Windows<br>⏳ Повторить сценарий MCP 9.5 на Windows без захвата экрана и системного ввода<br>⏳ Пройти JavaFX и построчный TUI на Windows 11<br>⏳ Исправить и перепроверить сбои | ✅ [9.5](../tasks/09/9.5.md), ⏳ [10.5](../tasks/10/10.5.md), ⏳ [14.5](../tasks/14/14.5.md), ⏳ [15.2](../tasks/15/15.2.md), ⏳ [17.5](../tasks/17/17.5.md) |
+| [16.5 Установщики](../tasks/16/16.5.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Собрать установщики jpackage<br>⏳ Запустить сервер без системной Java на обеих ОС<br>⏳ Проверить сохранность данных после обновления | ⏳ [16.4](../tasks/16/16.4.md) |
+| [16.6 Заморозка и демонстрация](../tasks/16/16.6.md) · P0<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Заморозить функции и зафиксировать версию<br>⏳ Пройти автономную демонстрацию ПК и телефона<br>⏳ Проверить Git после обновления контейнера<br>⏳ Обновить документы, презентацию и провести репетицию | ⏳ [16.1](../tasks/16/16.1.md), ⏳ [16.2](../tasks/16/16.2.md), ⏳ [16.3](../tasks/16/16.3.md), ⏳ [16.4](../tasks/16/16.4.md), ⬜ [16.7](../tasks/16/16.7.md), ⏳ [13.8](../tasks/13/13.8.md), ⏳ [14.6](../tasks/14/14.6.md), ⏳ [17.6](../tasks/17/17.6.md) |
+| [16.7 Материалы ВКР](../tasks/16/16.7.md) · P0<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⬜ Ожидает работы · 0/4 | ⬜ Подготовить сравнение аналогов с источниками<br>⬜ Зафиксировать методику до замеров<br>⬜ Описать модули, доверие и протокол<br>⬜ Сопоставить P0 с карточками и опытами | — |
+
+<a id="stage-17"></a>
+
+## 17. Подключение без настройки
+
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [17.1 Маяк и три ступени поиска](../tasks/17/17.1.md) · P0 | ✅ Выполнена · 4/4 | ✅ Закрепить порт и serverId<br>✅ Реализовать маяк и ограничения<br>✅ Объединить mDNS, broadcast и обход<br>✅ Проверить диагностику и LAN-симуляцию | ✅ [7.6](../tasks/07/7.6.md) |
+| [17.2 Экран «Найти» в десктопе и TUI](../tasks/17/17.2.md) · P0 | ✅ Выполнена · 3/3 | ✅ Показывать результаты поиска по мере поступления<br>✅ Подключить JavaFX и TUI<br>✅ Проверить ручной ввод и настройки обхода | ✅ [17.1](../tasks/17/17.1.md) |
+| [17.3 Следование за адресом сервера](../tasks/17/17.3.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Проверить данные маяка<br>⏳ Повторно найти сервер по ID<br>⏳ Сверить отпечаток до смены адреса<br>⏳ Проверить подмену и восстановление | ✅ [17.2](../tasks/17/17.2.md), ⏳ [11.2](../tasks/11/11.2.md) |
+| [17.4 Приглашения и заявки](../tasks/17/17.4.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/5 | ⏳ Разделить ответы 200 и 202<br>⏳ Реализовать заявки и права одобрения<br>⏳ Добавить ссылку, QR и файл приглашения<br>⏳ Подключить интерфейсы ПК и TUI<br>⏳ Проверить истечение, отмену и гонки | ⏳ [14.1](../tasks/14/14.1.md), ⏳ [11.6](../tasks/11/11.6.md), ✅ [17.2](../tasks/17/17.2.md) |
+| [17.4b Второе устройство по QR](../tasks/17/17.4b.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/3 | ⏳ Выпустить одноразовый код<br>⏳ Дать доступ второму устройству<br>⏳ Проверить срок, лимит и аудит | ⏳ [17.4](../tasks/17/17.4.md) |
+| [17.5 Пространство в один щелчок](../tasks/17/17.5.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/5 | ⏳ Добавить форму создания пространства<br>⏳ Показать запуск и отмену<br>⏳ Подключить приглашения и заявки<br>⏳ Управлять остановкой при закрытии окна<br>⏳ Проверить путь до общего чата из установленного клиента | ⏳ [17.4](../tasks/17/17.4.md), ⏳ [17.13](../tasks/17/17.13.md) |
+| [17.6 Опыт: матрица поиска](../tasks/17/17.6.md) · P0<br>gpt-6-luna · low<br>gemini-4-hydrogen-low | ⏳ Ожидает зависимостей · 2/4 | ✅ Провести 60 измерений доступных методов<br>✅ Сохранить результаты в отчёте<br>⏳ Повторить матрицу с приглашениями<br>⏳ Обновить итоговое сравнение | ⏳ [17.4](../tasks/17/17.4.md) |
+| [17.7 Android: сеть, поиск, приглашения](../tasks/17/17.7.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Привязать соединение к Wi-Fi<br>⏳ Добавить разрешения и поиск<br>⏳ Принять QR, ссылку и заявку<br>⏳ Проверить эмулятор и телефон без интернета | ⏳ [13.2](../tasks/13/13.2.md), ⏳ [17.4](../tasks/17/17.4.md) |
+| [17.8 Нет общей сети: создать и найти сеть Wi-Fi](../tasks/17/17.8.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Реализовать создание сети по платформам<br>⏳ Передавать параметры Wi-Fi через QR<br>⏳ Проверить соединение на устройствах | ⏳ [17.7](../tasks/17/17.7.md), ⏳ [17.5](../tasks/17/17.5.md) |
+| [17.9 Страница загрузки клиентов](../tasks/17/17.9.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/3 | ⏳ Отдавать страницу и файлы с отдельного порта<br>⏳ Показывать контрольные суммы<br>⏳ Проверить недоступность API с этого порта | ⏳ [17.5](../tasks/17/17.5.md) |
+| [17.10 Перенос пространства](../tasks/17/17.10.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Создать зашифрованный экспорт<br>⏳ Импортировать только в пустой каталог<br>⏳ Сверить serverId и отпечаток<br>⏳ Проверить повреждение, пароль и расход памяти | ⏳ [17.5](../tasks/17/17.5.md), ⏳ [15.1](../tasks/15/15.1.md) |
+| [17.11 Через интернет: адрес VPN и скрытый сервис Tor](../tasks/17/17.11.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/3 | ⏳ Описать доступ по VPN и Tor<br>⏳ Добавить адрес в приглашение<br>⏳ Проверить передачу имени через SOCKS5 | ⏳ [14.4](../tasks/14/14.4.md), ⏳ [17.4](../tasks/17/17.4.md) |
+| [17.12 Запуск сервера из приложения](../tasks/17/17.12.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Заблокировать каталог до открытия БД<br>⏳ Выбрать порт и записать состояние<br>⏳ Ограничить штатную остановку<br>⏳ Проверить коды выхода и восстановление | ⏳ [14.1](../tasks/14/14.1.md) |
+| [17.13 Управление локальным процессом](../tasks/17/17.13.md) · P0<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Запустить JAR из LocalHost<br>⏳ Проверить готовность и идентичность<br>⏳ Обработать отмену и очистку секрета<br>⏳ Проверить старый PID и повторное подключение | ⏳ [17.12](../tasks/17/17.12.md), ⏳ [11.2](../tasks/11/11.2.md) |
+
+<a id="stage-18"></a>
+
+## 18. Личный буфер между устройствами
+
+| Карточка | Статус | Подзадачи | Зависимости |
+|---|---|---|---|
+| [18.1 Границы личной ленты и контракт доставки](../tasks/18/18.1.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⬜ Ожидает работы · 0/4 | ⬜ Сверить C7, C9.4, D21 и отзыв сессий 11.7<br>⬜ Сравнить закрытый чат и отдельную ленту на синтетических данных<br>⬜ Описать права, миграцию, API, события и совместимость<br>⬜ Согласовать решение и записать его в отчёт | — |
+| [18.2 Связанные устройства и отзыв доступа](../tasks/18/18.2.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Связать регистрацию с QR из C9.4 и подтверждением владельца<br>⏳ Привязать защищённые данные устройства к аккаунту и serverId<br>⏳ Добавить список, переименование и отзыв на ПК и Android<br>⏳ Проверить переустановку и закрытие активного соединения | ⏳ [11.7](../tasks/11/11.7.md), ⏳ [17.4b](../tasks/17/17.4b.md), ⬜ [18.1](../tasks/18/18.1.md) |
+| [18.3 Личная лента и надёжная досылка текста](../tasks/18/18.3.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Реализовать согласованный API, события и хранение на сервере<br>⏳ Добавить в client-core ленту, курсор и сверку после разрыва<br>⏳ Сохранять исходящие до подтверждения с возможностью отмены<br>⏳ Проверить повтор, истечение срока и изоляцию аккаунтов | ⏳ [17.3](../tasks/17/17.3.md), ⏳ [18.2](../tasks/18/18.2.md) |
+| [18.4 Панель «Мой буфер» на ПК](../tasks/18/18.4.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Добавить ленту JavaFX с последними записями сверху<br>⏳ Показать источник, время, получателей и состояние отправки<br>⏳ Добавить ввод, вставку, копирование, повтор и удаление<br>⏳ Проверить клавиатуру, RU и EN, выход и смену профиля | ⬜ [9.4](../tasks/09/9.4.md), ⏳ [18.3](../tasks/18/18.3.md) |
+| [18.5 Android — заметка и системное «Поделиться»](../tasks/18/18.5.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Добавить экран Compose и получение записей с ПК<br>⏳ Принять текст через ACTION_SEND и показать предпросмотр<br>⏳ Предложить аккаунт и адресатов перед подтверждением<br>⏳ Проверить холодный старт, поворот, отмену и RU/EN | ⏳ [17.7](../tasks/17/17.7.md), ⏳ [18.3](../tasks/18/18.3.md) |
+| [18.6 Файлы в личном буфере](../tasks/18/18.6.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Переиспользовать потоковый транспорт 15.1 с отдельными правами ленты<br>⏳ Принять Android content URI и файлы из диалога или области сброса JavaFX<br>⏳ Добавить прогресс, отмену, повтор и сохранение на обеих платформах<br>⏳ Проверить квоты, очистку временных данных и целостность | ⏳ [15.1](../tasks/15/15.1.md), ⏳ [18.4](../tasks/18/18.4.md), ⏳ [18.5](../tasks/18/18.5.md) |
+| [18.7 Карта доставки на хосте](../tasks/18/18.7.md) · P1<br>gpt-6.3-astra · high<br>gemini-4-neon-high | ⏳ Ожидает зависимостей · 0/4 | ⏳ Описать версию и схему файла правил в каталоге данных хоста<br>⏳ Добавить редактор на ПК и проверку получателей на телефоне<br>⏳ Сохранять атомарно с последней рабочей версией<br>⏳ Проверить конфликт, отзыв устройства и смену IP | ⏳ [18.6](../tasks/18/18.6.md) |
+| [18.8 Windows 11 — трей и перетаскивание в Проводник](../tasks/18/18.8.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Подключить компактную панель 18.4 к значку трея<br>⏳ Разделить сворачивание, закрытие в трей и полный выход<br>⏳ Добавить двустороннее перетаскивание и «Сохранить как»<br>⏳ Проверить перезапуск оболочки и очистку временных копий | ⏳ [18.6](../tasks/18/18.6.md) |
+| [18.9 Linux — быстрая панель для bspwm и других окружений](../tasks/18/18.9.md) · P1<br>gpt-6.1-terra · medium<br>gemini-helium-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Добавить команду joint --buffer для запуска или показа панели<br>⏳ Описать привязку в sxhkd и кнопку Polybar без изменения конфигурации пользователя<br>⏳ Проверить трей при наличии и перенос в файловый менеджер<br>⏳ Проверить фокус, повторный вызов, выход и недоступность трея | ⏳ [18.6](../tasks/18/18.6.md) |
+| [18.10 Приёмка обмена Android, Windows 11 и Linux](../tasks/18/18.10.md) · P1<br>gpt-6.2-sol · medium<br>gemini-4-carbon-medium | ⏳ Ожидает зависимостей · 0/4 | ⏳ Подготовить отдельный хост, три устройства и контрольный аккаунт<br>⏳ Прогнать текст, ссылки и файлы в обе стороны без интернета<br>⏳ Измерить задержку появления и восстановление после разрыва<br>⏳ Записать PASS, FAIL и SKIP по платформам в отчёт | ⏳ [18.7](../tasks/18/18.7.md), ⏳ [18.8](../tasks/18/18.8.md), ⏳ [18.9](../tasks/18/18.9.md) |
+
+<!-- roadmap.py -->
+
+<a id="review"></a>
+
+Этапы 1–6 составляют готовую базу (протокол, сервер, установка Linux, чаты, роли,
+JavaFX и TUI). Учёт по отдельным карточкам начинается с этапа 7. В 8.3 выполнена
+диагностика с результатом FAIL, сборка APK проверена в 8.4–8.5. В 17.6 уже есть
+60 измерений, до проверки приглашений карточка остаётся открытой. 13.7 учтена как 17.7.
+
+## Что изменила ревизия 14 декабря 2026 года
+
+| Наблюдение в исходном плане и коде | Решение |
+|---|---|
+| 9.4 блокировала серверную часть досок, хотя касается JavaFX | Проверять API отдельно, объединить работу в 10.3 |
+| В 10.5 и 11.5 были одновременно обязательные и отложенные требования | Вынести историю доски в 10.6, управление сессиями в 11.7 |
+| Android должен был ждать весь этап TLS, а сервер мог сменить режим раньше клиента | Проверить доверие телефона в 13.2 до включения TLS в 11.6 |
+| Мастер мог запросить approval до появления обработчика заявок | 14.2 зависит от 17.4. Инициализацию владельца проверять отдельно в 14.1 |
+| Ограничение чата распространяется на доски и Git | Проверить запоздалые ответы после исключения и повторное скачивание по старой ссылке |
+| Испытание через USB не доказывает работу в автономной сети | Отдельно пройти физическую сеть без интернета в 14.6 и 13.8 |
+
+<a id="next"></a>
+
+## Рекомендуемая последовательность
+
+Для проверок JavaFX на Linux используйте [Joint MCP](testing.md#joint-mcp) из [9.5](../tasks/09/9.5.md). Внешний вид и интеграцию с ОС проверяйте отдельно.
+
+Это порядок для одного разработчика. Независимые задачи можно вести параллельно,
+сверяя общие DTO, границы транспорта и номера миграций перед слиянием.
+
+1. **Транспорт и доверие.** После перехода на OkHttp (8.2) выпустить сертификат
+   (11.1), проверить доверие и подмену на ПК (11.2–11.4). Лимиты сервера (11.5)
+   проверены локально, перенос в dev и приёмка открыты. Параллельно реализовать Android-сессию (13.1). После проверки входа на телефоне
+   (13.2) переключить TLS по умолчанию (11.6).
+2. **Работа команды.** API досок и синхронизация (10.1–10.2) готовы. Пока готовятся состояния
+   экранов (9.4), согласовать проверку удаления участника (12.3). На ПК провести
+   совместный перенос и показать «Мои задачи» (10.3, 10.5). На Android повторить
+   группу, доску и уведомление (13.3, 13.4, 13.6).
+3. **Свой сервер.** После настройки владельца (14.1) две независимые части —
+   запуск JAR (17.12 → 17.13) и приглашения (17.4). Объединить в JavaFX (17.5).
+   Проверить следование за адресом (17.3), вход телефона (17.7), завершить
+   матрицу поиска (17.6) и Android-приёмку (13.8). Для ручной установки проверить
+   консольный мастер и обновление контейнера (14.2 → 14.3).
+4. **Сеть и Git.** Проверить маршруты, диагностику и возврат сети на двух машинах
+   (14.4–14.6). Отдельно провести ветку через вложение в другой репозиторий
+   (15.1 → 15.2). Обычные файлы и Git на телефоне для этого не нужны.
+5. **Защита.** Начать текст и методику (16.7) сразу. Замерить нагрузку и время
+   развёртывания, собрать отказы доступа и TLS, пройти Windows и CI (16.1–16.4).
+   На финальной сборке повторить затронутые опыты и демонстрацию (16.6).
+
+P0 — обязательный маршрут проекта. P1 берётся при запасе времени, включая контакты,
+историю доски, TUI для досок и перенос пространства. P2 — обсуждение в ВКР
+(репликация без хоста, CRDT). Пересмотр каждые две недели, заморозка за 4–6 недель
+до защиты. Дата защиты не зафиксирована. Прочерк в зависимостях означает самостоятельную
+задачу на базе этапов 1–6. Указаны прямые зависимости со статусами.

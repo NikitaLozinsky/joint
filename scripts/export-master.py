@@ -60,7 +60,7 @@ def export(ref, target):
             text = data.decode();start = text.index('      - name: Check publication privacy');end = text.index('      - uses: actions/setup-java', start)
             data = (text[:start] + text[end:]).replace('Build and test', 'Build application').encode()
         elif path == '.gitignore':
-            data += b'\n# Development material is published on dev only.\ndocs/\ngraphify-out/\nscripts/\nAGENTS.md\nCLAUDE.md\n**/src/test/\n**/src/testFixtures/\n'
+            data += b'\n# Development material is published on dev only.\ndocs/\ntasks/\ngraphify-out/\nscripts/\nAGENTS.md\n**/src/test/\n**/src/testFixtures/\n'
         files[path] = data
         dest = target/path; dest.parent.mkdir(parents=True, exist_ok=True); dest.write_bytes(data)
         dest.chmod(0o755 if mode == '100755' else 0o644)

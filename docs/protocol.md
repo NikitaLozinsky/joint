@@ -537,7 +537,7 @@ replies and `tls=1` plus `fp` in mDNS TXT. The mDNS client accepts legacy `tls=t
 A JVM client needs a trusted CA and a matching SAN; discovery metadata never grants trust.
 Default HTTP/WS and existing endpoints remain unchanged. Stage 11 fingerprint policies and
 downgrade protection are not implemented by this external-CA configuration. See
-[the stand instructions](lan-tls-stand.md).
+[the stand instructions](network/lan-tls-stand.md).
 
 ## Task boards
 

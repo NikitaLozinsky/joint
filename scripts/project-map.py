@@ -13,12 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GRAPH = ROOT / "graphify-out" / "graph.json"
 OUT = ROOT / "docs" / "MAP.md"
-STATUS = {}
-for line in (ROOT / "docs" / "card-status.md").read_text(encoding="utf-8").splitlines():
-    match = re.match(r"\| (\d+\.\d+b?) \| ([^|]+) \|", line)
-    if match:
-        STATUS[match[1]] = match[2].strip()
-
+STATUS = {path.stem: path.read_text(encoding="utf-8").splitlines()[2].removeprefix("**Статус:** ")
+          for path in (ROOT / "tasks").glob("[0-9]*/[0-9]*.md")}
 g = json.loads(GRAPH.read_text(encoding="utf-8"))
 LABEL = {n["id"]: n.get("label", n["id"]) for n in g["nodes"]}
 EDGES = g.get("links") or g.get("edges")
@@ -46,8 +42,12 @@ def short(node_id, prefix):
     return node_id[len(prefix):]
 
 
-cards = sorted((i for i in LABEL if re.fullmatch(CARD + r"\d+_\d+b?", i)),
+cards = sorted((i for i in LABEL if i.startswith(CARD) and short(i, CARD).replace("_", ".") in STATUS),
                key=lambda i: num(short(i, CARD)))
+
+
+if len(cards) != len(STATUS) or not cards:
+    raise SystemExit("Обновите граф по docs/graph-maintenance.md")
 
 
 def card_info(cid):
@@ -61,12 +61,12 @@ def card_info(cid):
     return {
         "key": key, "dot": key.replace("_", "."), "stage": int(key.split("_")[0]),
         "title": title, "meta": meta, "prio": prio,
-        "status": STATUS.get(key.replace("_", "."), "Не выполнена"),
+        "status": STATUS[key.replace("_", ".")],
         "C": pick(CONTRACT, r"\d+(_\d+)?"),
         "D": pick(DECISION, r"\d+"),
         "V": pick(MIGRATION, r"\d+"),
         "M": sorted(short(x, MODULE).replace("_", "-") for x in nb if x.startswith(MODULE)),
-        "cards": sorted({short(x, CARD) for x in nb if re.fullmatch(CARD + r"\d+_\d+b?", x)}, key=num),
+        "cards": sorted({short(x, CARD) for x in nb if x in cards}, key=num),
     }
 
 
@@ -121,7 +121,7 @@ def stage_diagram(stage):
         style = c["prio"].lower() if c["prio"] != "—" else "p0"
         if c["status"] == "Выполнена":
             style = "done"
-        elif c["status"].startswith("Частично"):
+        elif c["status"] == "В работе":
             style = "warn"
         lines.append(f"    K{k}({q(c['dot'] + ' · ' + c['title'])}):::{style}")
         lines.append(f"    S{stage} --> K{k}")
@@ -161,8 +161,8 @@ def card_table(stage):
     for c in BY_STAGE[stage]:
         meta = re.sub(r"^P[01](\s*\([^)]*\))?,?\s*", "", c["meta"]) or "—"
         mark = "🔴 P0" if c["prio"] == "P0" else ("🟡 P1" if c["prio"] == "P1" else "⚪ —")
-        rows.append("| **{}** {} | {} | {} · {} | {} | {} | {} | {} |".format(
-            c["dot"], c["title"], c["status"], mark, meta,
+        rows.append("| [**{}** {}](../tasks/{:02d}/{}.md) | {} | {} · {} | {} | {} | {} | {} |".format(
+            c["dot"], c["title"], stage, c["dot"], c["status"], mark, meta,
             ", ".join("C" + x.replace("_", ".") for x in c["C"]) + (" · V" + ", V".join(c["V"]) if c["V"] else "") or "—",
             ", ".join("D" + x for x in c["D"]) or "—",
             ", ".join(f"`{m}`" for m in c["M"]) or "—",
@@ -243,9 +243,9 @@ P(f"""# 🗺️ Карта проекта Joint
 > Схемы — Mermaid: их рисуют GitHub, GitLab, IntelliJ IDEA (Markdown-плагин), VS Code, Obsidian.
 > После каждого задания: [обновить код и документы графа](graph-maintenance.md), затем `python3 scripts/project-map.py`.
 
-**Текущее выполнение:** [реестр карточек](card-status.md), [состояние и границы проверок](agent-state.md).
-Ниже — весь план этапов 7–17: **{total} карточек**, включая уже выполненные
-(🔴 P0: {p0}, 🟡 P1: {p1}) · 25 решений D · 11 контрактов C · 11 инвариантов I · 111 ловушек.
+**Текущее выполнение:** [все карточки](roadmap.md), [доказательства](card-status.md), [состояние и границы проверок](agent-state.md).
+Ниже — весь план этапов 7–18: **карточек — {total}**, включая уже выполненные
+(🔴 P0: {p0}, 🟡 P1: {p1}) · 25 решений D · 11 контрактов C · 11 инвариантов I · 112 ловушек.
 
 <details>
 <summary><b>🎨 Легенда цветов и фигур</b></summary>
@@ -274,7 +274,7 @@ flowchart LR
 1. [Документы: что читать и в каком порядке](#-документы-что-читать-и-в-каком-порядке)
 2. [Что уже сделано: этапы 1–6](#-что-уже-сделано-этапы-16)
 3. [Архитектура: модули сейчас и цель](#-архитектура-модули-сейчас-и-цель)
-4. [Дорога: этапы 7–17](#-дорога-этапы-717)
+4. [Дорога: этапы 7–18](#-дорога-этапы-718)
 5. [Календарь](#-календарь)
 6. [Решения → контракты → миграции](#-решения--контракты--миграции)
 7. [Этапы и карточки подробно](#-этапы-и-карточки-подробно)
@@ -292,16 +292,16 @@ P("""## 📚 Документы: что читать и в каком поряд
 flowchart TD
     OWNER(["👤 Указание владельца"]):::warn
     PLAN["План ВКР v2<br/><i>приоритеты P0 / P1 / P2</i>"]:::doc
-    AG["CLAUDE.md · AGENTS.md<br/>.agents/rules<br/><i>правила для агентов</i>"]:::doc
+    AG["AGENTS.md<br/>.agents/rules<br/><i>правила для агентов</i>"]:::doc
     README["README.md<br/><i>устройство и запуск</i>"]:::doc
     PR["docs/plan/README.md<br/><i>порядок работы, отчёт, модели</i>"]:::doc
     ARCH["architecture.md<br/><i>инварианты I1–I11, решения D1–D25</i>"]:::doc
     CON["contracts.md<br/><i>база, DTO, REST, события C0–C10</i>"]:::doc
-    ST["stages.md<br/><i>этапы 7–17, карточки, приёмка</i>"]:::doc
-    PIT["pitfalls.md<br/><i>111 ловушек по номерам</i>"]:::doc
+    ST["tasks/<br/><i>карточки и подзадачи</i>"]:::doc
+    PIT["pitfalls.md<br/><i>112 ловушек по номерам</i>"]:::doc
     CONN["connectivity.md<br/><i>подключение без настройки</i>"]:::doc
     OLD["status · roadmap · platforms<br/>protocol · testing · quickstart"]:::doc
-    REP["Отчёты STAGE2–6, REVIEW,<br/>mdns-host-report"]:::done
+    REP["docs/reports · docs/network<br/>проверки и ревью"]:::done
     GRAPH[("🕸️ graphify-out/graph.json")]:::module
 
     OWNER ==>|сильнее всего| CON & ARCH
@@ -310,7 +310,7 @@ flowchart TD
     ST -->|«Контракт»| CON
     ST -->|«Читать»| ARCH
     ST -->|«Ловушки»| PIT
-    ST -->|этап 17, 13.7, 14.2, 14.5| CONN
+    ST -->|этап 17, 17.7, 14.2, 14.5| CONN
     CON -.->|сильнее| ST -.->|сильнее| OLD
     REP -->|фактическое состояние| OLD
     GRAPH -. индекс всего .- PR
@@ -319,11 +319,11 @@ flowchart TD
 
 | Порядок | Файл | Что в нём | Когда открывать |
 |:-:|---|---|---|
-| 1 | [`План_ВКР_v2…`](../План_ВКР_v2_автономная_система_для_команд_разработчиков.md) | цель, приоритеты P0/P1/P2, сроки | один раз, для общей картины |
+| 1 | [План ВКР](thesis/plan.md) | цель, приоритеты P0/P1/P2, сроки | один раз, для общей картины |
 | 2 | [`README.md`](../README.md) | устройство, запуск, модули | один раз |
 | 3 | [`docs/status.md`](status.md) · [`roadmap.md`](roadmap.md) · [`platforms.md`](platforms.md) | что работает, чего нет, платформы | перед планированием |
 | 4 | [`docs/plan/README.md`](plan/README.md) | как работать по карточкам, форма отчёта | **всегда первым** |
-| 5 | [`stages.md`](plan/stages.md) | своя карточка целиком | перед задачей |
+| 5 | [tasks/](../tasks/README.md) · [этапы](plan/stages.md) | своя карточка целиком | перед задачей |
 | 6 | [`architecture.md`](plan/architecture.md) · [`contracts.md`](plan/contracts.md) | решения D и контракты C из карточки | перед задачей |
 | 7 | [`pitfalls.md`](plan/pitfalls.md) | ловушки из карточки + «Среда», «Тесты и процесс» | перед задачей |
 | 8 | [`protocol.md`](protocol.md) · [`testing.md`](testing.md) · [`quickstart-linux.md`](quickstart-linux.md) | API, проверки, установка | по ходу |
@@ -358,22 +358,23 @@ flowchart LR
         a1["Регистрация, вход, сессия"]:::done
         a2["Общий чат, личные, группы"]:::done
         a3["Роли и права на сервере"]:::done
-        a4["Переподключение без потерь"]:::done
+        a4["Досылка в памяти до 10 минут"]:::done
         a5["RU / EN во всех клиентах"]:::done
         a6["JavaFX + полноэкранный TUI"]:::done
+        a7["API досок и синхронизация BoardStore"]:::done
     end
     subgraph NO["⬜ Ещё нет"]
         direction TB
-        b1["Android-клиент"]:::todo
-        b2["TLS"]:::todo
-        b3["Доски задач"]:::todo
+        b1["Полный Android-клиент"]:::todo
+        b2["Автовыпуск TLS и доверие"]:::todo
+        b3["Интерфейс досок"]:::todo
         b4["Контакты и профили"]:::todo
         b5["Git и вложения"]:::todo
         b6["Мастер запуска, Docker"]:::todo
         b7["VPN / прокси"]:::todo
     end
     subgraph RISK["⚠️ Проблема"]
-        r1["mDNS не находит сервер<br/>на хосте владельца<br/><i>фильтр пакетов</i>"]:::warn
+        r1["Поиск зависит от фильтров<br/>и изоляции сети"]:::warn
     end
     YES ~~~ NO ~~~ RISK
     style YES fill:#eef9ec,stroke:#40a02b
@@ -389,15 +390,15 @@ P("""## 🧩 Архитектура: модули сейчас и цель
 flowchart BT
     subgraph SHARED["Общий код · Java 17 · Android API 26"]
         protocol["protocol<br/><i>DTO, типы сообщений</i>"]:::done
-        core["client-core<br/><i>Messenger, JointApi<br/>+ BoardStore, TrustPolicy, Route</i>"]:::done
-        texts["client-texts<br/><i>общий словарь RU/EN</i>"]:::todo
-        okhttp["client-okhttp<br/><i>транспорт: TLS-отпечаток, прокси</i>"]:::todo
+        core["client-core<br/><i>Messenger, JointApi<br/>BoardStore, Transport</i>"]:::done
+        texts["client-texts<br/><i>общий словарь RU/EN</i>"]:::done
+        okhttp["client-okhttp<br/><i>транспорт для всех клиентов</i>"]:::done
     end
-    server["server<br/><i>Spring Boot + SQLite/Flyway<br/>+ доски, настройки, вложения, TLS</i>"]:::done
-    jvm["client-jvm<br/><i>ClientStore v2: серверы, аккаунты</i>"]:::done
+    server["server<br/><i>Spring Boot + SQLite/Flyway<br/>чаты, доски, внешний TLS</i>"]:::done
+    jvm["client-jvm<br/><i>ClientTransports, ClientStore</i>"]:::done
     desk["client-desktop<br/><i>JavaFX</i>"]:::done
     tui["client-tui<br/><i>терминал</i>"]:::done
-    android["client-android<br/><i>Kotlin / Compose</i>"]:::todo
+    android["client-android<br/><i>Kotlin / Compose</i>"]:::done
     pkgl["packaging/linux"]:::done
     pkgd["packaging/docker"]:::todo
 
@@ -415,76 +416,37 @@ flowchart BT
 """ + CLASSES + """
 ```
 
-🟩 — модуль есть, ⬜ пунктир — появится по плану (D8 транспорт OkHttp, D9 словарь, D13 Android).
+🟩 — модуль есть, ⬜ пунктир — план. Android пока поддерживает общий чат.
+[Сверка с ВКР](plan/alignment.md) · [Задания](../tasks/README.md) · [Отчёты](reports/README.md)
 `./gradlew build` обязан проходить **без Android SDK** (инвариант I9).
 """)
 
-P("""## 🛣️ Дорога: этапы 7–17
+P("""## 🛣️ Дорога: этапы 7–18
+
+[Очередь и точные зависимости](roadmap.md). Независимые направления можно вести параллельно.
+Стрелки ниже показывают ключевые результаты. Связи Graphify в таблицах включают и ссылки между карточками.
 
 ```mermaid
-flowchart LR
-    E7[["7 · Фундамент<br/><i>аккаунты, без дублей</i>"]]:::stage
-    E8[["8 · Android: проба<br/><i>APK входит в чат</i>"]]:::stage
-    E9[["9 · Оформление десктопа"]]:::stage
-    E10[["10 · Доски задач"]]:::stage
-    E11[["11 · TLS и защита"]]:::stage
-    E12[["12 · Профили, контакты"]]:::stage
-    E13[["13 · Android полностью"]]:::stage
-    E14[["14 · Свой сервер<br/><i>мастер, Docker, прокси</i>"]]:::stage
-    E15[["15 · Вложения и Git"]]:::stage
-    E16[["16 · Замеры и защита"]]:::stage
-    F1("17.1 · 17.2 · 17.6<br/>поиск сервера"):::p0
-    F3("17.3<br/>следование за адресом"):::p0
-    F4("17.4 · 17.5<br/>приглашения, «Создать пространство»"):::p0
-    F7("17.7<br/>Android: сеть"):::p0
-
-    E7 --> E8 & E9 & F1
-    E8 -->|8.1| E11
-    E7 --> E11
-    E9 --> E10 --> E12
-    E8 & E10 & E11 --> E13
-    E11 --> E14 --> E15 --> E16
-    E12 --> E16
-    E13 --> E16
-    E11 --> F3
-    F1 --> F3 --> F4
-    E14 -->|14.1| F4
-    E13 -. внутри .- F7
-""" + CLASSES + """
+flowchart TD
+    A[8.2 OkHttp] --> C[11.2 Доверие]
+    B[11.1 Сертификат] --> C
+    C --> D[13.2 Вход Android] --> E[11.6 TLS]
+    R[11.5 Лимиты] --> E
+    S[11.4 Подмена] --> E
+    E --> F[17.4 Приглашения]
+    G[14.1 Владелец] --> F
+    G --> H[17.12 Сервер] --> I[17.13 Процесс]
+    F --> J[17.5 Пространство]
+    I --> J
+    K[10.1 API досок] --> L[10.2 BoardStore] --> M[10.3 Доски ПК]
+    N[9.4 Экраны] --> M
+    L --> Q[12.3 Группы] --> O
+    M --> O[10.5 Сводка] --> P[13.4 Доски Android]
 ```
 
-Этап 17 идёт **частями**, а не в конце: поиск — сразу после фундамента, следование за адресом — после TLS,
-приглашения и пространство в один щелчок — вместе с этапом 14. Параллельно можно вести 8 и 9, 10 и 11.
-""")
+## 📅 Календарь
 
-P("""## 📅 Календарь
-
-```mermaid
-gantt
-    title Ориентир по плану ВКР
-    dateFormat YYYY-MM-DD
-    axisFormat %d.%m
-    section Фундамент
-    7 Фундамент                 :e7, 2026-11-20, 18d
-    8 Android-проба             :e8, after e7, 14d
-    9 Оформление десктопа       :e9, after e7, 14d
-    17.1·17.2·17.6 Поиск        :f1, after e7, 14d
-    section Ядро
-    10 Доски                    :e10, 2026-12-15, 30d
-    11 TLS                      :e11, 2026-12-15, 30d
-    17.3 Следование за адресом  :f3, after e11, 7d
-    section Клиенты
-    12 Профили, контакты        :e12, 2027-02-01, 28d
-    13 Android + 17.7           :e13, 2027-02-01, 28d
-    section Сервер
-    14 Свой сервер              :e14, 2027-03-01, 18d
-    17.4·17.5 Приглашения, хост :f4, 2027-03-01, 18d
-    15 Вложения и Git           :e15, after e14, 12d
-    section Защита
-    16 Замеры, заморозка        :crit, e16, 2027-04-01, 30d
-```
-
-Если март не вмещает — первым сокращается этап 15.
+Пересмотр раз в две недели. Заморозка функций за 4–6 недель до защиты.
 """)
 
 P("""## 🔗 Решения → контракты → миграции
@@ -510,7 +472,7 @@ for s in sorted(BY_STAGE):
     n0 = sum(1 for c in BY_STAGE[s] if c["prio"] == "P0")
     n1 = sum(1 for c in BY_STAGE[s] if c["prio"] == "P1")
     badge = f"🔴 {n0}" + (f" · 🟡 {n1}" if n1 else "")
-    P(f"<details>\n<summary><b>Этап {s}. {STAGE_NAMES.get(s, '')}</b> — {len(BY_STAGE[s])} карточек ({badge})</summary>\n\n"
+    P(f"<details>\n<summary><b>Этап {s}. {STAGE_NAMES.get(s, '')}</b> — карточек: {len(BY_STAGE[s])} ({badge})</summary>\n\n"
       + stage_diagram(s) + "\n\n" + card_table(s) + "\n\n</details>\n")
 
 P("""## 🧱 Какие модули трогает каждый этап
@@ -526,7 +488,7 @@ P("""## 📡 Подключение без настройки
 ```mermaid
 flowchart TD
     U(["👤 Хочу войти в пространство команды"]) --> Q1{"Устройства<br/>в одной сети?"}
-    Q1 -->|да| A["<b>A. Поиск</b> · P0<br/>mDNS + UDP-маяк :5646 + обход подсети<br/><i>D19, D20, C8 · карточка 17.1</i>"]:::p0
+    Q1 -->|да| A["<b>A. Поиск</b> · P0<br/>mDNS + UDP-маяк :27346 + обход подсети<br/><i>D19, D20, C8 · карточка 17.1</i>"]:::p0
     Q1 -->|разные подсети, VPN| B["<b>B. Приглашение</b> · P0<br/>ссылка joint:// или QR, заявка на вступление<br/><i>D22, D23, C9 · карточка 17.4</i>"]:::p0
     Q1 -->|сервера ещё нет| C["<b>C. Пространство в один щелчок</b> · P0<br/>«Создать» — сервер отдельным процессом<br/><i>D24, C10 · карточка 17.5</i>"]:::p0
     Q1 -->|общей сети нет| D["<b>D. Своя сеть Wi-Fi</b> · P1<br/>точка доступа + QR<br/><i>карточка 17.8</i>"]:::p1
@@ -566,11 +528,11 @@ P("""## 🪤 Ловушки
 
 ```mermaid
 pie showData
-    title 111 ловушек по разделам
+    title 112 ловушек по разделам
     "L · Поиск, сеть, хост (этап 17)" : 25
     "N · Сеть, TLS, прокси" : 13
     "A · Android" : 13
-    "E · Среда (обязательно)" : 10
+    "E · Среда (обязательно)" : 11
     "U · Интерфейс" : 10
     "DB · База данных" : 9
     "PR · Протокол" : 8
@@ -582,24 +544,8 @@ pie showData
 
 P("""## ✂️ Что резать при нехватке времени
 
-```mermaid
-flowchart LR
-    subgraph CUT["Режется по порядку"]
-        direction TB
-        c1["1 · 10.4 и доработки TUI"]:::p1 --> c2["2 · шаблон waterfall, активность 10.5"]:::p1
-        c2 --> c3["3 · этап 15 → только «отправить ветку»"]:::p1
-        c3 --> c4["4 · Android: 13.5, упрощённый 13.6"]:::p1
-        c4 --> c5["5 · этап 17: все P1 (17.4b, 17.8–17.11)"]:::p1
-    end
-    subgraph KEEP["Не режется никогда"]
-        direction TB
-        k["этап 7 · 10.1–10.3 · этап 11<br/>13.1–13.4 · 14.1–14.3<br/>17.1–17.5 · 17.7"]:::p0
-    end
-    CUT ~~~ KEEP
-    style CUT fill:#fff8e6,stroke:#df8e1d
-    style KEEP fill:#ffeef6,stroke:#d20f6c
-""" + CLASSES + """
-```
+[Правила приоритета](plan/stages.md#что-резать-при-нехватке-времени) · [Список P1](../tasks/README.md).
+Обязательный объём задают зависимости [финальной приёмки](../tasks/16/16.6.md).
 """)
 
 P("""## 🕸️ Как спросить граф
@@ -618,4 +564,4 @@ graphify export html                                 # интерактивна�
 """)
 
 OUT.write_text("\n".join(parts), encoding="utf-8")
-print(f"{OUT.relative_to(ROOT)}: {total} карточек, {len(BY_STAGE)} этапов")
+print(f"{OUT.relative_to(ROOT)}: карточек — {total}, {len(BY_STAGE)} этапов")

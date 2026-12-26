@@ -26,6 +26,10 @@ jobs:
         if: github.ref != 'refs/heads/master'
         run: python scripts/check-publication.py --self-test && python scripts/check-publication.py
 
+      - name: Check task indexes and dependencies
+        if: runner.os == 'Linux' && github.ref != 'refs/heads/master'
+        run: python3 scripts/roadmap.py
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
