@@ -8,9 +8,11 @@ import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.jvm.ClientTransports;
+import org.milk13.joint.client.okhttp.OkHttpTransport;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
@@ -24,7 +26,7 @@ import org.milk13.joint.protocol.api.AuthResponse;
  */
 public class JointDesktopApp extends Application {
 
-    private final JdkTransport transport = new JdkTransport();
+    private final OkHttpTransport transport = ClientTransports.create();
     private final Background background = new Background();
     private final ClientStore store;
     private final org.milk13.joint.client.core.DiscoverySearch discovery;
@@ -49,6 +51,16 @@ public class JointDesktopApp extends Application {
 
     @Override
     public void start(Stage stage) {
+        try {
+            openWindow(stage);
+        } catch (RuntimeException | Error failure) {
+            // JavaFX does not call stop() if start() fails.
+            stop();
+            throw failure;
+        }
+    }
+
+    private void openWindow(Stage stage) {
         this.stage = stage;
         ui = new Ui(store, transport, background, discovery);
         scene = new Scene(new StackPane(), 1000, 680);
@@ -79,9 +91,12 @@ public class JointDesktopApp extends Application {
     /** Called by JavaFX when the window is closed: close the connection properly. */
     @Override
     public void stop() {
-        if (scene != null && scene.getRoot() instanceof ServerView servers) servers.closed();
-        closeMain();
-        background.shutdown();
+        try (transport) {
+            if (scene != null && scene.getRoot() instanceof ServerView servers) servers.closed();
+            closeMain();
+        } finally {
+            background.shutdown();
+        }
     }
 
     Scene scene() {

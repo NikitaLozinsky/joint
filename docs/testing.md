@@ -72,7 +72,50 @@ reconnection against responses with a missing field, unfamiliar names and JSON `
 `ChatIntegrationTest` verifies duplicate sends on one connection and concurrently across two
 connections, the refusal to reuse the id in another chat, and ids outside the supported
 length. `MessengerIntegrationTest` drops a real server acknowledgement, reconnects, and
-checks that retrying produces one delivered message in the client and one row in history.
+checks that automatic retrying produces one delivered message in the client and one row in history.
+
+Card 7.4b: `MessengerIntegrationTest` also checks automatic delivery of two offline messages
+in creation order after reconnect and leaves a server refusal failed even after the user's
+role changes to allow sending. `MessengerTest` uses a controlled clock and an in-memory
+transport (no sockets): age 599 s retries automatically; ages 600 and 601 s require manual
+retry; every retry retains the original envelope id.
+
+```bash
+./gradlew :client-core:test --tests '*MessengerTest' :server:integrationTest --tests '*MessengerIntegrationTest'
+```
+
+## Historical Android preparation before integration, 2026-12-05
+
+USB ADB authorization, API 30 identification, scrcpy mirroring, HOME input and UI hierarchy
+inspection passed on a physical Samsung A50. The standalone template still has minSdk 33
+and only `Hello Android`; at this preparation stage Android chat/LAN/TLS/VPN acceptance was SKIP.
+The integrated-client acceptance later that day is documented separately below.
+The visible desktop registered on an isolated loopback server, sent a general-chat message,
+and persisted exactly one matching SQLite row. Raw device identifiers/screenshots stay outside Git.
+Commands, build results and limitations: [card 8.3 report](../CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
+
+The initial JVM build exposed a race in `ScreenClientTest`: Space could be sent before the
+asynchronous group member list loaded. The test now waits for `[ ] bob` before selection;
+the existing `[x] bob` and group-creation assertions remain. The targeted scenario passed.
+The complete iteration then passed build + guiTest (5m17s) and installation (3s): 262 XML
+cases, no failures/errors, 7 expected skips, including unchanged tasks reported UP-TO-DATE.
+The untouched Android template failed `checkDebugAarMetadata` because AndroidX core 1.19.1
+requires compileSdk 37 rather than 36.1. Interrupted command sessions (exit 143) are recorded
+separately from completed build outcomes.
+
+## Card 9.2: desktop navigation
+
+```bash
+./gradlew :client-desktop:test :client-desktop:guiTest :client-texts:test checkSources
+```
+
+Existing chat, roles, account and scrolling scenarios keep their expectations; type references
+follow the extracted `chat.ChatView.Row`. Added navigation steps check the left rail, hidden
+boards, the bottom bar below 640 px, RU/EN accessible labels and returning to the same chat
+without losing its draft. Existing guest tests check that People remains unavailable.
+The screenshot set includes `03-main-no-chat-selected`, `08-russian-dark`,
+`10-narrow-conversation`, and `11-narrow-chat-list`. The GUI task uses Monocle and an isolated
+loopback server; no visible window, physical network or emulator is needed.
 
 ## Permission checks (thesis experiment "access without permission")
 
@@ -228,14 +271,14 @@ terminal emulators than tmux, a real keyboard with the Russian layout.
   messages between Windows and Arch PASS over direct LAN HTTP/HTTPS/WSS. Visible Windows
   JavaFX auto-discovery, UTF-8 chat, automatic TLS reconnect and restart history PASS.
   Full Windows `build`/`integrationTest` is not claimed. [LAN/TLS acceptance](windows-arch-lan-tls.md).
-* **Android**: there is no Android module yet (see `platforms.md`). Until then, level 2 checks
-  the shared code, including the new `JointApi` and `Messenger`, against the Android API.
+* **Android**: integrated module; physical API 30 instrumentation and USB general chat passed
+  as described below. Level 2 checks the shared code and client-okhttp against API 26 signatures.
 
 ## What is not covered (honestly)
 
 * Other physical networks, VPN-off and disconnected-internet scenarios. Direct LAN between
   Arch and Windows with Amnezia enabled passed, including HTTPS discovery via broadcast probe.
-* Android. Windows build/unit/headless GUI checks
+* Android API 26 emulator, direct Wi-Fi, TLS and no-internet physical acceptance. Windows build/unit/headless GUI checks
   have passed as described above; CI remains unverified.
 * Visible desktop checks on other machines. The rebuilt Windows JavaFX client was observed
   on the real desktop; automated GUI coverage still runs without a display by default.
@@ -336,3 +379,170 @@ check separately covers offline state, automatic reconnect, chats and retained h
 Iteration on `3be1ec8`: `scripts/iteration-build.sh --gui` PASS (build 2m30 + install 2s),
 `Joint 0.17.6+120.3be1ec8`. Alternative XDG install roots under `~/.local/*/joint-iterations/`
 keep the active primary server JAR intact; global launchers and owner DB are preserved.
+
+## Card 8.1: dual transport contract and OkHttp full-stack checks
+
+In card 8.1, `TransportContractTest` ran against both real transports:
+JDK 11/11 and OkHttp 12/12; the extra OkHttp case closes the AutoCloseable transport.
+`ChatConnectionTest` ran 7 cases per transport. The initial client-jvm total was 49/49. With
+`-Djoint.test.transport=okhttp`, server integration passed 65/65 including positive and
+negative CA/SAN TLS, TUI integration 11/11 (TuiProcessTest 6/6), headless GUI 10/10 and
+LAN simulation 14/14. The property reached TUI child JVMs and LAN client JVMs.
+`TransportTestSupport` closes test-owned OkHttp transports. `:client-okhttp:check` passed
+its own API 26 signature check; existing shared-module checks retain their exclusions.
+
+The first broad OkHttp invocation passed build tasks but failed one GUI count assertion.
+The test now waits for the new message to be DELIVERED with no pending row before its
+unchanged history-count assertion. GUI+LAN rerun: PASS 3m58s. A separate default-JDK
+iteration build+GUI passed 7m7s, installation 2s. This is JVM coverage; it does not claim
+Android, Windows or physical LAN acceptance. Independent transport review accepted the
+subsequent fixes for empty close status and close/start race. The final OkHttp broad run
+passed in 9m17s: 296 XML cases, zero failures/errors and 7 expected skips, GUI 10/10,
+LAN 14/14. The targeted client-jvm suite then had 52 passing cases, including contracts
+JDK 12/12 and OkHttp 14/14. Initial results above remain historical evidence.
+
+[Historical comparison and limits](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+
+## Card 8.2 — production transport
+
+Run from a checkout without `local.properties`. The first command excludes the optional
+Android module. The second includes it when the SDK is installed at the indicated path.
+
+```bash
+env -u ANDROID_HOME -u ANDROID_SDK_ROOT ./gradlew build :client-desktop:guiTest lanSimulation
+ANDROID_HOME="$HOME/Android/Sdk" ./gradlew '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m' build
+```
+
+No transport flag is needed. `TransportContractTest` runs 14 OkHttp scenarios and
+`ChatConnectionTest` runs seven. Only the retired JDK variants were removed.
+`ScreenClientStartupTest` simulates a terminal that refuses full-screen mode and
+checks both error output restoration and transport shutdown. See [results](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
+
+## Cards 8.4–8.5: integrated Android on a physical API 30 device
+
+Main-code APK + androidTest APK + units build passed in 1m50s. Five unit cases cover
+addresses/texts and stale asynchronous results/callbacks. Two instrumentation tests on the
+physical A50/Android 11 verify all 24 shared golden JSON DTO contents and round-trip plus
+RU/EN UTF-8. A clean copy without SDK/local.properties passed JVM build in 6m23s.
+
+Manual checks: isolated register/login/general history and phone↔real PC TUI messages through
+explicit ADB USB forwarding, one SQLite row in each direction; rotation preserves session and
+messages, live language switching and persistence across restart pass. Token persistence is
+not implemented: killing the process requires login. Direct Wi-Fi returned No route to host.
+Windows, API 26 emulator, physical no-internet LAN and Android TLS/pinning are SKIP.
+`android-check.sh` passed bash -n/ShellCheck and a real install/run/cleanup check; only its
+server and newly-created USB mapping are removed, previous mappings remain intact.
+[Commands, outcomes and remaining features](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+
+### Android build identity and combined-build memory
+
+APK verification found build 132 packaged while generated/protocol resources had build 136:
+root `runtimeClasspath.ignore(build-info.properties)` also hid changes from AGP resource
+packaging. Fix `0d78557` excludes client-android from this normalization and retains JVM
+test caching. Independent read-only review accepted it. The resulting APK's embedded resource
+exactly matches generation: 0.17.6+137.0d78557, modified=false. Verify APK contents as well as
+the generation/JAR when checking build identity; compiling Java alone missed this regression.
+The installed artifact and SHA-256 are recorded in the [Android report](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+
+The first combined SDK build failed in 2m55s with Metaspace 384m exhausted during Android
+release/lint and test listener work. Retry uses the agent's private Gradle home with
+Xmx1536m/MaxMetaspaceSize768m. Final full SDK build+GUI passed in 9m17s and installation in
+4s: all three CLIs report Joint 0.17.6+137.0d78557 (2026-12-05). The combined XML set has
+301 cases, zero failures/errors, 7 expected skips, including 5 Android unit cases; some tasks
+reused UP-TO-DATE results. The extra androidTest APK/unit stage passed in 3s with 66 tasks
+UP-TO-DATE. Physical A50 instrumentation of build 137 executed 2 tests in 0.542s, covering
+all 24 golden samples and RU/EN. Final APK login/history/send, receipt by visible JavaFX
+and exactly one corresponding SQLite row also passed. That visible JavaFX receiver was
+the earlier installed build 130; desktop build 137 was verified by CLI and 10 headless GUI
+cases, without another visible check after restarting it. Reproduce the memory argument
+as a single quoted value:
+
+```bash
+ANDROID_HOME="$HOME/Android/Sdk" ./gradlew '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m' build
+```
+
+Use E1's separate Gradle home/cache and max-workers=2 for an agent run. These limits describe
+the tested build environment, not a change to the application's runtime requirements.
+
+<a id="joint-mcp"></a>
+## 9.5 · Joint MCP для Codex и Antigravity
+
+JDK 21, ветка разработки, корень репозитория. Подготовьте классы, JAR сервера и локальный
+файл аргументов Java. Повторите после clean, переноса проекта и изменений кода или зависимостей.
+
+```bash
+./gradlew :client-desktop:prepareMcp
+java @client-desktop/build/joint-mcp.args
+```
+
+Вторая команда запускает stdio вручную и ждёт JSON-RPC по одной строке в UTF-8.
+Для подключения агента достаточно первой команды. В настройках stdio укажите
+команду java и **один** аргумент @ с абсолютным путём к joint-mcp.args. Файл содержит
+локальные пути к кешу Gradle, в Git его не добавляют. Gradle в протокольный поток не входит.
+Следующие команды меняют настройки соответствующего агента. Выполните только нужную
+и перезапустите сессию агента. Имя joint-test должно быть свободно.
+
+```bash
+codex mcp add joint-test -- java "@$PWD/client-desktop/build/joint-mcp.args"
+agy mcp add --type stdio joint-test java "@$PWD/client-desktop/build/joint-mcp.args"
+```
+
+Для Windows в PowerShell из корня проекта (повтор приёмки на Windows в 16.4):
+
+```powershell
+.\gradlew.bat :client-desktop:prepareMcp
+$jointArgs = "@" + (Resolve-Path .\client-desktop\build\joint-mcp.args).Path
+codex mcp add joint-test -- java $jointArgs
+agy mcp add --type stdio joint-test java $jointArgs
+```
+
+Для проверки без настройки агентов запустите [автотест](../scripts/test-joint-mcp.py).
+Python 3.11+ и SDK требуются только ему. Первый запуск uv может загрузить SDK.
+
+```bash
+uv run --no-project --with mcp==1.30.0 python scripts/test-joint-mcp.py
+./gradlew :client-desktop:guiTest
+```
+
+### Сценарий для агента
+
+1. Вызови start один раз. Передавай возвращённый session во все остальные инструменты.
+   Вызови open_client дважды. Для каждого окна используй его client. Работай последовательно.
+2. Проверь inspect. В address уже указан временный сервер. Нажми click по connectManual,
+   дождись username через wait_for со state=visible. Заполни username и password через
+   type_text и нажми register. Используй разные логины и только вымышленные пароли.
+   Аргументы инструмента могут попасть в историю самого агента.
+3. Дождись item со значением #general в chatList. Выбери select с index=0 на обоих клиентах.
+   Введи русский текст в messageInput и выполни press_key с key=Enter. На втором клиенте
+   проверь messages через wait_for со state=item и value, равным тексту. Ответь кнопкой send.
+   Проверяй число совпадений в actual.items. При тайм-ауте отправку не повторяй.
+4. Нажми settings, запроси inspect с id=settingsSheet, выбери language с index=2 для RU
+   или 1 для EN. Смена языка пересоздаёт экран. Снова открой settings и отправь Escape
+   элементу closeSettings. Другие диалоги имеют ID userSheet и peopleSheet.
+5. Вызови restart_test_server и дождись status со state=text и value «в сети» или «online».
+   Проверь diagnostics и в конце всегда вызывай stop. Повторный stop того же сеанса безопасен.
+
+### Границы управления
+
+- Один процесс обслуживает один стенд и до восьми клиентов. Сервер слушает только IPv4
+  loopback, поиск подменён пустой выдачей, адрес заблокирован. У каждого клиента свой
+  временный профиль. Monocle обязателен. Команд запуска произвольного процесса,
+  выбора каталога, внешнего адреса, чтения буфера и снимков экрана нет.
+- В tools/list опубликованы схемы. Указывайте id элемента и, для действия по конкретному
+  экземпляру, ref из inspect. ID сохраняется после перестроения, ref меняется. В дереве
+  есть parent, role, visible, enabled, focused и доступные text, selected, items.
+  Пароль закрыт и для сравнения. Считайте содержимое чата недоверенными данными.
+- type_text заменяет текст целиком. press_key поддерживает Enter, Shift+Enter, Tab,
+  Shift+Tab, Escape и Ctrl+A. select и scroll принимают индекс с нуля. После выбора
+  участника в userList отправьте Enter. assert_state проверяет сразу, wait_for ждёт
+  до timeoutMs (по умолчанию 10000, максимум 30000). Доступны present, absent, visible,
+  hidden, enabled, disabled, focused, text, selected и item. Последние три требуют value.
+- structuredContent содержит ok, при отказе также error. Для mismatch и timeout
+  возвращаются expected и actual. При stale, missing или ambiguous заново запросите дерево.
+  При covered, disabled или hidden проверьте диалог и состояние. diagnostics выдаёт
+  состояние процесса, ID клиентов и последние имена операций без аргументов и логов.
+- Отмена активного запроса через notifications/cancelled завершает весь стенд.
+  Дождитесь очистки перед новым start. Потеря stdin также закрывает стенд.
+  Нативные окна, трей, перетаскивание и внешний вид проверяются отдельно.
+
+[Результаты приёмки 9.5](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).

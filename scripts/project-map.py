@@ -13,6 +13,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GRAPH = ROOT / "graphify-out" / "graph.json"
 OUT = ROOT / "docs" / "MAP.md"
+STATUS = {}
+for line in (ROOT / "docs" / "card-status.md").read_text(encoding="utf-8").splitlines():
+    match = re.match(r"\| (\d+\.\d+b?) \| ([^|]+) \|", line)
+    if match:
+        STATUS[match[1]] = match[2].strip()
 
 g = json.loads(GRAPH.read_text(encoding="utf-8"))
 LABEL = {n["id"]: n.get("label", n["id"]) for n in g["nodes"]}
@@ -56,6 +61,7 @@ def card_info(cid):
     return {
         "key": key, "dot": key.replace("_", "."), "stage": int(key.split("_")[0]),
         "title": title, "meta": meta, "prio": prio,
+        "status": STATUS.get(key.replace("_", "."), "Не выполнена"),
         "C": pick(CONTRACT, r"\d+(_\d+)?"),
         "D": pick(DECISION, r"\d+"),
         "V": pick(MIGRATION, r"\d+"),
@@ -112,7 +118,12 @@ def stage_diagram(stage):
     lines.append(f"    S{stage}[[{q(f'Этап {stage}. ' + STAGE_NAMES.get(stage, ''))}]]:::stage")
     for c in BY_STAGE[stage]:
         k = c["key"]
-        lines.append(f"    K{k}({q(c['dot'] + ' · ' + c['title'])}):::{c['prio'].lower() if c['prio'] != '—' else 'p0'}")
+        style = c["prio"].lower() if c["prio"] != "—" else "p0"
+        if c["status"] == "Выполнена":
+            style = "done"
+        elif c["status"].startswith("Частично"):
+            style = "warn"
+        lines.append(f"    K{k}({q(c['dot'] + ' · ' + c['title'])}):::{style}")
         lines.append(f"    S{stage} --> K{k}")
         for x in c["C"]:
             used_c.add(x)
@@ -145,13 +156,13 @@ def stage_diagram(stage):
 
 
 def card_table(stage):
-    rows = ["| Карточка | Приоритет · сложность · риск | Контракт | Решения | Модули | Связана с |",
-            "|---|---|---|---|---|---|"]
+    rows = ["| Карточка | Статус | Приоритет · сложность · риск | Контракт | Решения | Модули | Связана с |",
+            "|---|---|---|---|---|---|---|"]
     for c in BY_STAGE[stage]:
         meta = re.sub(r"^P[01](\s*\([^)]*\))?,?\s*", "", c["meta"]) or "—"
         mark = "🔴 P0" if c["prio"] == "P0" else ("🟡 P1" if c["prio"] == "P1" else "⚪ —")
-        rows.append("| **{}** {} | {} · {} | {} | {} | {} | {} |".format(
-            c["dot"], c["title"], mark, meta,
+        rows.append("| **{}** {} | {} | {} · {} | {} | {} | {} | {} |".format(
+            c["dot"], c["title"], c["status"], mark, meta,
             ", ".join("C" + x.replace("_", ".") for x in c["C"]) + (" · V" + ", V".join(c["V"]) if c["V"] else "") or "—",
             ", ".join("D" + x for x in c["D"]) or "—",
             ", ".join(f"`{m}`" for m in c["M"]) or "—",
@@ -230,9 +241,10 @@ P(f"""# 🗺️ Карта проекта Joint
 > Живая карта плана работ, решений и документов — для человека. Собрана из графа знаний
 > `graphify-out/graph.json` ({nodes} узлов, {links} связей) скриптом `scripts/project-map.py`.
 > Схемы — Mermaid: их рисуют GitHub, GitLab, IntelliJ IDEA (Markdown-плагин), VS Code, Obsidian.
-> После правок плана: `graphify update .`, затем `python3 scripts/project-map.py`.
+> После каждого задания: [обновить код и документы графа](graph-maintenance.md), затем `python3 scripts/project-map.py`.
 
-**Коротко:** этапы 1–6 сделаны (чаты, роли, TUI) · впереди этапы 7–17 — **{total} карточек**
+**Текущее выполнение:** [реестр карточек](card-status.md), [состояние и границы проверок](agent-state.md).
+Ниже — весь план этапов 7–17: **{total} карточек**, включая уже выполненные
 (🔴 P0: {p0}, 🟡 P1: {p1}) · 25 решений D · 11 контрактов C · 11 инвариантов I · 111 ловушек.
 
 <details>

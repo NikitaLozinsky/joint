@@ -18,9 +18,12 @@ subprojects {
 
     // build-info.properties changes with every commit; tests do not depend on its content, so
     // a new commit (e.g. documents only) does not rerun them. The JARs still get the new values.
-    normalization {
-        runtimeClasspath {
-            ignore("org/milk13/joint/build-info.properties")
+    // Android packages Java resources from its runtime classpath, including the build identity.
+    if (name != "client-android") {
+        normalization {
+            runtimeClasspath {
+                ignore("org/milk13/joint/build-info.properties")
+            }
         }
     }
 

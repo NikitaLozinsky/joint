@@ -26,6 +26,16 @@ lanterna = "3.1.5"
 animalsniffer-plugin = "2.0.1"
 gummy-bears = "0.16.0"
 assertj = "3.27.7"
+okhttp = "5.5.1"
+
+# Android client (versions match the template-probe)
+android-core-ktx = "1.19.1"
+android-lifecycle-runtime-ktx = "2.6.1"
+android-activity-compose = "1.13.0"
+android-compose-bom = "2024.09.00"
+android-junit4 = "4.13.2"
+android-test-junit = "1.3.0"
+android-espresso-core = "3.7.0"
 
 [libraries]
 # Spring Boot (versions come from the BOM below)
@@ -47,6 +57,7 @@ jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-dat
 jmdns = { module = "org.jmdns:jmdns", version.ref = "jmdns" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+okhttp = { module = "com.squareup.okhttp3:okhttp-jvm", version.ref = "okhttp" }
 
 # Testing
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -59,6 +70,22 @@ lanterna = { module = "com.googlecode.lanterna:lanterna", version.ref = "lantern
 
 # Android API 26 (Android 8.0) signature for animal-sniffer
 android-api-signature = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummy-bears" }
+
+# Android client
+android-core-ktx = { module = "androidx.core:core-ktx", version.ref = "android-core-ktx" }
+android-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "android-lifecycle-runtime-ktx" }
+android-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "android-activity-compose" }
+android-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "android-compose-bom" }
+android-compose-ui = { module = "androidx.compose.ui:ui" }
+android-compose-ui-graphics = { module = "androidx.compose.ui:ui-graphics" }
+android-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling" }
+android-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview" }
+android-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
+android-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
+android-compose-material3 = { module = "androidx.compose.material3:material3" }
+android-junit4 = { module = "junit:junit", version.ref = "android-junit4" }
+android-test-junit = { module = "androidx.test.ext:junit", version.ref = "android-test-junit" }
+android-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "android-espresso-core" }
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }

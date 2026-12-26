@@ -18,7 +18,7 @@ import org.milk13.joint.client.core.ConnectionProblem;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.transport.Transport;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.ChatSummary;
@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
-class ChatPermissionTest {
+class ChatPermissionTest extends TransportTestSupport {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
@@ -59,7 +59,7 @@ class ChatPermissionTest {
     @Autowired
     JdbcClient jdbc;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     ServerAddress server;
 

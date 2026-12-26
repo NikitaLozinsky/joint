@@ -50,6 +50,14 @@ public final class ServerProcess {
                 "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false", "--joint.beacon.enabled=false")
                 .redirectErrorStream(true)
                 .start();
+        return awaitStartup(process, dataDir);
+    }
+
+    public boolean running() {
+        return process.isAlive();
+    }
+
+    public static ServerProcess awaitStartup(Process process, Path dataDir) throws IOException, InterruptedException {
         ServerProcess server = new ServerProcess(process, dataDir);
         CountDownLatch started = new CountDownLatch(1);
         Thread reader = new Thread(() -> {
@@ -66,15 +74,21 @@ public final class ServerProcess {
                 }
             } catch (IOException e) {
                 // process ended
+            } finally {
+                started.countDown();
             }
         }, "server-output");
         reader.setDaemon(true);
         reader.start();
-        if (!started.await(60, TimeUnit.SECONDS)) {
+        try {
+            if (started.await(60, TimeUnit.SECONDS) && process.isAlive()
+                    && server.output().contains("Started JointServerApplication")) return server;
+        } catch (InterruptedException e) {
             server.stop();
-            throw new IllegalStateException("Server did not start:\n" + server.output());
+            throw e;
         }
-        return server;
+        server.stop();
+        throw new IllegalStateException("Server did not start:\n" + server.output());
     }
 
     public String output() {

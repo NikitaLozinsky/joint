@@ -12,27 +12,26 @@ client-core       Java 17   shared client logic: Messenger (chats, messages, unr
                             reconnect), JointApi, AuthClient, ChatConnection, discovery,
                             Transport interface (no HTTP/WebSocket implementation)
 client-texts      Java 17   shared English/Russian strings, plural forms, errors        (Android-safe, checked)
-client-jvm        Java 17   for desktop JVMs: Transport on java.net.http + heartbeat,     (Linux, Windows, macOS)
-                            saved settings and session (files)
+client-okhttp     Java 17   Transport on OkHttp 5.5.1; D8 matrix PASS, API 26 checked  (JVM/Android)
+client-jvm        Java 17   ClientTransports factory, saved settings and sessions      (Linux, Windows, macOS)
 client-tui        Java 21   terminal client: full screen on Unix terminals,           (desktop)
                             line mode everywhere (Windows: line mode only)
 client-desktop    Java 21   JavaFX client                                             (desktop: Linux, Windows)
 server            Java 21   Spring Boot server                                        (any JVM)
 packaging/linux             per-user installation (XDG)                               (Linux only)
-client-android    (later)   Android app: Compose UI + Transport (e.g. OkHttp) +       (Android)
-                            session in a Keystore-protected store + client-texts for app strings
+client-android    Java 17   Kotlin/Compose + OkHttp + client-core/client-texts       (Android API 26+)
+                            manual address, login/register, general chat; token in memory
 packaging/windows (later)   e.g. jpackage app image / installer                       (Windows only)
 ```
 
 Rules:
 
-* Shared code (`protocol`, `client-core`, `client-texts`) never depends on a platform: no Spring, JavaFX,
+* Shared code (`protocol`, `client-core`, `client-texts`, `client-okhttp`) never depends on a platform: no Spring, JavaFX,
   `java.net.http`, Android SDK. The build enforces the Java part: `--release 17` plus an
   **Android API 26 signature check** (animal-sniffer with the gummy-bears signature) that runs
   in `check`/`build` and needs no Android SDK. It fails, for example, on `java.net.http.*` or
   `String.isBlank()` (Java 11, missing on Android 8).
-* Platform code implements small interfaces from the shared code (`Transport`), so the
-  protocol and the connection logic exist only once.
+* `client-okhttp` implements the `Transport` interface defined in `client-core`.
 * Packaging is per platform and outside `build` (no side effects in `build`).
 
 ### Why the Transport interface (verified)
@@ -40,9 +39,17 @@ Rules:
 Before this change `client-core` used `java.net.http` directly. The API check reported
 every use of `java.net.http` (HttpClient, HttpRequest, WebSocket, ...) as an undefined
 reference, plus `String.isBlank()` and `String.strip()`: the module could not have run on
-Android, although it compiled with `--release 17`. Now `client-core` uses only `Transport`/`WebSocketChannel`; the JDK
-implementation is in `client-jvm`. An Android implementation needs about 100 lines on top of
-an HTTP/WebSocket library that exists on Android (OkHttp has both and a built-in ping interval).
+Android, although it compiled with `--release 17`. The core now uses only `Transport` and
+`WebSocketChannel`.
+
+### Shared transport (card 8.2)
+
+JavaFX, both TUI modes, Android and server integration tests use `OkHttpTransport` for
+HTTP and WebSocket. JVM clients create one instance per application through
+`ClientTransports.create()`. It survives account changes and reconnects. Exiting the
+client closes active channels, cancels HTTP requests and releases the dispatcher and pool.
+`TransportTestSupport` owns and closes each test’s instances. The JDK implementation and
+the test selector have been removed. See [acceptance](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
 
 ## Building on Windows
 
@@ -67,12 +74,12 @@ the UDP broadcast probe finds both servers. See [the LAN/TLS report](windows-arc
 with automatic reconnect, chat list with unread counters, loaded conversations, delivery
 states. It needs a `Transport`, an address, a user name and a token, and calls a listener on
 its own background thread. The desktop and terminal clients are thin layers over it; an
-Android client would wrap it in a `ViewModel` and show the same states with Compose. It uses
+Android client wraps it in application-level `JointSession` and publishes StateFlow to Compose. It uses
 only what the Android API 26 check allows (`ScheduledExecutorService`, `CompletableFuture`,
-`java.time`). What stays platform-specific, and exists only for desktop JVMs so far
-(`client-jvm`): the `Transport` and where the session token is stored. Desktop and TUI use
-`Messages` from `client-texts`, which loads both dictionaries as UTF-8. Android can reuse it
-for app strings and keep Android resources for system-visible names.
+`java.time`). All clients use `client-okhttp` for network requests. Session storage remains
+platform-specific. JavaFX and TUI use `ClientStore` from `client-jvm`, while Android keeps
+the token in memory. All clients use `Messages` from `client-texts`, which loads both
+dictionaries as UTF-8.
 
 Stage 5 added the roles to the same shared code, and it still passes the API 26 check:
 `Messenger.role()` with a listener call when the role changes, `Messenger.setRole(...)`, and
@@ -82,6 +89,7 @@ client does without rules of its own.
 
 ## The Android template project (found in November 2026, not built in stages 4 and 5)
 
+Historical template configuration, retained for comparison with the unchanged original.
 The template lies outside this repository, in `~/IdeaProjects/jointandroid`: one module
 `app`, Kotlin with Jetpack Compose, one screen "Hello Android", no network code.
 
@@ -98,11 +106,23 @@ The template lies outside this repository, in `~/IdeaProjects/jointandroid`: one
 
 Not done in stage 4, and why: building the template or an Android module was not attempted,
 because the developer's machine had about 1 GB of free memory and a full swap during the
-session, while the Android Gradle Plugin and an emulator need several gigabytes. Nothing here
-is verified by a build; the table is what the files say. The template directory was not changed.
+session, while the Android Gradle Plugin and an emulator need several gigabytes. At that historical point, nothing in the table
+was verified by a build; the later original-template FAIL and integrated-client results are below. The template directory was not changed.
 Stage 5 (roles) did not touch Android either.
 
 ## Adding Android to the same build
+
+### Physical Android preparation, 2026-12-05
+
+A Samsung A50 running Android 11 (API 30) is available through authorized USB ADB.
+scrcpy 5.0.1 mirrors it successfully; sending HOME and inspecting the Android UI hierarchy
+confirmed control. No Android MCP is needed for this setup. The separate template remains
+unchanged: it displays `Hello Android`, has no Joint networking, and its minSdk 33 excludes
+this phone. Building a template does not verify Android chat or direct LAN connectivity.
+See [card 8.3 evidence and build results](../CARD8_3_ANDROID_DEVICE_CHECK_2026-12-05.md).
+The unchanged template build failed in `checkDebugAarMetadata`: AndroidX core/core-ktx
+1.19.1 require compileSdk 37 while the template selects 36.1. This failure is separate
+from the minimum-SDK installation restriction and the missing Joint client implementation.
 
 ### Tool versions (checked in November 2026, official Android tables)
 
@@ -132,34 +152,18 @@ needed. Raise AGP once IntelliJ supports newer versions.
 
 ### Keeping the normal build independent of the Android SDK
 
-An Android module needs the Android SDK to configure. So that `./gradlew build` keeps working
-on machines and CI runners without it, include the module only when an SDK is configured.
-Planned `settings.gradle.kts` addition (not added yet, because the Android language decision,
-Kotlin or Java, is still open):
+`settings.gradle.kts` now loads `local.properties` with `java.util.Properties`, or uses
+`ANDROID_HOME`, and includes `client-android` only when the configured SDK directory exists.
+Google Maven is restricted to Android-related groups; Android version-catalog keys are separate.
+A clean copy without SDK and `local.properties` passed JVM `build` in 6m23s (I9).
+The original standalone template remains unchanged.
 
-```kotlin
-// Android client: only when an Android SDK is available (local.properties sdk.dir or ANDROID_HOME).
-val androidSdkConfigured = providers.environmentVariable("ANDROID_HOME").isPresent
-        || file("local.properties").let { it.exists() && it.readText().contains("sdk.dir") }
-if (androidSdkConfigured && file("client-android").isDirectory) {
-    include("client-android")
-}
-```
+### Android compatibility and remaining risks
 
-Plus `google()` in `pluginManagement` and `dependencyResolutionManagement` repositories, and
-the AGP plugin version declared only in the Android module, so that machines without the
-module never download it. The Android module uses `client-core` for client state and
-`client-texts` for translations. Android supplies its own implementation of `Transport`.
-
-### Open Android risks (to check with the emulator first)
-
-1. **Records and Jackson (risk, not verified):** with `minSdk` below 34, Android's D8 compiler
-   rewrites Java records into ordinary classes. Jackson 2.21 recognizes records only through
-   `Class.isRecord()` (checked in its bytecode), so it would treat the protocol records as
-   plain classes and could fail to deserialize them. Options: (a) `minSdk 34` (Android 14;
-   the developer's phone has Android 15+), or (b) add `@JsonProperty` to the record
-   components so Jackson does not depend on record detection. Decide together with `minSdk`;
-   the first emulator test (deserialize every protocol message) shows whether it is needed.
+1. **Records and Jackson:** the integrated module uses minSdk 26. All 24 shared golden JSON
+   samples passed DTO-content checks and round-trip on physical ART API 30, including records
+   desugaring with explicit D7 annotations. API 26 emulator execution remains SKIP; the API 26
+   signature check alone does not replace this runtime test.
 2. **mDNS on Android:** JmDNS works, but the app must hold a `WifiManager.MulticastLock` and
    the permission `CHANGE_WIFI_MULTICAST_STATE`. Alternative: Android's own `NsdManager`.
 3. **Cleartext traffic:** Android blocks `http://`/`ws://` by default; until TLS exists, the app
@@ -170,3 +174,30 @@ module never download it. The Android module uses `client-core` for client state
 An emulator test (`connectedCheck`) that: registers through `AuthClient`, opens a
 `ChatConnection` with the Android `Transport`, receives the history and sends one message;
 and decodes every protocol message type with `JsonCodec` (risk 1).
+
+## Shared OkHttp module: card 8.1 result, 2026-12-05
+
+`client-okhttp` now implements `Transport` on Java 17 with OkHttp 5.5.1 and passes
+its own Android API 26 signature check. It supports an optional SocketFactory and DNS
+function for a future Android-selected Network, blocks until WebSocket open/failure and
+closes its channels, dispatcher and pool. Proxy is explicitly disabled by default.
+The D8 JVM matrix passed: contract JDK 11/11, OkHttp 12/12; ChatConnection 7+7;
+OkHttp server integration 65/65, TUI 11/11, GUI 10/10 and LAN simulation 14/14.
+At the time of 8.1, JVM clients still used JDK by default. Independent review accepted the corrected transport; final
+broad regression after the corrections is recorded separately. Android module
+integration and physical acceptance are documented in the following report, separately from this JVM result.
+[Card 8.1 evidence](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+
+## Integrated Android spike: cards 8.4–8.5, 2026-12-05
+
+`client-android` is integrated (`f5d96bb`, `0b5a9e8`): Kotlin/Compose, Java 17, compileSdk 37,
+targetSdk 36, minSdk 26; real core/texts/OkHttp modules. Manual address → register/login →
+general chat/history/reconnect is implemented. Five JVM tests and two physical A50/API 30
+instrumentation tests (all 24 golden samples and RU/EN UTF-8) passed.
+Two-way phone↔real PC TUI messaging passed over an explicit ADB USB tunnel, with exactly one
+SQLite row for each message. Rotation retains session/history; language changes live and
+persists across process restart. The token stays in process memory; process death needs login.
+Direct phone↔PC Wi-Fi failed with No route to host; no network rules were changed. USB is not
+LAN acceptance. HTTP/WS is a marked test mode; Android TLS/pinning, saved sessions/Keystore,
+other chats/groups, boards, discovery, notifications and route profiles remain unfinished.
+[Full evidence and commands](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).

@@ -10,7 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -31,7 +32,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @Import(SlowReceiverTest.SmallSendBuffer.class)
 @DirtiesContext
-class SlowReceiverTest {
+class SlowReceiverTest extends TransportTestSupport {
 
     private static final int MESSAGES = 40;
     /** Without the problem, 40 messages arrive in well under a second on localhost. */
@@ -60,7 +61,7 @@ class SlowReceiverTest {
     @Test
     @SuppressWarnings("try") // the stalled client only has to be connected; it is never used
     void stalledClientDoesNotDelayTheOthers() throws Exception {
-        JdkTransport transport = new JdkTransport();
+        Transport transport = newTransport();
         ServerAddress server = new ServerAddress("test", "localhost", port);
         TestUser aliceUser = TestUser.register(transport, server, "alice");
         TestUser bobUser = TestUser.register(transport, server, "bob");
@@ -91,7 +92,7 @@ class SlowReceiverTest {
 
     @Test
     void clientThatFallsTooFarBehindIsDisconnected() throws Exception {
-        JdkTransport transport = new JdkTransport();
+        Transport transport = newTransport();
         ServerAddress server = new ServerAddress("test", "localhost", port);
         TestUser aliceUser = TestUser.register(transport, server, "alice2");
         TestUser stalledUser = TestUser.register(transport, server, "stalled2");

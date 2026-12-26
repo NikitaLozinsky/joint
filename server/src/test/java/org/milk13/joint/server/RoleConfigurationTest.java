@@ -11,7 +11,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
@@ -24,12 +25,12 @@ import org.springframework.context.ConfigurableApplicationContext;
  * lets them in, and roles that are still there after a restart.
  */
 @Tag("integration")
-class RoleConfigurationTest {
+class RoleConfigurationTest extends TransportTestSupport {
 
     @TempDir
     Path dataDir;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     @Test
     void newUsersAreGuestsWhenTheServerIsConfiguredSoAndRolesSurviveARestart() throws Exception {

@@ -3,6 +3,10 @@ package org.milk13.joint.client.desktop;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
+import static org.milk13.joint.client.desktop.FxHarness.close;
+import static org.milk13.joint.client.desktop.FxHarness.onFx;
+import static org.milk13.joint.client.desktop.FxHarness.open;
+import static org.milk13.joint.client.desktop.FxHarness.quiet;
 
 import java.awt.image.BufferedImage;
 import java.nio.file.Files;
@@ -12,11 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import javafx.application.Platform;
 import javafx.scene.Node;
@@ -30,10 +32,10 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.control.skin.VirtualFlow;
 import javafx.scene.image.ImageView;
-import javafx.scene.input.MouseButton;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.image.PixelReader;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.stage.Stage;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.AfterAll;
@@ -49,8 +51,11 @@ import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.desktop.chat.ChatView;
+import org.milk13.joint.client.desktop.chat.UserSheet;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ServerProcess;
 import org.milk13.joint.client.jvm.TickingClock;
 import org.milk13.joint.protocol.BuildInfo;
@@ -71,7 +76,7 @@ import org.milk13.joint.protocol.message.ErrorPayload;
  * ({@code -Pjoint.gui.display}). Only runs with {@code JOINT_GUI_TEST=1}, which the guiTest task sets.
  */
 @EnabledIfEnvironmentVariable(named = "JOINT_GUI_TEST", matches = "1")
-class DesktopUiTest {
+class DesktopUiTest extends TransportTestSupport {
 
     private static final Duration WAIT = Duration.ofSeconds(30);
 
@@ -92,10 +97,7 @@ class DesktopUiTest {
         Locale.setDefault(Locale.ENGLISH);
         screenshots = Path.of(System.getProperty("joint.screenshotDir", "build/reports/gui-screenshots"));
         Files.createDirectories(screenshots);
-        CompletableFuture<Void> started = new CompletableFuture<>();
-        Platform.startup(() -> started.complete(null));
-        started.get(30, TimeUnit.SECONDS);
-        Platform.setImplicitExit(false);
+        FxHarness.start();
     }
 
     @AfterAll
@@ -235,6 +237,10 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "online", () -> statusText(app).equals("online"));
+            assertThat(onFx(() -> ((javafx.scene.layout.FlowPane) node(app, "navigation")).getOrientation()))
+                    .isEqualTo(javafx.geometry.Orientation.VERTICAL);
+            assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Chats");
+            assertThat(onFx(() -> button(app, "navBoards").isVisible())).isFalse();
             assertThat(store.lastAccount()).as("the account is saved").isPresent();
             assertThat(Files.readString(configDir.resolve("accounts.json"))).doesNotContain("password-1");
             assertThat(onFx(() -> label(app, "nothingSelected").isVisible())).isTrue();
@@ -242,7 +248,7 @@ class DesktopUiTest {
 
             // 3. The general chat, with a second user (the client library, as the TUI uses it).
             ServerAddress address = new ServerAddress("test", "localhost", port);
-            JdkTransport transport = new JdkTransport();
+            Transport transport = newTransport();
             String otherToken = new AuthClient(transport, address).register("other-user", "password-1").token();
             JointApi otherApi = new JointApi(transport, address, otherToken);
             long general = otherApi.chats().get(0).id();
@@ -338,6 +344,7 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "Russian texts", () -> text(app, "chatFilter").getPromptText().equals("Поиск по чатам"));
+            assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Чаты");
             assertThat(statusText(app)).isEqualTo("в сети");
             assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("личный чат");
             assertThat(store.settings().language()).isEqualTo("ru");
@@ -379,6 +386,7 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "English again", () -> statusText(app).equals("online"));
+            assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Chats");
 
             // 7. The server stops: the client says so and offers to reconnect.
             onFx(() -> {
@@ -404,6 +412,10 @@ class DesktopUiTest {
             waitUntil(app, "online again", () -> statusText(app).equals("online"));
             send(app, "Back after the restart");
             waitUntil(app, "message after restart shown", () -> shownTexts(app).contains("Back after the restart"));
+            // Appearance includes the pending line; count after the server acknowledgement replaces it.
+            waitUntil(app, "message after restart delivered", () -> messageList(app).getItems().stream()
+                    .filter(row -> !row.isEarlierLink() && row.line().text().equals("Back after the restart"))
+                    .map(row -> row.line().delivery()).toList().equals(List.of(Messenger.Delivery.DELIVERED)));
             assertThat(onFx(() -> shownTexts(app).size())).as("no duplicated history").isEqualTo(messagesBefore + 1);
             assertThat(onFx(() -> node(app, "banner").getParent().isVisible())).as("banner hidden when online").isFalse();
 
@@ -413,7 +425,28 @@ class DesktopUiTest {
                 return null;
             });
             waitUntil(app, "only the conversation", () -> !chatList(app).getParent().isVisible() && button(app, "back").isVisible());
+            assertThat(onFx(() -> ((javafx.scene.layout.FlowPane) node(app, "navigation")).getOrientation()))
+                    .isEqualTo(javafx.geometry.Orientation.HORIZONTAL);
+            assertThat(onFx(() -> ((javafx.scene.layout.BorderPane) node(app, "navigation").getParent()).getBottom()))
+                    .isEqualTo(onFx(() -> node(app, "navigation")));
             screenshot(app, "10-narrow-conversation");
+            onFx(() -> {
+                text(app, "messageInput").setText("keep this draft");
+                button(app, "navChats").fire();
+                return null;
+            });
+            waitUntil(app, "navigation returns to the list", () -> chatList(app).getParent().isVisible());
+            onFx(() -> {
+                chatList(app).getSelectionModel().clearSelection();
+                chatList(app).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(app, "navigation kept the chat draft", () -> !chatList(app).getParent().isVisible()
+                    && text(app, "messageInput").getText().equals("keep this draft"));
+            onFx(() -> {
+                text(app, "messageInput").clear();
+                return null;
+            });
             onFx(() -> {
                 button(app, "back").fire();
                 return null;
@@ -469,7 +502,7 @@ class DesktopUiTest {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, roleData);
         ServerAddress address = new ServerAddress("test", "localhost", port);
-        JdkTransport transport = new JdkTransport();
+        Transport transport = newTransport();
         // The first user of a server owns it. Here the owner acts through the client library,
         // and the window belongs to a user who registers later.
         String bossToken = new AuthClient(transport, address).register("boss", "password-1").token();
@@ -585,7 +618,7 @@ class DesktopUiTest {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, scrollData);
         ServerAddress address = new ServerAddress("test", "localhost", port);
-        JdkTransport transport = new JdkTransport();
+        Transport transport = newTransport();
         String chatterToken = new AuthClient(transport, address).register("chatter", "password-1").token();
         JointApi chatter = new JointApi(transport, address, chatterToken);
         long general = chatter.chats().get(0).id();
@@ -725,7 +758,7 @@ class DesktopUiTest {
         int port = ServerProcess.freePort();
         ServerProcess server = ServerProcess.start(port, accountsData);
         ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
-        JdkTransport transport = new JdkTransport();
+        Transport transport = newTransport();
         // Two accounts on one server, saved by earlier logins on this computer (bob the latest).
         ClientStore store = quiet(new ClientStore(accountsConfig, new TickingClock()));
         var alice = new AuthClient(transport, address).register("alice", "password-1");
@@ -928,12 +961,12 @@ class DesktopUiTest {
     // --- helpers ----------------------------------------------------------------------------
 
     @SuppressWarnings("unchecked")
-    private static ListView<MainView.Row> messageList(JointDesktopApp app) {
-        return (ListView<MainView.Row>) node(app, "messages");
+    private static ListView<ChatView.Row> messageList(JointDesktopApp app) {
+        return (ListView<ChatView.Row>) node(app, "messages");
     }
 
     private static VirtualFlow<?> messageFlow(JointDesktopApp app) {
-        ListView<MainView.Row> list = messageList(app);
+        ListView<ChatView.Row> list = messageList(app);
         return list == null ? null : (VirtualFlow<?>) list.lookup(".virtual-flow");
     }
 
@@ -956,7 +989,7 @@ class DesktopUiTest {
         if (first == null) {
             return null;
         }
-        List<MainView.Row> items = messageList(app).getItems();
+        List<ChatView.Row> items = messageList(app).getItems();
         for (int i = first.getIndex(); i < items.size(); i++) {
             if (!items.get(i).isEarlierLink()) {
                 return items.get(i).line().text();
@@ -975,7 +1008,7 @@ class DesktopUiTest {
         }
         for (int i = first.getIndex(); i <= last.getIndex(); i++) {
             IndexedCell<?> cell = flow.getVisibleCell(i);
-            if (cell != null && cell.getItem() instanceof MainView.Row row && !row.isEarlierLink()
+            if (cell != null && cell.getItem() instanceof ChatView.Row row && !row.isEarlierLink()
                     && row.line().text().equals(text)) {
                 return cell.getLayoutY();
             }
@@ -985,7 +1018,7 @@ class DesktopUiTest {
 
     /** Whether a message is shown once, confirmed by the server (it has its id). */
     private static boolean delivered(JointDesktopApp app, String text) {
-        List<MainView.Row> rows = messageList(app).getItems().stream()
+        List<ChatView.Row> rows = messageList(app).getItems().stream()
                 .filter(row -> !row.isEarlierLink() && row.line().text().equals(text)).toList();
         return rows.size() == 1 && rows.get(0).line().messageId() != null
                 && rows.get(0).line().delivery() == Messenger.Delivery.DELIVERED;
@@ -1085,24 +1118,6 @@ class DesktopUiTest {
         }
     }
 
-    private static Stage open(JointDesktopApp app) throws Exception {
-        return onFx(() -> {
-            Stage window = new Stage();
-            app.start(window);
-            return window;
-        });
-    }
-
-    private static void close(JointDesktopApp app, Stage stage) throws Exception {
-        onFx(() -> {
-            if (stage.isShowing()) {
-                stage.close();
-                app.stop();
-            }
-            return null;
-        });
-    }
-
     private static Node node(JointDesktopApp app, String id) {
         return app.scene().lookup("#" + id);
     }
@@ -1166,7 +1181,7 @@ class DesktopUiTest {
     }
 
     /** Waits until the server refuses a token (it was revoked in the background). */
-    private static void waitUntilRefused(JdkTransport transport, ServerAddress address, String token) throws Exception {
+    private static void waitUntilRefused(Transport transport, ServerAddress address, String token) throws Exception {
         long deadline = System.nanoTime() + WAIT.toNanos();
         while (true) {
             try {
@@ -1211,7 +1226,7 @@ class DesktopUiTest {
     /** The texts of the messages in the open conversation, in the order they are shown. */
     @SuppressWarnings("unchecked")
     private static List<String> shownTexts(JointDesktopApp app) {
-        ListView<MainView.Row> list = (ListView<MainView.Row>) node(app, "messages");
+        ListView<ChatView.Row> list = (ListView<ChatView.Row>) node(app, "messages");
         return list == null ? List.of() : list.getItems().stream().filter(row -> !row.isEarlierLink())
                 .map(row -> row.line().text()).toList();
     }
@@ -1247,44 +1262,8 @@ class DesktopUiTest {
         }
     }
 
-    /** Runs code on the JavaFX application thread and returns its result. */
-    private static <T> T onFx(Callable<T> code) throws Exception {
-        if (Platform.isFxApplicationThread()) {
-            return code.call(); // already there (a helper used inside a waitUntil condition)
-        }
-        CompletableFuture<T> result = new CompletableFuture<>();
-        Platform.runLater(() -> {
-            try {
-                result.complete(code.call());
-            } catch (Throwable t) {
-                result.completeExceptionally(t);
-            }
-        });
-        try {
-            return result.get(WAIT.toSeconds(), TimeUnit.SECONDS);
-        } catch (TimeoutException e) {
-            // The JavaFX thread is busy or blocked: show where, the timeout alone says nothing.
-            Thread.getAllStackTraces().forEach((thread, stack) -> {
-                if (thread.getName().contains("JavaFX Application Thread") || thread.getName().startsWith("joint-")) {
-                    System.err.println("--- " + thread.getName() + " (" + thread.getState() + ")");
-                    for (StackTraceElement frame : stack) {
-                        System.err.println("    at " + frame);
-                    }
-                }
-            });
-            throw e;
-        }
-    }
-
-    /** Transitions off (U9), unless the run asked for them: {@code -Pjoint.gui.motion}. */
-    private static ClientStore quiet(ClientStore store) {
-        if (!Boolean.getBoolean("joint.gui.motion")) {
-            store.saveSettings(store.settings().withLessMotion(true));
-        }
-        return store;
-    }
-
     private static void screenshot(JointDesktopApp app, String name) throws Exception {
+        afterPulses(app, 2); // virtualized cells settle after language changes and narrow-window navigation
         WritableImage image = onFx(() -> app.scene().snapshot(null));
         int width = (int) image.getWidth();
         int height = (int) image.getHeight();

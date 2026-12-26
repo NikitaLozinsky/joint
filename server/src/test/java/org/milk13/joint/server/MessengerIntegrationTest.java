@@ -30,7 +30,7 @@ import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.core.transport.WebSocketChannel;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -52,7 +52,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @Tag("integration")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 @DirtiesContext
-class MessengerIntegrationTest {
+class MessengerIntegrationTest extends TransportTestSupport {
 
     private static final Duration WAIT = Duration.ofSeconds(10);
 
@@ -67,7 +67,7 @@ class MessengerIntegrationTest {
     @LocalServerPort
     int port;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
     final List<Messenger> opened = new CopyOnWriteArrayList<>();
 
     ServerAddress server;
@@ -247,7 +247,9 @@ class MessengerIntegrationTest {
         await("bob is offline", () -> bob.state() == State.OFFLINE);
         assertThat(bob.problem().problem()).isEqualTo(ConnectionProblem.CONNECTION_LOST);
         bob.send(dialog, "written while offline");
-        await("marked as failed", () -> lines(bob, dialog).stream().anyMatch(line -> line.delivery() == Delivery.FAILED));
+        bob.send(dialog, "second offline message");
+        await("both marked as failed", () -> lines(bob, dialog).stream()
+                .filter(line -> line.delivery() == Delivery.FAILED).count() == 2);
         Line failed = lines(bob, dialog).get(lines(bob, dialog).size() - 1);
         assertThat(failed.failureCode()).isEqualTo(Messenger.FAILURE_OFFLINE);
         // Alice keeps writing, also in a chat bob has never opened.
@@ -264,18 +266,17 @@ class MessengerIntegrationTest {
         // The network is back: bob reconnects on his own and gets everything exactly once.
         bobNetwork.comeBack();
         await("bob is online again", () -> bob.state() == State.ONLINE);
-        await("bob caught up", () -> deliveredTexts(bob, dialog).size() == 4);
+        await("bob caught up and offline messages delivered", () -> deliveredTexts(bob, dialog).size() == 6);
         assertThat(deliveredTexts(bob, dialog)).containsExactly("before the outage", "during the outage 1",
-                "during the outage 2", "during the outage 3");
+                "during the outage 2", "during the outage 3", "written while offline", "second offline message");
         await("the open dialog is read", () -> bob.chat(dialog).orElseThrow().unreadCount() == 0);
         assertThat(bob.chat(general).orElseThrow().unreadCount()).as("the other chat has an unread message").isEqualTo(1);
         assertThat(bob.chat(general).orElseThrow().lastMessage().text()).isEqualTo("news for everyone");
 
-        // The failed message is still there and can be sent now.
-        bob.retry(failed.localId());
-        await("retried message delivered", () -> deliveredTexts(alice, dialog).contains("written while offline"));
+        // No manual retry is needed; the original creation order is preserved.
+        await("retried messages delivered", () -> deliveredTexts(alice, dialog).contains("second offline message"));
         await("no pending lines left", () -> lines(bob, dialog).stream().allMatch(line -> line.delivery() == Delivery.DELIVERED));
-        assertThat(deliveredTexts(bob, dialog)).endsWith("during the outage 3", "written while offline");
+        assertThat(deliveredTexts(bob, dialog)).endsWith("written while offline", "second offline message");
     }
 
     @Test
@@ -298,12 +299,8 @@ class MessengerIntegrationTest {
             network.goDown();
             await("send failed after the connection dropped",
                     () -> lines(sender, group).stream().anyMatch(line -> line.delivery() == Delivery.FAILED));
-            Line failed = lines(sender, group).stream().filter(line -> line.delivery() == Delivery.FAILED)
-                    .findFirst().orElseThrow();
-
             network.comeBack();
             await("sender reconnected", () -> sender.state() == State.ONLINE);
-            sender.retry(failed.localId());
             await("retry confirmed with one delivered line",
                     () -> lines(sender, group).size() == 1 && lines(sender, group).get(0).delivery() == Delivery.DELIVERED);
             assertThat(lines(sender, group).get(0).messageId()).isEqualTo(original.messageId());
@@ -390,6 +387,9 @@ class MessengerIntegrationTest {
         await("administrator after reconnecting",
                 () -> messenger.state() == State.ONLINE && Roles.ADMIN.equals(messenger.role()));
         assertThat(rolesSeen).containsExactly(Roles.MEMBER, Roles.GUEST, Roles.ADMIN);
+        messenger.users("").get(5, TimeUnit.SECONDS); // wait for reconnect work before checking the refusal
+        assertThat(lines(messenger, general)).contains(refused);
+        assertThat(deliveredTexts(messenger, general)).doesNotContain("may I write here?");
         messenger.retry(refused.localId());
         await("the refused message is sent now", () -> deliveredTexts(messenger, general).contains("may I write here?"));
 

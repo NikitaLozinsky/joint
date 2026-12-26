@@ -1,6 +1,6 @@
 # Roadmap: next stages towards the thesis
 
-For the verified snapshot and unfinished card dependencies (8.1 → stage 11 → 17.3),
+For the verified snapshot and unfinished card dependencies (8.2 / stage 11 → 17.3; D8 passed in 8.1),
 see [the agent handoff](agent-state.md). The physical LAN/TLS stand does not close them.
 
 External CA/keystore configuration now supports opt-in HTTPS/WSS and discovery metadata;
@@ -26,7 +26,7 @@ or a measurement, not a description.
 | Executable JAR and first-run wizard; Docker image | JAR: done. Wizard and image: missing |
 | TLS | external CA/keystore HTTPS/WSS supported; automatic setup, fingerprint trust and downgrade protection missing |
 | Task board: columns, cards, moving, scrum and waterfall templates | missing |
-| Android client: chat, groups, board, notifications | missing (a template project exists outside this repository) |
+| Android client: chat, groups, board, notifications | General-chat spike integrated and physical API 30 USB-tested (8.4–8.5); other chats/groups, boards, notifications and saved sessions remain |
 | Git on the desktop: send a branch to a chat, fetch it into a folder | missing |
 
 ## Next stages, in order
@@ -36,7 +36,11 @@ The detailed plan is `docs/plan/` (stages 7-17). Done from it: card 7.1, automat
 The discovery implementation (17.1) and live search screens (17.2) are complete. Card 17.6
 now has 60 namespace measurements for the available discovery methods and physical two-host
 WFP/CRL evidence ([report](network-scenarios.md)); invitations remain SKIP until 17.4. The board route needs
-desktop navigation (9.2/9.4) before 10.1–10.3. Address following (17.3) waits for TLS (11.2).
+screen states (9.4) before 10.1–10.3; navigation 9.2 is implemented. Address following (17.3) waits for TLS (11.2).
+
+Card 9.2 splits the desktop into `shell`, `chat`, `people` and `settings`; navigation stays
+on the left in a wide window and moves below the content in a narrow one. See the
+[card register](card-status.md) and [9.2 report](../CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md).
 
 ### 1. Task boards (server, desktop, terminal)
 
@@ -58,16 +62,18 @@ desktop navigation (9.2/9.4) before 10.1–10.3. Address following (17.3) waits 
 
 ### 2. Android client in this repository
 
-See `platforms.md` for the versions that were found in the template project and what has to
-be checked first. The shared part is ready: `Messenger`, `JointApi` and the protocol records
-pass the Android API 26 check. To do: module `client-android` (included only when an Android
-SDK is configured), a `Transport` on OkHttp, the session token in a store protected by the
-Android Keystore, Compose screens for the same states the desktop client shows, app strings
-from `client-texts`, and a network security configuration that allows unencrypted
-traffic to local addresses for the default HTTP test mode until Android TLS trust is implemented.
-**Verifiable result:** `assembleDebug` builds; an emulator test (`connectedCheck`) logs in
-against a server on the host (10.0.2.2, not `localhost`), reads the history, sends a message
-and decodes every protocol message (the records/Jackson risk).
+Cards 8.4–8.5 now provide `client-android` in the root build when an SDK exists:
+Kotlin/Compose, shared Messenger/AuthClient/JointApi, OkHttp and UTF-8 client-texts; minSdk 26.
+The unchanged original template remains separate. Physical A50/API 30 passed two
+instrumentation tests covering all 24 golden JSON samples and RU/EN, and two-way general chat
+with a real PC TUI over explicit USB forwarding. Five unit tests and a clean no-SDK JVM build
+passed. Rotation retains the session; language changes live and persists.
+
+Next Android work: encrypted saved token (current token is memory-only), other chats/groups,
+boards, discovery, notifications, TLS and explicit network selection. Direct Wi-Fi returned
+No route to host; USB does not demonstrate LAN or operation without internet. API 26 emulator
+and Android TLS remain untested. [8.4–8.5 evidence](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md),
+[platform limits](platforms.md). Stage 8 still requires JVM transition 8.2.
 
 ### 3. TLS (transport encryption)
 
@@ -141,9 +147,18 @@ Automate the experiments from the plan: deployment time from scratch, clients pe
 * Terminal client: task boards (with the boards of stage 1 above), mouse support, profiles of
   several accounts to choose from on the login screen.
 * Files in chats; search in the history; comments on cards.
-* Automatic retry after a reconnect (card 7.4b) builds on the message ids introduced in card 7.4.
+* Card 7.4b is implemented: after connecting, offline failures younger than ten minutes are retried in creation order per chat with the original ids. Pending messages are kept in memory for the current session; a persistent offline queue is still future work.
 * End-to-end encryption of direct chats (X25519 + AES-GCM, fingerprints shown to the users);
   threat model first. Not to be confused with TLS.
 * CRDT for the task board when clients may edit without the server (card order and fields).
 * Installers with a bundled runtime (`jpackage`) for Linux and Windows; PostgreSQL only if a
   measured need appears.
+
+## Card 8.1 transport prerequisite: D8 PASS
+
+The shared client-okhttp module and dual transport contract are implemented. D8 JVM
+acceptance passed; independent review accepted the fixes for empty close and close/start race.
+The final broad regression after those fixes is recorded separately. Production
+desktop/TUI still use JDK by default; card 8.2 is the next transport change. Android 8.4/8.5
+was integrated after this JVM result; its acceptance is documented separately. Stage 11 remains open.
+[8.1 matrix and boundaries](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).

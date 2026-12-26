@@ -1,4 +1,4 @@
-package org.milk13.joint.client.desktop;
+package org.milk13.joint.client.desktop.settings;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -9,11 +9,14 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.milk13.joint.client.desktop.StartScreen;
+import org.milk13.joint.client.desktop.Ui;
+import org.milk13.joint.client.desktop.shell.MainView;
 
 /** The settings, shown over the main window: language, theme, the account and "Switch account", "Log out". */
-final class SettingsSheet extends VBox {
+public final class SettingsSheet extends VBox {
 
-    SettingsSheet(MainView main) {
+    public SettingsSheet(MainView main) {
         Ui ui = main.ui();
         setId("settingsSheet");
         getStyleClass().add("overlay-sheet");

@@ -13,7 +13,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,7 +30,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 // Close the server after this class, so that the SQLite files can be deleted (needed on Windows).
 @DirtiesContext
-class AuthApiTest {
+class AuthApiTest extends TransportTestSupport {
 
     @TempDir
     static Path dataDir;
@@ -45,7 +46,7 @@ class AuthApiTest {
     @Autowired
     JdbcClient jdbc;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     AuthClient client;
 

@@ -18,7 +18,8 @@ import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
@@ -36,12 +37,12 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
  * the update exists. The user who registered first becomes the owner of the server.
  */
 @Tag("integration")
-class MigrationTest {
+class MigrationTest extends TransportTestSupport {
 
     @TempDir
     Path dataDir;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     @Test
     void databaseOfThePreviousVersionIsUpdatedWithoutLosingData() throws Exception {

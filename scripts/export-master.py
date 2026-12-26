@@ -6,12 +6,12 @@ import subprocess
 from pathlib import Path
 import tomllib
 
-MODULES = {"protocol", "client-core", "client-texts", "client-jvm", "server", "client-tui", "client-desktop"}
+MODULES = {"client-android", "protocol", "client-core", "client-texts", "client-okhttp", "client-jvm", "server", "client-tui", "client-desktop"}
 ROOT_FILES = {".editorconfig", ".gitattributes", ".gitignore", "README.md", "LICENSE", "build.gradle.kts", "settings.gradle.kts", "gradlew", "gradlew.bat"}
 
 def product_file(path):
     parts = Path(path).parts
-    return (path in ROOT_FILES or path == ".github/workflows/build.yml"
+    return (path == "client-android/proguard-rules.pro" or path in ROOT_FILES or path == ".github/workflows/build.yml"
             or path in {"branding/joint-icon-256.png", "branding/joint-logo-512.png"}
             or path.startswith(("gradle/", "packaging/linux/"))
             or (parts[0] in MODULES and (len(parts) == 2 and parts[1] == "build.gradle.kts"
@@ -26,13 +26,17 @@ def gradle_product(path, text):
         start = text.index('        tasks.withType<Test>().configureEach')
         end = text.index('\n    }\n}', start)
         text = text[:start] + text[end:]
+    elif path == "client-android/build.gradle.kts":
+        start = text.index('    sourceSets {')
+        text = text[:start] + text[text.index('\n}', start):]
+        text = re.sub(r'^.*(?:testInstrumentationRunner|androidTestImplementation|ui.test.manifest).*\n', '', text, flags=re.M)
     elif path == "client-core/build.gradle.kts":
         text = text[:text.index('// Network check: real mDNS')]
     elif path in {"client-tui/build.gradle.kts", "client-desktop/build.gradle.kts"}:
         text = text[:text.index('// The server JAR, for the')]
     elif path == "server/build.gradle.kts":
         text = text[:text.index('// ProtocolDocTest compares')]
-    text = re.sub(r'^.*(?:testImplementation|testRuntimeOnly)\(.*\n', '', text, flags=re.M)
+    text = re.sub(r'^.*(?:testImplementation|testFixturesImplementation|testRuntimeOnly)\(.*\n', '', text, flags=re.M)
     text = text.replace('    // Test helpers shared with other modules\' tests (ServerProcess).\n    `java-test-fixtures`\n', '')
     text = text.replace('    // The integration tests talk to the server through the real client library.\n', '')
     text = text.replace('    // Shows JmDNS warnings in the test output (see src/test/resources/simplelogger.properties).\n', '')

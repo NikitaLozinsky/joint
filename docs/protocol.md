@@ -467,7 +467,11 @@ reconnects automatically after 1, 2, 5, 10, then every 30 seconds, always to the
 
 **Delivery.** A client shows its own message as "sending" until the `ack` arrives. If the
 server answers `error`, or the connection ends before the `ack`, the message is "not sent" and
-the user decides whether to send it again. The client retries with the same envelope `id`.
+after a successful connection `Messenger` automatically retries failures caused by lost or
+absent connectivity (`offline`) that are younger than ten minutes. It sends them in creation
+order within each chat, using the same envelope `id`. Messages rejected by the server and
+messages at least ten minutes old remain failed until the user retries or removes them.
+The pending messages live only in the current client session; closing the client discards them.
 
 For each author, the server records `chat.message` envelope ids of 1–64 Java characters.
 Retrying an id in the same chat returns the original stored message and `ack` to the
@@ -479,8 +483,9 @@ Servers prior to this change can still store a retry twice.
 ### 3.4 Connection health and closing
 
 * **Heartbeat:** clients send a WebSocket ping (control frame, not a JSON message) every
-  15 s; the server answers with a pong automatically. If no pong arrives within 10 s, the
-  client treats the connection as dead and reports it. This detects connections that die
+  15 s. The server answers with a pong automatically. If the previous ping is still
+  unanswered at the next interval, OkHttp reports a heartbeat timeout. A silent loss
+  typically takes 15–30 s to detect. This detects connections that die
   without any packet (pulled cable, Wi-Fi gone), which TCP alone notices only after minutes.
 * The server also pings each authenticated client every 30 s. After sending the first
   unanswered ping it allows 60 s for a pong, then closes with status 1011. Text messages,

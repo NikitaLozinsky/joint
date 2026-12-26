@@ -40,6 +40,7 @@ val serverJar = configurations.create("serverJar") {
 }
 
 dependencies {
+    testImplementation(libs.jackson.databind)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.assertj.core)
@@ -49,6 +50,9 @@ dependencies {
     testRuntimeOnly(libs.openjfx.monocle)
     serverJar(project(path = ":server", configuration = "bootArchives"))
 }
+
+val headlessFx = listOf("-Dglass.platform=Monocle", "-Dmonocle.platform=Headless", "-Dprism.order=sw",
+    "-Djava.awt.headless=true")
 
 // End-to-end UI test (DesktopUiTest): real JavaFX views against the server JAR in a separate
 // process. Not part of `build`: it takes half a minute and starts a server.
@@ -73,10 +77,25 @@ tasks.register<Test>("guiTest") {
             "-Djoint.gui.motion=$withMotion")
         if (!onDisplay) {
             // No windows on any screen: JavaFX draws into memory, the test still takes screenshots.
-            arguments += listOf("-Dglass.platform=Monocle", "-Dmonocle.platform=Headless", "-Dprism.order=sw",
-                "-Djava.awt.headless=true")
+            arguments += headlessFx
         }
         arguments
     })
     outputs.upToDateWhen { false } // a UI check should run every time it is asked for
+}
+
+// Start Java directly afterwards: Gradle must never share the MCP protocol stream.
+tasks.register("prepareMcp") {
+    group = "verification"
+    val runtime = sourceSets.test.get().runtimeClasspath
+    val jar = serverJar
+    val argsFile = layout.buildDirectory.file("joint-mcp.args")
+    inputs.files(runtime, jar)
+    outputs.file(argsFile)
+    outputs.upToDateWhen { false } // absolute classpath, including the local dependency cache
+    doLast {
+        val args = headlessFx + listOf("-Xmx256m", "-Djoint.serverJar=${jar.singleFile}", "-cp", runtime.asPath,
+            "org.milk13.joint.client.desktop.JointMcp")
+        argsFile.get().asFile.writeText(args.joinToString("\n") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" })
+    }
 }

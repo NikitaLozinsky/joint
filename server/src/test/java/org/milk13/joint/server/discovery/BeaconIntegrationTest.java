@@ -13,14 +13,15 @@ import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.BeaconSearch;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.BeaconCodec;
 import org.milk13.joint.server.JointServerApplication;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 
 @Tag("integration")
-class BeaconIntegrationTest {
+class BeaconIntegrationTest extends TransportTestSupport {
     @TempDir Path directory;
 
     @Test void loopbackProbeAdvertisesActualHttpPortAndStableIdentityAndWrongIdIsSilent() throws Exception {
@@ -29,7 +30,7 @@ class BeaconIntegrationTest {
         try (var context = new SpringApplicationBuilder(JointServerApplication.class).run("--server.port=0",
                 "--joint.mdns-enabled=false", "--joint.beacon.port=" + beaconPort, "--joint.data-dir=" + directory)) {
             int httpPort = ((WebServerApplicationContext) context).getWebServer().getPort();
-            var info = new JointApi(new JdkTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo();
+            var info = new JointApi(newTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo();
             var found = new BeaconSearch(beaconPort, socket -> { }).probe(InetAddress.getByName("127.0.0.1"), Duration.ofMillis(400), info.serverId());
             assertThat(found).hasSize(1);
             assertThat(found.get(0).serverId()).isEqualTo(info.serverId());
@@ -45,7 +46,7 @@ class BeaconIntegrationTest {
                             .isInstanceOf(SocketTimeoutException.class);
                 }
             }
-            assertThat(new JointApi(new JdkTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo().serverId())
+            assertThat(new JointApi(newTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo().serverId())
                     .isEqualTo(info.serverId());
         }
         try (var released = new DatagramSocket(beaconPort)) { assertThat(released.isBound()).isTrue(); }
@@ -56,7 +57,7 @@ class BeaconIntegrationTest {
              var context = new SpringApplicationBuilder(JointServerApplication.class).run("--server.port=0",
                      "--joint.mdns-enabled=false", "--joint.beacon.port=" + occupied.getLocalPort(), "--joint.data-dir=" + directory)) {
             int httpPort = ((WebServerApplicationContext) context).getWebServer().getPort();
-            assertThat(new JointApi(new JdkTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo().serverId()).isNotBlank();
+            assertThat(new JointApi(newTransport(), new ServerAddress("test", "127.0.0.1", httpPort), null).serverInfo().serverId()).isNotBlank();
         }
     }
 }

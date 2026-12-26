@@ -11,13 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
 @Tag("integration")
-class ConnectionLifecycleTest {
+class ConnectionLifecycleTest extends TransportTestSupport {
 
     @TempDir
     Path dataDir;
@@ -36,7 +37,7 @@ class ConnectionLifecycleTest {
     void unansweredPingsExpireWhileARespondingClientCanStillChat() throws Exception {
         try (var context = startServer()) {
             var address = new ServerAddress("test", "localhost", port(context));
-            TestUser user = TestUser.register(new JdkTransport(), address, "alice");
+            TestUser user = TestUser.register(newTransport(), address, "alice");
             var events = new RecordingListener();
             try (ChatConnection healthy = user.connect(events);
                  var silent = StalledClient.connect(port(context), user.token())) {
@@ -62,7 +63,7 @@ class ConnectionLifecycleTest {
     @SuppressWarnings("try") // Observe the close frames while the test clients are still connected.
     void shutdownSendsGoingAwayBeforeTomcatStops() throws Exception {
         try (var context = startServer()) {
-            TestUser user = TestUser.register(new JdkTransport(),
+            TestUser user = TestUser.register(newTransport(),
                     new ServerAddress("test", "localhost", port(context)), "alice");
             try (var active = StalledClient.connect(port(context), user.token());
                  var idle = StalledClient.connect(port(context), null)) {

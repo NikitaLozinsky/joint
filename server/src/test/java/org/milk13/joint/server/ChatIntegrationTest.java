@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
@@ -20,7 +19,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -40,7 +40,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false"})
 // Close the server after this class, so that the SQLite files can be deleted (needed on Windows).
 @DirtiesContext
-class ChatIntegrationTest {
+class ChatIntegrationTest extends TransportTestSupport {
 
     @TempDir
     static Path dataDir;
@@ -56,7 +56,7 @@ class ChatIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     ServerAddress server;
 
@@ -260,8 +260,8 @@ class ChatIntegrationTest {
 
     @Test
     void serverAnswersHeartbeatPingsSoTheConnectionStaysOpen() throws Exception {
-        // Ping every 200 ms, give up after 1 s without pong: over 3 s that is about 15 pings.
-        JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(200), Duration.ofSeconds(1));
+        // Over 3 s at 200 ms per interval the server must answer about 15 pings.
+        Transport fastHeartbeat = newFastHeartbeatTransport();
         TestUser erin = TestUser.register(fastHeartbeat, server, "erin");
         RecordingListener events = new RecordingListener();
 

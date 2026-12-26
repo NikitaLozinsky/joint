@@ -10,7 +10,8 @@ import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -18,12 +19,12 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 /** Users and messages are still there after the server is stopped and started again. */
 @Tag("integration")
-class RestartPersistenceTest {
+class RestartPersistenceTest extends TransportTestSupport {
 
     @TempDir
     Path dataDir;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     @Test
     void messagesAndUsersSurviveRestart() throws Exception {

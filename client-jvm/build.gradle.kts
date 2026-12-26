@@ -4,8 +4,6 @@ plugins {
     `java-test-fixtures`
 }
 
-// Network transport for desktop JVMs (TUI, JavaFX, server tests), based on java.net.http.
-// Not usable on Android, which has no java.net.http; that is why it is not in client-core.
 tasks.withType<JavaCompile>().configureEach {
     options.release = 17
 }
@@ -13,6 +11,10 @@ tasks.withType<JavaCompile>().configureEach {
 dependencies {
     api(project(":client-core"))
     implementation(project(":client-texts"))
+    api(project(":client-okhttp"))
+    testFixturesImplementation(platform(libs.junit.bom))
+    testFixturesImplementation(libs.junit.jupiter)
+    testFixturesImplementation(libs.assertj.core)
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)

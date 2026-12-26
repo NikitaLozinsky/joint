@@ -8,12 +8,17 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.milk13.joint.client.core.ServerAddress;
 
 /**
@@ -21,10 +26,10 @@ import org.milk13.joint.client.core.ServerAddress;
  * on localhost, completes the handshake and then runs a script, so tests can make the "server"
  * misbehave in ways the real server never does (invalid JSON, closing at once, ...).
  */
-final class FakeWebSocketServer implements AutoCloseable {
+public final class FakeWebSocketServer implements AutoCloseable {
 
     /** What the fake server does after the handshake. */
-    interface Script {
+    public interface Script {
         void run(Connection connection) throws Exception;
     }
 
@@ -33,30 +38,61 @@ final class FakeWebSocketServer implements AutoCloseable {
     private final ServerSocket serverSocket;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
-    FakeWebSocketServer(Script script) throws IOException {
+    private final Future<?> task;
+    private volatile Socket activeSocket;
+    private volatile boolean closing;
+
+    public FakeWebSocketServer(Script script) throws IOException {
         serverSocket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
-        executor.submit(() -> {
+        task = executor.submit(() -> {
             try (Socket socket = serverSocket.accept()) {
+                activeSocket = socket;
+                if (closing) {
+                    return null;
+                }
+                socket.setSoTimeout(5000);
                 Connection connection = new Connection(socket);
                 connection.handshake();
                 script.run(connection);
+            } catch (SocketException e) {
+                if (!closing) {
+                    throw e;
+                }
             }
             return null;
         });
     }
 
-    ServerAddress address() {
+    public ServerAddress address() {
         return new ServerAddress("fake", "127.0.0.1", serverSocket.getLocalPort());
     }
 
     @Override
     public void close() throws IOException {
-        executor.shutdownNow();
+        closing = true;
         serverSocket.close();
+        Socket socket = activeSocket;
+        if (socket != null) {
+            socket.close();
+        }
+        executor.shutdownNow();
+        try {
+            task.get(3, TimeUnit.SECONDS);
+            if (!executor.awaitTermination(3, TimeUnit.SECONDS)) {
+                throw new IOException("Fake WebSocket server did not stop");
+            }
+        } catch (ExecutionException e) {
+            throw new IOException("Fake WebSocket script failed", e.getCause());
+        } catch (TimeoutException e) {
+            throw new IOException("Fake WebSocket script did not stop", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted stopping fake WebSocket server", e);
+        }
     }
 
     /** The server side of one WebSocket connection. */
-    static final class Connection {
+    public static final class Connection {
 
         private final Socket socket;
         private final DataInputStream in;
@@ -83,53 +119,70 @@ final class FakeWebSocketServer implements AutoCloseable {
             out.flush();
         }
 
-        /** Reads one text frame from the client (client frames are always masked). */
-        String readText() throws IOException {
-            int opcode = in.readUnsignedByte() & 0x0F;
-            int second = in.readUnsignedByte();
-            long length = second & 0x7F;
-            if (length == 126) {
-                length = in.readUnsignedShort();
-            } else if (length == 127) {
-                length = in.readLong();
-            }
-            byte[] mask = new byte[4];
-            if ((second & 0x80) != 0) {
+        /** Reads one text message, including continuations (client frames are masked). */
+        public String readText() throws IOException {
+            ByteArrayOutputStream message = new ByteArrayOutputStream();
+            boolean first = true;
+            while (true) {
+                int firstByte = in.readUnsignedByte();
+                int opcode = firstByte & 0x0F;
+                if (opcode != (first ? 1 : 0)) {
+                    throw new IOException("Expected text/continuation frame, got opcode " + opcode);
+                }
+                int second = in.readUnsignedByte();
+                long length = second & 0x7F;
+                if (length == 126) {
+                    length = in.readUnsignedShort();
+                } else if (length == 127) {
+                    length = in.readLong();
+                }
+                if (length < 0 || length > 1024 * 1024 - message.size()) {
+                    throw new IOException("Test WebSocket message exceeds 1 MiB");
+                }
+                byte[] mask = new byte[4];
+                if ((second & 0x80) == 0) {
+                    throw new IOException("Client frame is not masked");
+                }
                 in.readFully(mask);
+                byte[] payload = new byte[(int) length];
+                in.readFully(payload);
+                for (int i = 0; i < payload.length; i++) {
+                    payload[i] ^= mask[i % 4];
+                }
+                message.write(payload);
+                if ((firstByte & 0x80) != 0) {
+                    return message.toString(StandardCharsets.UTF_8);
+                }
+                first = false;
             }
-            byte[] payload = new byte[(int) length];
-            in.readFully(payload);
-            for (int i = 0; i < payload.length; i++) {
-                payload[i] ^= mask[i % 4];
-            }
-            if (opcode != 1) {
-                throw new IOException("Expected a text frame, got opcode " + opcode);
-            }
-            return new String(payload, StandardCharsets.UTF_8);
         }
 
-        void sendText(String text) throws IOException {
+        public void sendText(String text) throws IOException {
             sendFrame(0x81, text.getBytes(StandardCharsets.UTF_8));
         }
 
         /** Sends one text message split into two frames (text frame + continuation frame). */
-        void sendFragmentedText(String first, String second) throws IOException {
+        public void sendFragmentedText(String first, String second) throws IOException {
             sendFrame(0x01, first.getBytes(StandardCharsets.UTF_8));  // FIN=0, opcode 1 (text)
             sendFrame(0x80, second.getBytes(StandardCharsets.UTF_8)); // FIN=1, opcode 0 (continuation)
         }
 
-        void sendClose(int code) throws IOException {
+        public void sendEmptyClose() throws IOException {
+            sendFrame(0x88, new byte[0]);
+        }
+
+        public void sendClose(int code) throws IOException {
             sendFrame(0x88, new byte[] {(byte) (code >> 8), (byte) code});
         }
 
         /** Keeps the connection open until the client closes it (or the test ends). */
-        void waitForClientToClose() throws IOException {
+        public void waitForClientToClose() throws IOException {
             while (in.read() != -1) {
                 // discard
             }
         }
 
-        void closeSocket() throws IOException {
+        public void closeSocket() throws IOException {
             socket.close();
         }
 

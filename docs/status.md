@@ -44,7 +44,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Server capabilities are advertised by `GET /api/server` and refreshed after reconnect. Older responses without the field are accepted. Service errors use a common code-to-HTTP-status mapping | `ChatApiTest`, `MessengerIntegrationTest`, `RestErrorHandlerTest` |
 | WebSocket connections have a 10 s authentication deadline and a server heartbeat (30 s ping, 60 s reply deadline). On orderly server shutdown clients receive status 1001 | `ConnectionLifecycleTest`, `ClientConnectionTest`, LAN simulation S3 |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
-| Delivery states: sending, delivered, not sent (with the reason, retry, delete) | `MessengerIntegrationTest` |
+| Delivery states: sending, delivered, not sent (with the reason, retry, delete); card 7.4b automatically retries offline failures younger than ten minutes after connecting, in creation order per chat; server refusals stay failed | `MessengerIntegrationTest`, `MessengerTest` |
 | **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
 | Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (fingerprint policies and routes are later stages; external CA TLS is supported); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **English and Russian** in the desktop and terminal clients: both use the UTF-8 dictionaries in `client-texts`. The user can follow the system language or save a choice. Errors use the same dictionary | `MessagesTest` (same keys and placeholders in both files), `TuiProcessTest`, `DesktopUiTest` |
@@ -53,7 +53,7 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Manual address when discovery fails | all integration tests, quickstart |
 | Windows 11 x64: native JavaFX/TUI distributions build; earlier snapshot unit tests (160 executed, 9 expected skips) and 10 headless JavaFX scenarios passed. Direct Arch/Windows LAN HTTP and HTTPS/WSS, general/direct/group chats, UTF-8, restored history and automatic reconnect pass. Visible Windows JavaFX finds the HTTPS stand and exchanges messages | [Two-host experiment, 2026-12-02](network-scenarios.md); mDNS restored with narrow WFP exceptions, both probes and sweeps pass; reverse broadcast needed a separate narrow Defender permit; initial full Windows build found a test-file-release race, fixed in 2d036a8 |
 | **Find a space** in JavaFX and full-screen TUI: results arrive during the search, rows show encryption/entry mode/previous use, an empty search offers help and a thorough retry after 3 s; manual entry and diagnostics remain available. Saved subnet-sweep toggle keeps mDNS and broadcast enabled; cancelled searches cannot replace the new results | `DesktopUiTest`, `ScreenClientTest`, `ClientStoreTest`, `BeaconSearchTest`, `MessagesTest`; see the card 17.2 report |
-| Desktop client (JavaFX): server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
+| Desktop client (JavaFX): card 9.2 navigation on the left (at the bottom below 640 px), Chats/People/Settings; boards hidden unless advertised and disabled until card 10.3; separate shell/chat/people/settings packages; server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
 | Conversation scrolls like a messenger: opens at the newest message, an own message and a message arriving while at the end scroll down, reading the history, a click on the open chat or loading earlier messages does not move the view; a message taller than the window shows its end in every frame; a history replaced after a long time offline keeps a user at the end there | `DesktopUiTest.conversationOpensAtTheEndAndFollowsNewMessages`, `EarlierMessagesTest` |
 | Terminal client, **full screen**: chat list with unread counters, open chat with header, history (own messages right, others left, wrapped at spaces), input field; only the open chat is drawn; dialogs for new chat, group, member, people and roles, log out, help; start screens; Russian and English; narrow terminals | `ScreenClientTest` (2 scenarios, virtual terminal, server JAR), unit tests; by hand in tmux |
 | Terminal client, **line mode** (`--plain`, pipes, Windows): commands for chats, direct chats, groups, users, history; quiet retries; `/whoami`, `/role USER ROLE`, roles in `/users`, a note when the own role changes | `TuiProcessTest` (5 scenarios, separate processes), LAN simulation |
@@ -67,15 +67,15 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | **Which build runs** is visible: version, build number and commit on the start screens (not over the card on a small terminal), in the desktop settings and title, in the terminal chat list, by `--version`, and in `GET /api/server` (missing when built without git) | `BuildInfoTest`, `ChatApiTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
 | Terminal client: Shift+Enter starts a new line (kitty keyboard protocol or xterm modifyOtherKeys; Alt+Enter in other terminals), Enter sends; Ctrl, Esc and keypad keys keep working with the protocol on | `ModifiedKeysTest`, `ScreenClientTest`; tmux 3.8 with `extended-keys always`, `extended-keys-format csi-u` (manual) |
 
-Not verified yet: Android, the GitHub Actions run,
+Not verified yet: Android API 26 emulator and Android TLS, the GitHub Actions run,
 VPN-off and disconnected-internet physical scenarios. Visible Windows JavaFX and direct
 Arch/Windows LAN with Amnezia enabled passed; other physical networks need their own checks.
 
 ## Does not exist yet
 
-Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task boards, Git functions, the Android
-client, the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
-profiles (display name, avatar), an offline queue, E2EE, CRDT. Of the permissions: closed
+Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task boards, Git functions, the full Android client beyond the general-chat spike,
+the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
+profiles (display name, avatar), a persistent offline queue, E2EE, CRDT. Of the permissions: closed
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
 only limit), passing on the ownership of the server, leaving a group and removing members.
 See `roadmap.md`.
@@ -171,3 +171,37 @@ was not examined again in stages 4 and 5.
 * JavaFX runs from the class path ("Unsupported JavaFX configuration" warning in the
   terminal); harmless, would disappear with a module path launch.
 * No load/latency measurements yet (needed for the thesis experiments).
+
+## Card 8.1: shared OkHttp transport
+
+`client-okhttp` (OkHttp 5.5.1, Java 17) passed API 26 and the D8 JVM acceptance matrix:
+contract JDK 11/11 and OkHttp 12/12, ChatConnection 7+7, client-jvm 49/49; on OkHttp,
+server integration 65/65 (including trusted TLS and rejected CA/SAN), TUI 11/11, GUI 10/10,
+LAN simulation 14/14. JDK was the production default during card 8.1.
+Default-JDK iteration build+GUI passed in 7m7s and installation in 2s, version
+`Joint 0.17.6+130.bceb985 (2026-12-05)`. Independent review accepted the corrected transport; final broad regression of those
+corrections is recorded separately; subsequent Android integration and acceptance are documented separately. [Evidence and limitations](../CARD8_1_OKHTTP_TRANSPORT_2026-12-05.md).
+
+## Card 8.2 — OkHttp on all clients
+
+JavaFX, both TUI modes and the server integration suite now use the same transport as Android.
+The clients close it on exit, including failed startup. [Acceptance report](../tasks/reports/CARD8_2_OKHTTP_CLIENTS_2026-12-21.md).
+
+## Cards 8.4–8.5: physical Android general-chat spike
+
+The integrated Kotlin/Compose client uses the shared core, texts and OkHttp modules.
+Five unit tests, two physical A50/API 30 instrumentation tests (24 golden JSON samples and
+RU/EN), and a clean no-SDK JVM build (6m23s) passed. Registration/login, history and two-way
+Android↔real PC TUI chat passed through an explicit USB tunnel, with one SQLite row per
+message. Rotation and live/saved language choice passed. Token storage is process-memory
+only; HTTP/WS is a marked unencrypted test mode. Direct Wi-Fi failed with No route to host;
+Android TLS, API 26 emulator, no-internet LAN, other chats and boards are not claimed.
+[Android evidence and demo](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+
+## Card 9.5 — isolated desktop MCP
+
+The development build provides a local stdio driver for JavaFX Monocle with a private
+loopback server, test profiles and temporary SQLite. The Linux acceptance run covered
+two registrations, bidirectional chat, language change, reconnect, cancellation, EOF
+and forced exit. Windows verification remains in 16.4. The desktop distribution contains
+no MCP entry point. [Setup](testing.md#joint-mcp) · [Evidence](../tasks/reports/CARD9_5_JOINT_MCP_2026-12-26.md).

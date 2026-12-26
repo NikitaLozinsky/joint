@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import javax.net.ssl.SSLContext;
@@ -25,7 +27,8 @@ import org.milk13.joint.client.core.ChatListener;
 import org.milk13.joint.client.core.Disconnect;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.ErrorPayload;
 import org.milk13.joint.server.JointServerApplication;
@@ -35,7 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /** External server.ssl.* material must work with strict JVM trust and both discovery methods. */
 @Tag("integration")
-class ExternalTlsIntegrationTest {
+class ExternalTlsIntegrationTest extends TransportTestSupport {
     @TempDir Path directory;
 
     @Test void advertisesHttpsAndUsesStrictTrustForRestAndWebSocket() throws Exception {
@@ -57,6 +60,11 @@ class ExternalTlsIntegrationTest {
         int beaconPort;
         try (var reserve = new DatagramSocket(0)) { beaconPort = reserve.getLocalPort(); }
         SSLContext original = SSLContext.getDefault();
+        Map<String, String> originalTrustProperties = new HashMap<>();
+        for (String property : new String[] {"javax.net.ssl.trustStore", "javax.net.ssl.trustStorePassword",
+                "javax.net.ssl.trustStoreType"}) {
+            originalTrustProperties.put(property, System.getProperty(property));
+        }
         try (var context = new SpringApplicationBuilder(JointServerApplication.class).run("--server.port=0",
                 "--joint.mdns-enabled=false", "--joint.beacon.port=" + beaconPort,
                 "--joint.data-dir=" + directory.resolve("data"), "--server.ssl.key-store=" + store.toUri(),
@@ -73,7 +81,7 @@ class ExternalTlsIntegrationTest {
                     context.getBean(MdnsAdvertiser.class), "serviceInfo", port);
             assertThat(mdns.getPropertyString("tls")).isEqualTo("1");
 
-            assertThatThrownBy(() -> new JointApi(new JdkTransport(), address, null).serverInfo())
+            assertThatThrownBy(() -> new JointApi(newTransport(), address, null).serverInfo())
                     .isInstanceOf(IOException.class);
             KeyStore keys = KeyStore.getInstance("PKCS12");
             try (var input = Files.newInputStream(store)) { keys.load(input, "test-only-password".toCharArray()); }
@@ -82,7 +90,11 @@ class ExternalTlsIntegrationTest {
             SSLContext trusted = SSLContext.getInstance("TLS");
             trusted.init(null, trust.getTrustManagers(), new SecureRandom());
             SSLContext.setDefault(trusted);
-            JdkTransport transport = new JdkTransport();
+            // OkHttp builds its own trust manager; JDK HttpClient uses the default SSLContext.
+            System.setProperty("javax.net.ssl.trustStore", store.toString());
+            System.setProperty("javax.net.ssl.trustStorePassword", "test-only-password");
+            System.setProperty("javax.net.ssl.trustStoreType", "PKCS12");
+            Transport transport = newTransport();
             var auth = new AuthClient(transport, address).register("tls-user", "test-only-password");
             JointApi api = new JointApi(transport, address, auth.token());
             long general = api.chats().getFirst().id();
@@ -100,6 +112,10 @@ class ExternalTlsIntegrationTest {
                     .isInstanceOf(IOException.class);
         } finally {
             SSLContext.setDefault(original);
+            originalTrustProperties.forEach((property, value) -> {
+                if (value == null) System.clearProperty(property);
+                else System.setProperty(property, value);
+            });
         }
     }
 }

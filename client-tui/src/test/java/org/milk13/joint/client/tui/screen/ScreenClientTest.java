@@ -19,7 +19,8 @@ import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
+import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ServerProcess;
 import org.milk13.joint.client.jvm.TickingClock;
 import org.milk13.joint.protocol.BuildInfo;
@@ -34,7 +35,7 @@ import org.milk13.joint.protocol.api.ChatSummary;
  * through the client library, as another device would.
  */
 @Tag("integration")
-class ScreenClientTest {
+class ScreenClientTest extends TransportTestSupport {
 
     /** On a 110-column terminal the chat list takes 30 columns (28 %); the chat starts there. */
     private static final int CHAT_AREA = 30;
@@ -49,7 +50,7 @@ class ScreenClientTest {
     @TempDir
     Path carolConfig;
 
-    private final JdkTransport transport = new JdkTransport();
+    private final Transport transport = newTransport();
 
     @Test
     void discoveryStreamsOneAndSeveralSpacesAndFitsTheSmallTerminal() throws Exception {
@@ -218,6 +219,7 @@ class ScreenClientTest {
                 alice.waitFor("─ New group ─");
                 alice.type("Team");
                 alice.press(KeyType.Tab);
+                alice.waitFor("[ ] bob");
                 alice.type(" ");
                 alice.waitFor("[x] bob");
                 alice.save("04-new-group-dialog");

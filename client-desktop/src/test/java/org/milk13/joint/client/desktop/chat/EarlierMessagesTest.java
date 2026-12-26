@@ -1,4 +1,4 @@
-package org.milk13.joint.client.desktop;
+package org.milk13.joint.client.desktop.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,40 +17,40 @@ class EarlierMessagesTest {
 
     @Test
     void earlierMessagesAboveTheOldestShownAreAdded() {
-        List<MainView.Row> before = rows(true, 51, 100);
-        List<MainView.Row> after = rows(false, 1, 100);
-        assertThat(MainView.earlierAdded(before, after)).isTrue();
+        List<ChatView.Row> before = rows(true, 51, 100);
+        List<ChatView.Row> after = rows(false, 1, 100);
+        assertThat(ChatView.earlierAdded(before, after)).isTrue();
     }
 
     @Test
     void newMessagesAtTheEndAreNotEarlierOnes() {
-        assertThat(MainView.earlierAdded(rows(true, 51, 100), rows(true, 51, 101))).isFalse();
-        assertThat(MainView.earlierAdded(rows(false, 1, 3), rows(false, 1, 4))).isFalse();
+        assertThat(ChatView.earlierAdded(rows(true, 51, 100), rows(true, 51, 101))).isFalse();
+        assertThat(ChatView.earlierAdded(rows(false, 1, 3), rows(false, 1, 4))).isFalse();
     }
 
     @Test
     void replacedHistoryIsNotEarlierMessages() {
         // After a long time offline the messenger drops the history and loads the newest page:
         // the oldest message shown before is gone, its key is older than everything shown now.
-        assertThat(MainView.earlierAdded(rows(true, 51, 100), rows(true, 2_151, 2_200))).isFalse();
+        assertThat(ChatView.earlierAdded(rows(true, 51, 100), rows(true, 2_151, 2_200))).isFalse();
     }
 
     @Test
     void anEmptyConversationGetsNoEarlierMessages() {
-        assertThat(MainView.earlierAdded(List.of(), rows(true, 1, 50))).isFalse();
-        assertThat(MainView.earlierAdded(List.of(MainView.Row.EARLIER), rows(true, 1, 50))).isFalse();
+        assertThat(ChatView.earlierAdded(List.of(), rows(true, 1, 50))).isFalse();
+        assertThat(ChatView.earlierAdded(List.of(ChatView.Row.EARLIER), rows(true, 1, 50))).isFalse();
     }
 
     /** Rows of messages with the ids from first to last, with the "earlier messages" link above if asked. */
-    private static List<MainView.Row> rows(boolean earlierLink, long first, long last) {
-        List<MainView.Row> rows = new ArrayList<>();
+    private static List<ChatView.Row> rows(boolean earlierLink, long first, long last) {
+        List<ChatView.Row> rows = new ArrayList<>();
         if (earlierLink) {
-            rows.add(MainView.Row.EARLIER);
+            rows.add(ChatView.Row.EARLIER);
         }
         for (long id = first; id <= last; id++) {
             Line line = new Line("l" + id, id, 1, "someone", "Message " + id, Instant.EPOCH.plusSeconds(id),
                     Delivery.DELIVERED, null, null);
-            rows.add(new MainView.Row(line, null, false));
+            rows.add(new ChatView.Row(line, null, false));
         }
         return rows;
     }

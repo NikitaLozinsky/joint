@@ -1,4 +1,4 @@
-package org.milk13.joint.client.desktop;
+package org.milk13.joint.client.desktop.chat;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -18,6 +18,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.milk13.joint.client.desktop.Ui;
+import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.UserSummary;
@@ -26,7 +28,7 @@ import org.milk13.joint.protocol.api.UserSummary;
  * A list of the server's users, shown over the main window, for three purposes: opening a
  * direct chat with one of them, creating a group with several, adding one to a group.
  */
-final class UserSheet extends VBox {
+public final class UserSheet extends VBox {
 
     private enum Purpose { NEW_CHAT, NEW_GROUP, ADD_MEMBER }
 
@@ -45,15 +47,15 @@ final class UserSheet extends VBox {
     private List<String> all = List.of();
     private boolean loaded;
 
-    static UserSheet newChat(MainView main) {
+    public static UserSheet newChat(MainView main) {
         return new UserSheet(main, Purpose.NEW_CHAT, null);
     }
 
-    static UserSheet newGroup(MainView main) {
+    public static UserSheet newGroup(MainView main) {
         return new UserSheet(main, Purpose.NEW_GROUP, null);
     }
 
-    static UserSheet addMember(MainView main, ChatSummary group) {
+    public static UserSheet addMember(MainView main, ChatSummary group) {
         return new UserSheet(main, Purpose.ADD_MEMBER, group);
     }
 
@@ -162,7 +164,7 @@ final class UserSheet extends VBox {
     }
 
     /** A user was clicked: open the chat, add the member, or tick the user for the new group. */
-    void choose(String user) {
+    public void choose(String user) {
         if (user == null) {
             return;
         }

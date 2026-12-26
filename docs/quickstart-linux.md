@@ -56,6 +56,12 @@ server must be of the same version (the client tells you if they are not).
 Roles after an update: on a server that has users already, the **oldest account** becomes the
 owner and everyone else a member. Log in with that account to give roles (step 5).
 
+JavaFX and both terminal modes now use the same HTTP and WebSocket client as Android.
+No transport option or profile migration is needed. If Wi-Fi drops silently, allow
+about 15–30 seconds for the missing reply to be detected. Leave the client open
+to reconnect automatically. Closing the client stops retries and discards unsent
+messages held only in memory.
+
 ## 2. Start the server
 
 In the background:
@@ -107,9 +113,31 @@ Choose **Joint** in the application menu (or run `joint`).
 3. You see your chat list with `#general`, the chat everyone on the server is in. Click it and
    write a message (Enter sends, Shift+Enter starts a new line).
 
+The desktop navigation rail contains **Chats**, **People and roles**, and **Settings**.
+Below 640 px it moves to the bottom. **Chats** returns to the list in a narrow window;
+selecting the same chat keeps its draft. A guest has no **People and roles** button.
+Boards are not implemented: the button is hidden without the server's `boards` capability
+and disabled until the board UI is added in card 10.3.
+
 Desktop and TUI use one Russian/English dictionary. The default follows your system; the button next to your name opens the
 settings: language, dark theme, **Switch account**, **Log out**. Closing the window keeps the
 session: the next start opens your chats without asking for the password.
+
+### Automatic retry after a connection loss (card 7.4b)
+
+Keep the client running. After a successful reconnect, messages marked as failed because of
+lost connectivity are sent again automatically if they are younger than ten minutes, in
+creation order within each chat. Messages rejected by the server and older messages remain
+failed: use **Retry** in JavaFX or **Ctrl+R** in full-screen TUI, or remove them. Closing the
+client discards pending messages; this is not a persistent offline queue. Text left in the
+input field without sending is still a draft and is not sent automatically.
+
+The deterministic local test below simulates sending during an outage and a lost ack,
+checks the creation order and excludes automatic retries of server refusals:
+
+```bash
+./gradlew :client-core:test --tests '*MessengerTest' :server:integrationTest --tests '*MessengerIntegrationTest'
+```
 
 ### Several accounts and switching between them
 
@@ -275,6 +303,40 @@ To remove everything including the data, run this **instead of** the normal unin
 (After a normal uninstall the data can be removed with `rm -r ~/.local/share/joint ~/.local/state/joint`.)
 
 ## Troubleshooting
+
+### Connected Android phone
+
+USB debugging must be enabled and authorized on an unlocked phone. The tested Arch setup
+uses `android-tools` and `scrcpy`; a separate Android MCP is unnecessary:
+
+```bash
+adb devices -l
+scrcpy --no-audio
+```
+
+On 2026-12-05 these controls passed on a Samsung A50/Android 11. Joint now has an integrated
+Android general-chat client (minSdk 26); the original `Hello Android` template remains
+unchanged. With SDK platform 37 installed, from the project root:
+
+```bash
+ANDROID_HOME="$HOME/Android/Sdk" scripts/android-check.sh
+```
+
+The helper builds/installs Joint, starts its own isolated loopback server and prints both
+phone and PC addresses. Open Joint manually on the unlocked phone, enter the printed USB
+address, register a test account and open the general chat. Run the printed TUI command with
+its separate profile, register another user and exchange messages. TUI `/lang ru` and
+`/lang en` switch language; Android SYS/RU/EN switches live and saves the choice. Rotation
+keeps the session; a killed process needs login again because tokens stay in memory.
+Enter in the helper terminal cleans up only its server and newly-created USB mapping.
+
+This USB scenario passed bidirectionally on API 30, with one SQLite row per message. Direct
+Wi-Fi returned No route to host; no network rules were changed. USB is not LAN acceptance,
+and HTTP/WS remains an explicitly marked unencrypted test mode. Other Android chats/groups,
+boards, TLS trust, notifications and saved sessions remain future work.
+[Android checks and limits](../CARD8_4_8_5_ANDROID_SPIKE_2026-12-05.md).
+
+### Desktop troubleshooting
 
 | Symptom | Check |
 |---------|-------|

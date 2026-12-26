@@ -23,12 +23,11 @@ import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
 
 /**
- * ChatConnection over the real JDK transport, against a fake server that can misbehave
+ * ChatConnection over the production transport, against a fake server that can misbehave
  * (the real server is tested in :server).
  */
-class ChatConnectionTest {
+class ChatConnectionTest extends TransportTestSupport {
 
-    private final JdkTransport transport = new JdkTransport();
     private final JsonCodec codec = new JsonCodec();
 
     /** Far below the 10 s timeout of ChatConnection: a failure must be reported at once. */
@@ -36,6 +35,7 @@ class ChatConnectionTest {
 
     @Test
     void failsFastWhenServerAnswersAuthWithInvalidJson() throws Exception {
+        var transport = newTransport();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             connection.readText(); // the auth message
             connection.sendText("this is not JSON");
@@ -50,6 +50,7 @@ class ChatConnectionTest {
 
     @Test
     void failsFastWhenServerClosesBeforeAnsweringAuth() throws Exception {
+        var transport = newTransport();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             connection.readText();
             connection.sendClose(1011);
@@ -64,6 +65,7 @@ class ChatConnectionTest {
 
     @Test
     void rejectedTokenIsReportedAsApiException() throws Exception {
+        var transport = newTransport();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
             connection.sendText(codec.encode(Envelope.of(new ErrorPayload(auth.id(), "unauthorized", "Invalid token"))));
@@ -78,6 +80,7 @@ class ChatConnectionTest {
 
     @Test
     void skipsMessageTypesOfANewerServer() throws Exception {
+        var transport = newTransport();
         BlockingQueue<Object> received = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
@@ -108,6 +111,7 @@ class ChatConnectionTest {
 
     @Test
     void reassemblesMessagesSplitIntoSeveralFrames() throws Exception {
+        var transport = newTransport();
         String message = codec.encode(Envelope.of(new ChatMessagePayload(1L, 1L, "alice", "Hello", Instant.now())));
         int middle = message.length() / 2;
         BlockingQueue<ChatMessagePayload> received = new LinkedBlockingQueue<>();
@@ -131,6 +135,7 @@ class ChatConnectionTest {
 
     @Test
     void reportsServerThatClosesTheConnectionNormally() throws Exception {
+        var transport = newTransport();
         BlockingQueue<Disconnect> disconnects = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
@@ -156,19 +161,18 @@ class ChatConnectionTest {
 
     /**
      * The server process dies right after sending a message: its TCP close (FIN) arrives
-     * together with the last frame. java.net.http does not report this case (JDK 21), so only the
-     * heartbeat (ping without pong) notices it.
+     * together with the last frame. The client must still report the disconnect.
      */
     @Test
     void heartbeatDetectsServerThatVanishesRightAfterAMessage() throws Exception {
-        JdkTransport fastHeartbeat = new JdkTransport(Duration.ofMillis(300), Duration.ofMillis(700));
+        var transport = newFastHeartbeatTransport();
         BlockingQueue<Disconnect> disconnects = new LinkedBlockingQueue<>();
         try (FakeWebSocketServer server = new FakeWebSocketServer(connection -> {
             Envelope auth = codec.decode(connection.readText());
             connection.sendText(codec.encode(Envelope.of(new AckPayload(auth.id()))));
             connection.closeSocket(); // the server "crashes"
         })) {
-            try (ChatConnection chat = ChatConnection.open(fastHeartbeat, server.address(), "token", new IgnoringListener() {
+            try (ChatConnection chat = ChatConnection.open(transport, server.address(), "token", new IgnoringListener() {
                 @Override
                 public void onDisconnected(Disconnect disconnect) {
                     disconnects.add(disconnect);

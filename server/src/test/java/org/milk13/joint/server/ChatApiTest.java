@@ -17,7 +17,7 @@ import org.milk13.joint.client.core.ChatConnection;
 import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.transport.Transport;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.TransportTestSupport;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
@@ -41,7 +41,7 @@ import org.springframework.test.context.DynamicPropertySource;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"joint.mdns-enabled=false", "joint.beacon.enabled=false", "joint.server-name=Test Lab"})
 @DirtiesContext
-class ChatApiTest {
+class ChatApiTest extends TransportTestSupport {
 
     @TempDir
     static Path dataDir;
@@ -54,7 +54,7 @@ class ChatApiTest {
     @LocalServerPort
     int port;
 
-    final JdkTransport transport = new JdkTransport();
+    final Transport transport = newTransport();
 
     ServerAddress server;
 

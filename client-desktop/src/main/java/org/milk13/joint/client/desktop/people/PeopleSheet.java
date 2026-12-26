@@ -1,4 +1,4 @@
-package org.milk13.joint.client.desktop;
+package org.milk13.joint.client.desktop.people;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +16,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
+import org.milk13.joint.client.desktop.Ui;
+import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
 
@@ -24,7 +26,7 @@ import org.milk13.joint.protocol.api.UserSummary;
  * administrators change roles here; each row offers exactly the roles this user may give
  * ({@link Roles#assignable}), and the server checks the change again.
  */
-final class PeopleSheet extends VBox {
+public final class PeopleSheet extends VBox {
 
     private final MainView main;
     private final Ui ui;
@@ -36,7 +38,7 @@ final class PeopleSheet extends VBox {
     private List<UserSummary> all = List.of();
     private boolean loaded;
 
-    PeopleSheet(MainView main) {
+    public PeopleSheet(MainView main) {
         this.main = main;
         this.ui = main.ui();
         setId("peopleSheet");
@@ -100,7 +102,7 @@ final class PeopleSheet extends VBox {
     }
 
     /** Asks the server for the users again; also called when this user's own role has changed. */
-    void reload() {
+    public void reload() {
         String role = main.messenger().role();
         ownRole.setText(role == null ? "" : ui.t("role." + role));
         main.messenger().users("").whenComplete((list, failure) -> Platform.runLater(() -> {
