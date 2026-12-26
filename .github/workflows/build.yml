@@ -35,7 +35,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build and test
-        run: ./gradlew build --console=plain
+        run: ./gradlew "-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m" --max-workers=2 build --console=plain
 
       - name: Upload test reports
         if: failure()
