@@ -19,7 +19,7 @@ animalsniffer {
     // deprecates (removal in Gradle 10); with an explicit value that default is never used.
     reportsDir = layout.buildDirectory.dir("reports/animalsniffer").get().asFile
     // Records: Android's D8 compiler rewrites java.lang.Record for older Android versions.
-    // Jackson then no longer sees them as records: open risk, see docs/platforms.md.
+    // Jackson then no longer sees them as records: open risk, see the dev branch documentation.
     ignore("java.lang.Record")
 }
 
@@ -30,10 +30,6 @@ dependencies {
     implementation(libs.jackson.databind)
     implementation(libs.jackson.datatype.jsr310)
 
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testImplementation(libs.assertj.core)
-    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 // Build information for every program (BuildInfo): version, build number, commit and its date.

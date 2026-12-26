@@ -29,8 +29,9 @@ import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.ClientStore.SavedServer;
-import org.milk13.joint.client.jvm.JdkTransport;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.jvm.ClientTransports;
+import org.milk13.joint.client.okhttp.OkHttpTransport;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
@@ -67,7 +68,7 @@ final class PlainClient {
 
     private final Terminal terminal;
     private final ClientStore store;
-    private final JdkTransport transport = new JdkTransport();
+    private final OkHttpTransport transport = ClientTransports.create();
     private volatile Messages m;
 
     /** Guards the fields below: they are used by the input thread and by the messenger's thread. */
@@ -104,38 +105,40 @@ final class PlainClient {
     }
 
     void run(ServerAddress givenServer) throws IOException, InterruptedException {
-        terminal.println(Logo.PLAIN);
-        terminal.println(m.get("tui.welcome"));
-        Session session = savedSession(givenServer);
-        ServerAddress server = session != null ? session.server() : null;
-        while (true) {
-            if (session == null) {
-                if (server == null) {
-                    server = chooseServer(givenServer);
+        try (transport) {
+            terminal.println(Logo.PLAIN);
+            terminal.println(m.get("tui.welcome"));
+            Session session = savedSession(givenServer);
+            ServerAddress server = session != null ? session.server() : null;
+            while (true) {
+                if (session == null) {
                     if (server == null) {
+                        server = chooseServer(givenServer);
+                        if (server == null) {
+                            return;
+                        }
+                    }
+                    session = logIn(server);
+                    if (session == null) {
                         return;
                     }
                 }
-                session = logIn(server);
-                if (session == null) {
+                Outcome outcome = chat(session);
+                if (outcome == Outcome.QUIT) {
                     return;
                 }
-            }
-            Outcome outcome = chat(session);
-            if (outcome == Outcome.QUIT) {
-                return;
-            }
-            server = session.server();
-            session = null;
-            if (outcome == Outcome.SWITCH && switchTo != null) {
-                Profile next = switchTo;
-                switchTo = null;
-                server = next.address();
-                if (next.usable()) {
-                    store.touch(next);
-                    session = new Session(next);
-                } else {
-                    terminal.println("! " + m.get("login.sessionEnded"));
+                server = session.server();
+                session = null;
+                if (outcome == Outcome.SWITCH && switchTo != null) {
+                    Profile next = switchTo;
+                    switchTo = null;
+                    server = next.address();
+                    if (next.usable()) {
+                        store.touch(next);
+                        session = new Session(next);
+                    } else {
+                        terminal.println("! " + m.get("login.sessionEnded"));
+                    }
                 }
             }
         }
@@ -173,8 +176,8 @@ final class PlainClient {
             terminal.println(m.get("tui.searching", DISCOVERY_TIMEOUT.toSeconds()));
             List<ServerAddress> servers = new ArrayList<>();
             try {
-                ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT);
-                servers.addAll(result.servers());
+                ServerDiscovery.Result result = new ServerDiscovery().search(DISCOVERY_TIMEOUT, store.settings().subnetScan(), false, ignored -> { });
+                servers.addAll(result.servers().stream().map(org.milk13.joint.client.core.DiscoveredServer::address).collect(java.util.stream.Collectors.toList()));
                 if (servers.isEmpty()) {
                     terminal.println(m.get("tui.noServerFound"));
                     terminal.println(result.describe().stripTrailing().indent(2).stripTrailing());

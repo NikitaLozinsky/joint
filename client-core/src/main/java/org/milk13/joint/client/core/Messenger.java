@@ -1,6 +1,7 @@
 package org.milk13.joint.client.core;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -51,9 +52,10 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>Sending.</b> A message is shown at once as {@link Delivery#SENDING}; when the server
  * confirms it, the stored message takes its place. If the server rejects it, or the connection
- * breaks before the confirmation, it stays visible as {@link Delivery#FAILED} until
- * {@link #retry} or {@link #dismiss}. (A message whose confirmation was lost may have been
- * stored: retrying it then sends it twice.)
+ * breaks before the confirmation, it stays visible as {@link Delivery#FAILED}. After connecting,
+ * offline failures younger than ten minutes are retried automatically, in creation order per chat.
+ * Other failures remain until {@link #retry} or {@link #dismiss}. A retry uses the same envelope
+ * id so the server can return the stored message if only the confirmation was lost.
  */
 public final class Messenger implements AutoCloseable {
 
@@ -144,6 +146,7 @@ public final class Messenger implements AutoCloseable {
     private final String token;
     private final JointApi api;
     private final Listener listener;
+    private final Clock clock;
     private final ScheduledExecutorService worker;
     private volatile long[] retryDelaysMillis = {1_000, 2_000, 5_000, 10_000, 30_000};
     private volatile boolean autoReconnect = true;
@@ -187,14 +190,15 @@ public final class Messenger implements AutoCloseable {
         final String localId = UUID.randomUUID().toString();
         final long chatId;
         final String text;
-        final Instant createdAt = Instant.now();
+        final Instant createdAt;
         Delivery delivery = Delivery.SENDING;
         String failureCode;
         String failureMessage;
 
-        Pending(long chatId, String text) {
+        Pending(long chatId, String text, Instant createdAt) {
             this.chatId = chatId;
             this.text = text;
+            this.createdAt = createdAt;
         }
 
         void fail(String code, String message) {
@@ -209,11 +213,16 @@ public final class Messenger implements AutoCloseable {
      * @param token    the session token from {@link AuthClient}
      */
     public Messenger(Transport transport, ServerAddress server, String username, String token, Listener listener) {
+        this(transport, server, username, token, listener, Clock.systemUTC());
+    }
+
+    Messenger(Transport transport, ServerAddress server, String username, String token, Listener listener, Clock clock) {
         this.transport = transport;
         this.server = server;
         this.username = username;
         this.token = token;
         this.listener = listener;
+        this.clock = clock;
         this.api = new JointApi(transport, server, token);
         this.worker = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "joint-messenger");
@@ -359,7 +368,7 @@ public final class Messenger implements AutoCloseable {
     /** Sends a message; it appears in {@link #conversation} at once, see {@link Delivery}. */
     public void send(long chatId, String text) {
         submit(() -> {
-            Pending pending = new Pending(chatId, text);
+            Pending pending = new Pending(chatId, text, clock.instant());
             history(chatId).pending.add(pending);
             transmit(pending);
             publishConversation(chatId);
@@ -371,11 +380,7 @@ public final class Messenger implements AutoCloseable {
         submit(() -> {
             Pending pending = findPending(localId);
             if (pending != null && pending.delivery == Delivery.FAILED) {
-                pending.delivery = Delivery.SENDING;
-                pending.failureCode = null;
-                pending.failureMessage = null;
-                transmit(pending);
-                publishConversation(pending.chatId);
+                retryPending(pending);
             }
         });
     }
@@ -498,6 +503,7 @@ public final class Messenger implements AutoCloseable {
                 }
                 markActiveChatRead();
             }
+            retryOfflineMessages();
         } catch (ApiException e) {
             dropConnection();
             if (ErrorCodes.UNAUTHORIZED.equals(e.code())) {
@@ -769,12 +775,32 @@ public final class Messenger implements AutoCloseable {
             return;
         }
         try {
-            awaitingAck.put(current.sendMessage(pending.chatId, pending.text), pending);
+            awaitingAck.put(current.sendMessage(pending.chatId, pending.text, pending.localId), pending);
         } catch (IOException e) {
             pending.fail(FAILURE_OFFLINE, describe(e));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private void retryOfflineMessages() {
+        Instant oldest = clock.instant().minusSeconds(600);
+        for (History history : histories.values()) {
+            for (Pending pending : history.pending) {
+                if (pending.delivery == Delivery.FAILED && FAILURE_OFFLINE.equals(pending.failureCode)
+                        && pending.createdAt.isAfter(oldest)) {
+                    retryPending(pending);
+                }
+            }
+        }
+    }
+
+    private void retryPending(Pending pending) {
+        pending.delivery = Delivery.SENDING;
+        pending.failureCode = null;
+        pending.failureMessage = null;
+        transmit(pending);
+        publishConversation(pending.chatId);
     }
 
     private Pending findPending(String localId) {

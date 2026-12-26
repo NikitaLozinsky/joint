@@ -27,7 +27,7 @@ jobs:
       # Caches Gradle files and validates the Gradle wrapper checksum.
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Build and test
+      - name: Build application
         run: ./gradlew build --console=plain
 
       - name: Upload test reports

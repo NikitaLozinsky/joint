@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 
 /**
  * Lays out the messages of a conversation as rows of the history area, like a messenger does:

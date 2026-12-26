@@ -20,10 +20,6 @@ dependencies {
     implementation(libs.sqlite.jdbc)
     implementation(libs.jmdns)
 
-    // The integration tests talk to the server through the real client library.
-    testImplementation(project(":client-jvm"))
-    testImplementation(libs.spring.boot.starter.test)
-    testRuntimeOnly(libs.junit.platform.launcher)
 }
 
 tasks.bootJar {
@@ -35,12 +31,4 @@ tasks.bootJar {
 // Only the executable JAR (bootJar) is useful; the plain JAR would just be confusing.
 tasks.jar {
     enabled = false
-}
-
-// ProtocolDocTest compares the REST paths of the server with the table in README.md:
-// the document is an input, so a change of it alone runs the test again.
-tasks.named<Test>("integrationTest") {
-    val protocolDoc = rootProject.layout.projectDirectory.file("README.md")
-    inputs.file(protocolDoc).withPropertyName("protocolDoc").withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("joint.protocolDoc", protocolDoc.asFile.absolutePath)
 }

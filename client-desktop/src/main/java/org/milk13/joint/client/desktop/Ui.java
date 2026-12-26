@@ -18,7 +18,7 @@ import javafx.scene.text.Text;
 import javafx.scene.text.TextFlow;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.jvm.ClientStore;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.api.ChatSummary;
@@ -27,24 +27,26 @@ import org.milk13.joint.protocol.api.ChatSummary;
  * What every screen of the desktop client needs: the texts in the chosen language, the saved
  * settings, the network, and small building blocks (icons, avatars, time formats).
  */
-final class Ui {
+public final class Ui {
 
     /** Window title: the name and the version, so that the running build is visible. */
-    static final String TITLE = "Joint " + BuildInfo.current().version();
+    public static final String TITLE = "Joint " + BuildInfo.current().version();
 
-    static final String DARK = "dark";
+    public static final String DARK = "dark";
     private static boolean FONTS_LOADED;
-    static final String LIGHT = "light";
+    public static final String LIGHT = "light";
 
     // Simple vector icons on a 24 x 24 grid (shapes after the Material icons).
-    static final String ICON_PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z";
-    static final String ICON_CLOSE = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z";
-    static final String ICON_BACK = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
-    static final String ICON_SEND = "M2 21l21-9L2 3v7l15 2-15 2z";
-    static final String ICON_PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z";
-    static final String ICON_GROUP = "M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5"
+    public static final String ICON_CHAT = "M3 3h18v14H7l-4 4V3zm2 2v11l1-1h13V5H5z";
+    public static final String ICON_BOARDS = "M3 3h18v18H3V3zm2 2v14h4V5H5zm6 0v14h3V5h-3zm5 0v14h3V5h-3z";
+    public static final String ICON_PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z";
+    public static final String ICON_CLOSE = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z";
+    public static final String ICON_BACK = "M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z";
+    public static final String ICON_SEND = "M2 21l21-9L2 3v7l15 2-15 2z";
+    public static final String ICON_PERSON = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.7 0-8 1.3-8 4v2h16v-2c0-2.7-5.3-4-8-4z";
+    public static final String ICON_GROUP = "M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm-8 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5"
             + "C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z";
-    static final String ICON_SETTINGS = "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10z"
+    public static final String ICON_SETTINGS = "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10z"
             + "m-6-4h2V7h4V5h-4V3h-2v6z";
 
     /** Background colours of avatars; a name always gets the same one. */
@@ -55,25 +57,27 @@ final class Ui {
     private static final DateTimeFormatter SHORT_DAY = DateTimeFormatter.ofPattern("dd.MM");
 
     final ClientStore store;
-    final Transport transport;
+    public final Transport transport;
     final Background background;
+    final org.milk13.joint.client.core.DiscoverySearch discovery;
     private Messages messages;
 
-    Ui(ClientStore store, Transport transport, Background background) {
+    Ui(ClientStore store, Transport transport, Background background, org.milk13.joint.client.core.DiscoverySearch discovery) {
         this.store = store;
         this.transport = transport;
         this.background = background;
+        this.discovery = discovery;
         this.messages = Messages.forChoice(store.settings().language());
     }
 
     // --- language and theme --------------------------------------------------------------------
 
-    Messages messages() {
+    public Messages messages() {
         return messages;
     }
 
     /** The text for a key in the current language. */
-    String t(String key, Object... arguments) {
+    public String t(String key, Object... arguments) {
         return messages.get(key, arguments);
     }
 
@@ -83,20 +87,20 @@ final class Ui {
         messages = Messages.forChoice(choice);
     }
 
-    boolean isDark() {
+    public boolean isDark() {
         return DARK.equals(store.settings().theme());
     }
 
     /** The user asked for less animation (settings); transitions are then skipped. */
-    boolean lessMotion() {
+    public boolean lessMotion() {
         return store.settings().lessMotion();
     }
 
-    void setLessMotion(boolean less) {
+    public void setLessMotion(boolean less) {
         store.saveSettings(store.settings().withLessMotion(less));
     }
 
-    void setDark(boolean dark, Scene scene) {
+    public void setDark(boolean dark, Scene scene) {
         store.saveSettings(store.settings().withTheme(dark ? DARK : LIGHT));
         applyTheme(scene);
     }
@@ -121,7 +125,7 @@ final class Ui {
     // --- building blocks -------------------------------------------------------------------------
 
     /** A vector icon; its colour comes from the style sheet (class {@code icon}). */
-    static Node icon(String path, double size) {
+    public static Node icon(String path, double size) {
         SVGPath shape = new SVGPath();
         shape.setContent(path);
         shape.getStyleClass().add("icon");
@@ -135,7 +139,7 @@ final class Ui {
     }
 
     /** A round badge with the first letter of a name (or # for the general chat). */
-    static StackPane avatar(String name, boolean general, double size) {
+    public static StackPane avatar(String name, boolean general, double size) {
         String shown = name == null || name.isBlank() ? "?" : name.strip();
         Label letter = new Label(general ? "#" : shown.substring(0, shown.offsetByCodePoints(0, 1)).toUpperCase());
         letter.getStyleClass().add("avatar-letter");
@@ -150,17 +154,17 @@ final class Ui {
         return circle;
     }
 
-    static StackPane avatar(ChatSummary chat, double size) {
+    public static StackPane avatar(ChatSummary chat, double size) {
         return avatar(chat.title(), ChatKinds.GENERAL.equals(chat.kind()), size);
     }
 
     /** The colour of a user's name above their messages: the colour of their avatar. */
-    static String nameColour(String name) {
+    public static String nameColour(String name) {
         return AVATAR_COLOURS[Math.floorMod(name.toLowerCase().hashCode(), AVATAR_COLOURS.length)];
     }
 
     /** A screen or sheet title after jrnl: the last word is painted with the accent gradient. */
-    static TextFlow screenTitle(String text) {
+    public static TextFlow screenTitle(String text) {
         int space = text.lastIndexOf(' ');
         Text start = new Text(text.substring(0, space + 1));
         Text accent = new Text(text.substring(space + 1));
@@ -170,29 +174,29 @@ final class Ui {
     }
 
     /** A caption above a field or a group, in small capitals as in jrnl (CSS cannot change case). */
-    static Label caption(String text) {
+    public static Label caption(String text) {
         Label label = new Label(text.toUpperCase(Locale.ROOT));
         label.getStyleClass().add("caption");
         return label;
     }
 
     /** How a chat is called in the list and in the heading. */
-    static String title(ChatSummary chat) {
+    public static String title(ChatSummary chat) {
         return ChatKinds.GENERAL.equals(chat.kind()) ? "#" + chat.title() : chat.title();
     }
 
-    static String time(Instant instant) {
+    public static String time(Instant instant) {
         return TIME.format(instant.atZone(ZoneId.systemDefault()));
     }
 
     /** For the chat list: the time for today's messages, otherwise the day. */
-    static String timeOrDay(Instant instant) {
+    public static String timeOrDay(Instant instant) {
         ZonedDateTime local = instant.atZone(ZoneId.systemDefault());
         return (local.toLocalDate().equals(LocalDate.now()) ? TIME : SHORT_DAY).format(local);
     }
 
     /** For the separator between days in a conversation: "Today", "Yesterday" or the date. */
-    String day(LocalDate day) {
+    public String day(LocalDate day) {
         LocalDate today = LocalDate.now();
         if (day.equals(today)) {
             return t("chat.today");

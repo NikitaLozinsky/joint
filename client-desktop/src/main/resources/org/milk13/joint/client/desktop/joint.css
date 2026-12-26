@@ -322,6 +322,11 @@
 
 /* --- main window ------------------------------------------------------------------------------- */
 
+.navigation {
+    -fx-padding: 10;
+    -fx-background-color: -joint-surface-alt;
+}
+
 .sidebar {
     -fx-background-color: -joint-surface;
     -fx-border-color: transparent -joint-border transparent transparent;

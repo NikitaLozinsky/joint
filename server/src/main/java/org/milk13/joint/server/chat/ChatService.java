@@ -39,6 +39,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ChatService {
 
+    private static final int MAX_CLIENT_MESSAGE_ID_LENGTH = 64;
+
+    private record PostResult(ChatMessagePayload message, boolean replay) {
+    }
+
     private final ChatRepository chats;
     private final UserRepository users;
     private final TransactionTemplate transaction;
@@ -171,8 +176,8 @@ public class ChatService {
 
     // --- messages --------------------------------------------------------------------------
 
-    /** Validates and stores a message, then hands it to the connections of every member, including the author's. */
-    public ChatMessagePayload post(User author, Long chatId, String text) {
+    /** Broadcasts a new message or returns the stored message to replay on the requesting connection. */
+    public Optional<ChatMessagePayload> post(User author, Long chatId, String text, String envelopeId) {
         if (chatId == null) {
             throw ChatException.badRequest("Field 'chatId' is required");
         }
@@ -183,15 +188,34 @@ public class ChatService {
             throw ChatException.badRequest(
                     "Message text must be at most " + ProtocolConstants.MAX_MESSAGE_LENGTH + " characters");
         }
+        String clientId = envelopeId.isEmpty() || envelopeId.length() > MAX_CLIENT_MESSAGE_ID_LENGTH
+                ? null : envelopeId;
         return registry.ordered(() -> {
-            Chat chat = requireMember(author, chatId);
-            if (!Roles.canWriteTo(users.roleOf(author.id()), chat.kind())) {
-                throw ChatException.forbidden("Guests can read the general chat, but not write to it");
+            PostResult result = transaction.execute(status -> storeMessage(author, chatId, text, clientId));
+            if (result.replay()) {
+                return Optional.of(result.message());
             }
-            ChatMessagePayload stored = chats.insertMessage(chatId, author, text, now());
-            registry.sendToUsers(chats.findMemberIds(chatId), Envelope.of(stored));
-            return stored;
+            registry.sendToUsers(chats.findMemberIds(chatId), Envelope.of(result.message()));
+            return Optional.empty();
         });
+    }
+
+    private PostResult storeMessage(User author, long chatId, String text, String clientId) {
+        Chat chat = requireMember(author, chatId);
+        if (!Roles.canWriteTo(users.roleOf(author.id()), chat.kind())) {
+            throw ChatException.forbidden("Guests can read the general chat, but not write to it");
+        }
+        if (clientId != null) {
+            Optional<ChatMessagePayload> existing = chats.findMessageByClientId(author.id(), clientId);
+            if (existing.isPresent()) {
+                ChatMessagePayload message = existing.get();
+                if (message.chatId() != chatId) {
+                    throw ChatException.badRequest("Message id has already been used in another chat");
+                }
+                return new PostResult(message, true);
+            }
+        }
+        return new PostResult(chats.insertMessage(chatId, author, text, now(), clientId), false);
     }
 
     // --- helpers ---------------------------------------------------------------------------

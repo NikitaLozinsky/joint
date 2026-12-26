@@ -41,8 +41,10 @@ import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
-import org.milk13.joint.client.jvm.JdkTransport;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.jvm.ClientTransports;
+import org.milk13.joint.client.okhttp.OkHttpTransport;
+import org.milk13.joint.client.core.transport.Transport;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
@@ -75,7 +77,8 @@ public final class ScreenClient {
     private final Screen screen;
     private final Canvas canvas;
     private final ClientStore store;
-    private final JdkTransport transport = new JdkTransport();
+    private final org.milk13.joint.client.core.DiscoverySearch discovery;
+    private final OkHttpTransport transport = ClientTransports.create();
     private final boolean captureLog;
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final ExecutorService background = Executors.newCachedThreadPool(task -> {
@@ -103,6 +106,12 @@ public final class ScreenClient {
      *                   are collected while the screen is shown, instead of being drawn over it
      */
     public ScreenClient(Terminal terminal, ClientStore store, Messages messages, boolean captureLog) throws IOException {
+        this(terminal, store, messages, captureLog, new org.milk13.joint.client.core.ServerDiscovery());
+    }
+
+    ScreenClient(Terminal terminal, ClientStore store, Messages messages, boolean captureLog,
+                 org.milk13.joint.client.core.DiscoverySearch discovery) throws IOException {
+        this.discovery = discovery;
         this.screen = new TerminalScreen(terminal);
         this.canvas = new Canvas(screen);
         this.store = store;
@@ -147,6 +156,28 @@ public final class ScreenClient {
      * @param givenServer the server named on the command line, or {@code null}
      */
     public void run(ServerAddress givenServer) throws IOException {
+        PrintStream originalError = System.err;
+        try (transport) {
+            try {
+                openInitialView(givenServer);
+                if (captureLog) captureLog();
+                screen.startScreen();
+                try {
+                    loop();
+                } finally {
+                    screen.stopScreen();
+                }
+            } finally {
+                if (captureLog) System.setErr(originalError);
+                if (messenger != null) messenger.closeAndWait(3_000);
+                if (base != null) base.closed();
+            }
+        } finally {
+            background.shutdownNow();
+        }
+    }
+
+    private void openInitialView(ServerAddress givenServer) {
         List<Profile> accounts = givenServer == null ? store.accounts() : store.accountsOn(givenServer);
         if (accounts.size() == 1) {
             continueWith(accounts.get(0));
@@ -157,27 +188,6 @@ public final class ScreenClient {
             show(servers);
             if (givenServer != null) {
                 servers.connect(givenServer);
-            }
-        }
-        PrintStream originalError = System.err;
-        if (captureLog) {
-            captureLog();
-        }
-        screen.startScreen();
-        try {
-            loop();
-        } finally {
-            try {
-                screen.stopScreen();
-            } finally {
-                if (captureLog) {
-                    System.setErr(originalError);
-                }
-                Messenger current = messenger;
-                if (current != null) {
-                    current.closeAndWait(3_000);
-                }
-                background.shutdownNow();
             }
         }
     }
@@ -378,7 +388,9 @@ public final class ScreenClient {
         return store;
     }
 
-    JdkTransport transport() {
+    org.milk13.joint.client.core.DiscoverySearch discovery() { return discovery; }
+
+    Transport transport() {
         return transport;
     }
 
@@ -388,8 +400,8 @@ public final class ScreenClient {
     }
 
     /** Runs blocking work (a request) on a background thread; the result is handed to the UI thread. */
-    <T> void background(Callable<T> work, Consumer<T> onResult, Consumer<Throwable> onFailure) {
-        background.execute(() -> {
+    <T> java.util.concurrent.Future<?> background(Callable<T> work, Consumer<T> onResult, Consumer<Throwable> onFailure) {
+        return background.submit(() -> {
             try {
                 T result = work.call();
                 post(() -> onResult.accept(result));

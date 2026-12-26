@@ -17,7 +17,7 @@ import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
 import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.Messenger;
-import org.milk13.joint.client.jvm.i18n.Messages;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.client.tui.Words;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;

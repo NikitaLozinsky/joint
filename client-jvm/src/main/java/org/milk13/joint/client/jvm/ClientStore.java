@@ -26,6 +26,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolException;
 
@@ -77,7 +78,7 @@ public final class ClientStore {
     /** How many servers without a saved account are remembered. */
     public static final int MAX_SERVERS = 8;
 
-    /** {@link Settings#language()} and {@link Settings#theme()}: follow the operating system. */
+    /** {@link Settings#theme()}: follow the operating system. */
     public static final String SYSTEM = "system";
 
     static final String SETTINGS = "settings.json";
@@ -168,30 +169,39 @@ public final class ClientStore {
      * @param motion   {@code "full"} or {@code "less"} (transitions are switched off); missing in
      *                 files written before version 0.9.3, which means {@code "full"}
      */
-    public record Settings(String language, String theme, String motion) {
+    public record Settings(String language, String theme, String motion, Boolean subnetScan) {
 
         public static final String LESS_MOTION = "less";
 
         public Settings {
-            language = language == null ? SYSTEM : language;
+            language = language == null ? Messages.SYSTEM : language;
             theme = theme == null ? SYSTEM : theme;
             motion = LESS_MOTION.equals(motion) ? LESS_MOTION : "full";
+            subnetScan = subnetScan == null ? Boolean.TRUE : subnetScan;
+        }
+
+        public Settings(String language, String theme, String motion) {
+            this(language, theme, motion, null);
+        }
+
+        public Settings withSubnetScan(boolean enabled) {
+            return new Settings(language, theme, motion, enabled);
         }
 
         public static Settings defaults() {
-            return new Settings(SYSTEM, SYSTEM, null);
+            return new Settings(Messages.SYSTEM, SYSTEM, null);
         }
 
         public Settings withLanguage(String newLanguage) {
-            return new Settings(newLanguage, theme, motion);
+            return new Settings(newLanguage, theme, motion, subnetScan);
         }
 
         public Settings withTheme(String newTheme) {
-            return new Settings(language, newTheme, motion);
+            return new Settings(language, newTheme, motion, subnetScan);
         }
 
         public Settings withLessMotion(boolean less) {
-            return new Settings(language, theme, less ? LESS_MOTION : null);
+            return new Settings(language, theme, less ? LESS_MOTION : null, subnetScan);
         }
 
         public boolean lessMotion() {

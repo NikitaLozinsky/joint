@@ -174,7 +174,8 @@ public class ChatWebSocketHandler extends TextWebSocketHandler implements SmartL
 
     private void postMessage(ClientConnection client, String ref, ChatMessagePayload message) {
         try {
-            chat.post(client.user(), message.chatId(), message.text());
+            chat.post(client.user(), message.chatId(), message.text(), ref)
+                    .ifPresent(stored -> client.send(Envelope.of(stored)));
             client.send(Envelope.of(new AckPayload(ref)));
         } catch (ChatException e) {
             client.sendError(ref, e.code(), e.getMessage());

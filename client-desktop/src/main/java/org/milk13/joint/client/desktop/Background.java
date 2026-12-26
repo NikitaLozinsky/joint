@@ -19,8 +19,8 @@ final class Background {
     });
 
     /** Runs {@code work} in the background, then {@code onSuccess} or {@code onError} on the UI thread. */
-    <T> void run(Callable<T> work, Consumer<T> onSuccess, Consumer<Exception> onError) {
-        executor.execute(() -> {
+    <T> java.util.concurrent.Future<?> run(Callable<T> work, Consumer<T> onSuccess, Consumer<Exception> onError) {
+        return executor.submit(() -> {
             try {
                 T result = work.call();
                 Platform.runLater(() -> onSuccess.accept(result));

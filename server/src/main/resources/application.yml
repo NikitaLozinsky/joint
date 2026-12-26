@@ -3,7 +3,7 @@
 
 server:
   # HTTP and WebSocket port.
-  port: 8080
+  port: 27346
 
 joint:
   # Name shown to clients that discover the server in the local network.

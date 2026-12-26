@@ -11,7 +11,7 @@ import javafx.scene.layout.StackPane;
  * (a rounded tile, 256 px) and the logo with a transparent background (512 px). Both are
  * derived from the original files {@code joint-icon.png} and {@code joint-logo.jpg}.
  */
-final class Branding {
+public final class Branding {
 
     private static final Image ICON = load("/joint-icon-256.png");
     private static final Image LOGO = load("/joint-logo-512.png");
@@ -26,7 +26,7 @@ final class Branding {
      * The logo, on a tile that is invisible in the light theme and light in the dark theme
      * (the dark letters of the logo would not be readable on a dark background).
      */
-    static StackPane logoView(double size) {
+    public static StackPane logoView(double size) {
         ImageView view = new ImageView(LOGO);
         view.setId("jointLogo");
         view.setFitWidth(size);

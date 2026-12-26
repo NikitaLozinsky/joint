@@ -9,13 +9,13 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Finds the IPv4 addresses of this machine's local network interfaces, where mDNS can work.
+ * Finds IPv4 addresses and subnet metadata for local discovery.
  * (The server has the same helper; it does not depend on client-core.)
  */
 final class LanAddresses {
 
     /** An IPv4 address of a usable interface. */
-    record LanAddress(String interfaceName, InetAddress address) {
+    record LanAddress(String interfaceName, InetAddress address, int prefix, InetAddress broadcast, boolean multicast) {
         @Override
         public String toString() {
             return interfaceName + " " + address.getHostAddress();
@@ -30,7 +30,7 @@ final class LanAddresses {
     }
 
     /**
-     * Interfaces that are up and support multicast. Loopback and point-to-point interfaces
+     * Interfaces that are up (UDP discovery also works without multicast). Loopback and point-to-point interfaces
      * (typically VPN tunnels) are skipped. Only IPv4 is used to keep things simple.
      */
     static Scan scan() throws SocketException {
@@ -44,13 +44,12 @@ final class LanAddresses {
                 skipped.add(name + ": loopback");
             } else if (networkInterface.isPointToPoint()) {
                 skipped.add(name + ": point-to-point (VPN?)");
-            } else if (!networkInterface.supportsMulticast()) {
-                skipped.add(name + ": no multicast");
             } else {
                 int before = usable.size();
-                for (InetAddress address : Collections.list(networkInterface.getInetAddresses())) {
-                    if (address instanceof Inet4Address) {
-                        usable.add(new LanAddress(name, address));
+                for (var address : networkInterface.getInterfaceAddresses()) {
+                    if (address.getAddress() instanceof Inet4Address) {
+                        usable.add(new LanAddress(name, address.getAddress(), address.getNetworkPrefixLength(),
+                                address.getBroadcast(), networkInterface.supportsMulticast()));
                     }
                 }
                 if (usable.size() == before) {
@@ -64,7 +63,7 @@ final class LanAddresses {
     static List<InetAddress> find() throws SocketException {
         List<InetAddress> addresses = new ArrayList<>();
         for (LanAddress lanAddress : scan().usable()) {
-            addresses.add(lanAddress.address());
+            if (lanAddress.multicast()) addresses.add(lanAddress.address());
         }
         return addresses;
     }

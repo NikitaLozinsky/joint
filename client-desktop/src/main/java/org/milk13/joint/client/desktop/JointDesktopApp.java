@@ -8,9 +8,11 @@ import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
 import javafx.stage.Stage;
 import org.milk13.joint.client.core.ServerAddress;
-import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
-import org.milk13.joint.client.jvm.JdkTransport;
+import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.jvm.ClientTransports;
+import org.milk13.joint.client.okhttp.OkHttpTransport;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /**
@@ -24,9 +26,10 @@ import org.milk13.joint.protocol.api.AuthResponse;
  */
 public class JointDesktopApp extends Application {
 
-    private final JdkTransport transport = new JdkTransport();
+    private final OkHttpTransport transport = ClientTransports.create();
     private final Background background = new Background();
     private final ClientStore store;
+    private final org.milk13.joint.client.core.DiscoverySearch discovery;
     private Ui ui;
     private Scene scene;
     private Stage stage;
@@ -38,13 +41,28 @@ public class JointDesktopApp extends Application {
 
     /** For tests: settings and session in a directory of their own. */
     JointDesktopApp(ClientStore store) {
+        this(store, new org.milk13.joint.client.core.ServerDiscovery());
+    }
+
+    JointDesktopApp(ClientStore store, org.milk13.joint.client.core.DiscoverySearch discovery) {
         this.store = store;
+        this.discovery = discovery;
     }
 
     @Override
     public void start(Stage stage) {
+        try {
+            openWindow(stage);
+        } catch (RuntimeException | Error failure) {
+            // JavaFX does not call stop() if start() fails.
+            stop();
+            throw failure;
+        }
+    }
+
+    private void openWindow(Stage stage) {
         this.stage = stage;
-        ui = new Ui(store, transport, background);
+        ui = new Ui(store, transport, background, discovery);
         scene = new Scene(new StackPane(), 1000, 680);
         Motion.hoverGlow(scene, () -> ui.lessMotion());
         stage.setTitle(Ui.TITLE);
@@ -73,8 +91,12 @@ public class JointDesktopApp extends Application {
     /** Called by JavaFX when the window is closed: close the connection properly. */
     @Override
     public void stop() {
-        closeMain();
-        background.shutdown();
+        try (transport) {
+            if (scene != null && scene.getRoot() instanceof ServerView servers) servers.closed();
+            closeMain();
+        } finally {
+            background.shutdown();
+        }
     }
 
     Scene scene() {
@@ -86,6 +108,7 @@ public class JointDesktopApp extends Application {
     }
 
     private void show(Parent view) {
+        if (scene.getRoot() instanceof ServerView servers) servers.closed();
         scene.setRoot(view);
         ui.applyTheme(scene);
         Motion.rise(view, ui.lessMotion());

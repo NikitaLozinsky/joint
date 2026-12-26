@@ -26,7 +26,7 @@ import javafx.util.Duration;
  * The transitions of the desktop client (card 9.3). Each one is skipped when the user asked for
  * less animation: then the node simply is in its final state, which is also what the UI tests use.
  */
-final class Motion {
+public final class Motion {
 
     private static final Duration IN = Duration.millis(200);
     private static final Duration OUT = Duration.millis(150);
@@ -36,7 +36,7 @@ final class Motion {
     }
 
     /** A new screen or a toast: fades in while rising a few pixels. */
-    static void rise(Node node, boolean less) {
+    public static void rise(Node node, boolean less) {
         node.setOpacity(1);
         node.setTranslateY(0);
         if (less) {
@@ -53,7 +53,7 @@ final class Motion {
     }
 
     /** A sheet over the shade: the shade fades in, the sheet grows from 96 % and rises. */
-    static void sheetIn(Node shade, Node sheet, boolean less) {
+    public static void sheetIn(Node shade, Node sheet, boolean less) {
         rise(shade, less);
         sheet.setScaleX(1);
         sheet.setScaleY(1);
@@ -70,7 +70,7 @@ final class Motion {
     }
 
     /** Fades the node out, then runs {@code done}; at once with less animation. */
-    static void fadeOut(Node node, boolean less, Runnable done) {
+    public static void fadeOut(Node node, boolean less, Runnable done) {
         if (less) {
             done.run();
             return;
@@ -82,7 +82,7 @@ final class Motion {
     }
 
     /** Pulses a status dot (fades and shrinks a little, over and over); null with less animation. */
-    static Animation pulse(Node dot, boolean less) {
+    public static Animation pulse(Node dot, boolean less) {
         if (less) {
             return null;
         }
@@ -111,7 +111,7 @@ final class Motion {
      * The resting glow is in joint.css; the stronger one is an inline style, so that its colour
      * stays the named {@code -joint-glow} of the current theme. Installed once on the scene.
      */
-    static void hoverGlow(Scene scene, BooleanSupplier less) {
+    public static void hoverGlow(Scene scene, BooleanSupplier less) {
         scene.addEventFilter(MouseEvent.MOUSE_ENTERED_TARGET, event -> glow(event.getTarget(), 1, less));
         scene.addEventFilter(MouseEvent.MOUSE_EXITED_TARGET, event -> glow(event.getTarget(), 0, less));
     }
@@ -140,7 +140,7 @@ final class Motion {
     }
 
     /** Stops a pulse and leaves the dot as it is without one. */
-    static void stop(Animation pulse, Node dot) {
+    public static void stop(Animation pulse, Node dot) {
         if (pulse != null) {
             pulse.stop();
         }
@@ -154,7 +154,7 @@ final class Motion {
      * in joint.css) that drift slowly behind the content. The pane never asks for room of its own
      * and clips the spots to its size; with less animation the spots stand still.
      */
-    static Pane aurora(boolean less) {
+    public static Pane aurora(boolean less) {
         Pane pane = new Pane();
         pane.setMouseTransparent(true);
         pane.setMinSize(0, 0);

@@ -17,7 +17,7 @@ animalsniffer {
     // deprecates (removal in Gradle 10); with an explicit value that default is never used.
     reportsDir = layout.buildDirectory.dir("reports/animalsniffer").get().asFile
     // Records: Android's D8 compiler rewrites java.lang.Record for older Android versions.
-    // (Open risk for Jackson, see docs/platforms.md.)
+    // (Open risk for Jackson, see the dev branch documentation.)
     ignore("java.lang.Record")
 }
 
@@ -28,23 +28,4 @@ dependencies {
     // JmDNS logs through SLF4J; client-core uses the same API for its own debug output.
     implementation(libs.slf4j.api)
 
-    testImplementation(platform(libs.junit.bom))
-    testImplementation(libs.junit.jupiter)
-    testImplementation(libs.assertj.core)
-    testRuntimeOnly(libs.junit.platform.launcher)
-    // Shows JmDNS warnings in the test output (see src/test/resources/simplelogger.properties).
-    testRuntimeOnly(libs.slf4j.simple)
-}
-
-// Network check: real mDNS on this machine's interfaces (needs multicast; not part of build).
-//     ./gradlew :client-core:mdnsTest
-tasks.register<Test>("mdnsTest") {
-    group = "verification"
-    description = "Advertises and discovers a fake server via mDNS on this machine's network interfaces."
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform()
-    filter { includeTestsMatching("*ServerDiscoveryTest") }
-    environment("JOINT_MDNS_TEST", "1")
-    outputs.upToDateWhen { false } // the network can change between runs
 }

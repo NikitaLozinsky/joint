@@ -11,10 +11,8 @@ import java.util.Map;
  * {@link org.milk13.joint.client.core.JointApi},
  * {@link org.milk13.joint.client.core.ChatConnection}).
  *
- * <p>client-core does not do HTTP or WebSocket itself, because the platforms have different
- * libraries for it: desktop JVMs have {@code java.net.http} (see module client-jvm), Android does
- * not have that package and will use another library (for example OkHttp). Everything above the
- * transport (protocol, authentication, message handling) is shared.
+ * <p>JVM and Android clients share the implementation in client-okhttp. The client owns
+ * its transport and closes it on exit. Individual connections only close their channel.
  */
 public interface Transport {
 
