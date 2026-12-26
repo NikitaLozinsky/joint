@@ -28,6 +28,9 @@ public final class ErrorCodes {
     /** Unexpected failure on the server. */
     public static final String INTERNAL_ERROR = "internal_error";
 
+    public static final String CONFLICT = "conflict";
+    public static final String LIMIT_REACHED = "limit_reached";
+
     private ErrorCodes() {
     }
 }

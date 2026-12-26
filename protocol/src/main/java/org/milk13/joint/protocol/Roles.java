@@ -96,6 +96,14 @@ public final class Roles {
         return roles;
     }
 
+    public static boolean canEditCards(String role) {
+        return MEMBER.equals(role) || isStaff(role);
+    }
+
+    public static boolean canManageBoard(String role, boolean groupOwner) {
+        return canManageGroup(role, groupOwner);
+    }
+
     private Roles() {
     }
 }

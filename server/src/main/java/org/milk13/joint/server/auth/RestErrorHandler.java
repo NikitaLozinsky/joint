@@ -66,7 +66,7 @@ public class RestErrorHandler {
             case ErrorCodes.UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
             case ErrorCodes.FORBIDDEN -> HttpStatus.FORBIDDEN;
             case ErrorCodes.NOT_FOUND -> HttpStatus.NOT_FOUND;
-            case ErrorCodes.USERNAME_TAKEN -> HttpStatus.CONFLICT;
+            case ErrorCodes.USERNAME_TAKEN, ErrorCodes.LIMIT_REACHED, ErrorCodes.CONFLICT -> HttpStatus.CONFLICT;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }

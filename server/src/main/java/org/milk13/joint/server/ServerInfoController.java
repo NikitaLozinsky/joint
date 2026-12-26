@@ -22,7 +22,7 @@ public class ServerInfoController {
         // did not know them (no git).
         BuildInfo build = BuildInfo.current();
         this.info = new ServerInfo(properties.serverName(), ProtocolConstants.PROTOCOL_VERSION,
-                build.known() ? build.full() : null, null, identity.id());
+                build.known() ? build.full() : null, java.util.List.of(ProtocolConstants.Features.BOARDS), identity.id());
         LoggerFactory.getLogger(ServerInfoController.class).info("{}", build);
     }
 

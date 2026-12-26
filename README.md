@@ -1,147 +1,298 @@
-# Joint
+<a name="top"></a>
+<h1 align="center">Joint</h1>
+<p align="center">
+  Team chat on your own local network, from a desktop window or a terminal.<br>
+  Командный чат в вашей локальной сети, на рабочем столе и в терминале.<br><br>
+  <i>JavaFX · Spring Boot · SQLite · WebSocket · Kotlin / Compose</i>
+</p>
 
-Joint is a local-network messenger for software development teams. The current version
-supports general, direct and group chats, server roles, history and saved sessions in
-JavaFX and terminal clients. A running LAN server does not need a cloud account.
+<p align="center">
+  <a href="https://github.com/NikitaLozinsky/joint/actions/workflows/build.yml"><img alt="Product build" src="https://img.shields.io/github/actions/workflow/status/NikitaLozinsky/joint/build.yml?branch=master&label=build&style=flat-square"></a>
+  <a href="https://github.com/NikitaLozinsky/joint/actions/workflows/build.yml?query=branch%3Adev"><img alt="Development checks" src="https://img.shields.io/github/actions/workflow/status/NikitaLozinsky/joint/build.yml?branch=dev&label=dev%20tests&style=flat-square"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3F826B?style=flat-square"></a>
+  <a href="https://github.com/NikitaLozinsky/joint/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/NikitaLozinsky/joint?style=flat-square&color=C69A54"></a>
+  <a href="https://github.com/NikitaLozinsky/joint/issues"><img alt="Issues" src="https://img.shields.io/github/issues/NikitaLozinsky/joint?style=flat-square&color=C69A54"></a>
+</p>
+<p align="center">
+  <img alt="JDK 21" src="https://img.shields.io/badge/JDK-21-23434c?style=flat-square">
+  <img alt="Linux and Windows" src="https://img.shields.io/badge/desktop-Linux%20%2B%20Windows-275343?style=flat-square">
+  <img alt="Android preview" src="https://img.shields.io/badge/Android-preview-704827?style=flat-square">
+  <img alt="English and Russian" src="https://img.shields.io/badge/UI-EN%20%2F%20RU-57478a?style=flat-square">
+</p>
+<p align="center">
+  <a href="#english">English</a> · <a href="#install">Quick start</a> · <a href="#architecture">Architecture</a>
+  &nbsp; | &nbsp;
+  <a href="#русский">Русский</a> · <a href="#start-ru">Быстрый старт</a> · <a href="#архитектура">Архитектура</a>
+</p>
 
-## Branches
+<p align="center"><img src="branding/screens/chat.png" width="860" alt="Joint desktop showing two clients exchanging messages in general chat and an unread direct message / Общий чат и непрочитанное личное сообщение"></p>
 
-- **master** contains the runnable application, build files, packaged artwork and this README.
-- **dev** additionally contains tests, developer scripts, architecture, task cards, reports,
-  agent instructions and Graphify. See [development documentation](https://github.com/NikitaLozinsky/joint/tree/dev/docs).
+## English
 
-Personal addresses, device identifiers, session files, keys and raw host diagnostics do not
-belong in either branch. Documentation uses placeholders or reserved documentation addresses;
-those addresses are examples, not connection settings.
+### Overview
 
-## Requirements
+One computer runs Joint. Everyone else connects to it over the LAN. The server keeps accounts, chat history and tasks in a local SQLite database. Once built, it can run without internet access or a cloud account. Clients still need a route to the server.
 
-JDK 21 is used to build and run the desktop, terminal and server modules. The shared
-`protocol` and `client-core` modules target Java 17 and are checked against Android API 26.
-An Android SDK is not required for the JVM build. The optional Android client currently
-supports manual server entry, registration/login and the general chat. It has been tested
-on a Samsung A50 with Android 11; saved Android sessions, other chats and boards remain planned.
+> [!WARNING]
+> Default HTTP/WS sends credentials and messages in clear text. Use test accounts on an isolated network. For sensitive data, configure an external PKCS12 certificate and client trust first. Automatic certificate setup and pinning are pending.
 
-## Build and run
+### Features
 
-Linux/macOS:
+| Area | What you can do |
+|---|---|
+| Desktop and terminal | Switch accounts, read history, open direct chats, create groups and switch between English and Russian. |
+| Discovery | Find servers via mDNS, UDP broadcast or a bounded subnet scan. Enter an address manually if discovery is blocked. |
+| Access | The first account owns the server. Owners and administrators manage roles. Even the owner needs membership to read a group. |
+| Reconnection | Catch up on missed messages. A running client retries offline sends younger than ten minutes. Closing it discards pending sends. |
+| Task boards | Create Kanban, Scrum, Waterfall or empty boards via the API. Assign and move cards. The shared client syncs changes. The visual editor is pending. |
+| Android preview | Enter an address, register or sign in and use general chat. Sessions last until the process exits. |
+
+<details>
+<summary>Screenshots · group chat in dark mode, roles and narrow layout</summary>
+
+![Russian group chat in dark mode](branding/screens/dark.png)
+
+<p align="center">
+  <img width="64%" src="branding/screens/roles.png" alt="Managing roles">
+  <img width="29%" src="branding/screens/narrow.png" alt="Chat with bottom navigation">
+</p>
+
+</details>
+
+<a name="install"></a>
+### Installation and usage
+
+Use **JDK 21**. Run commands from the repository root. The first build downloads dependencies. Android SDK is optional. Choose your shell and keep the server running in the first terminal.
+
+<details open>
+<summary>Linux · Bash</summary>
 
 ```bash
-./gradlew build :client-desktop:installDist :client-tui:installDist --console=plain
+./gradlew build :client-desktop:installDist :client-tui:installDist
 java -jar server/build/libs/joint-server.jar
 ```
 
-In another terminal:
+In a second terminal, start the desktop client.
 
 ```bash
 client-desktop/build/install/joint-desktop/bin/joint-desktop
+```
+
+In a third terminal, start the text client.
+
+```bash
 client-tui/build/install/joint-tui/bin/joint-tui --plain http://127.0.0.1:27346
 ```
 
-Windows PowerShell, with JDK 21 selected:
+</details>
+
+<details>
+<summary>Windows · PowerShell</summary>
 
 ```powershell
-.\gradlew.bat build :client-desktop:installDist :client-tui:installDist --console=plain
+.\gradlew.bat build :client-desktop:installDist :client-tui:installDist
 java -jar server/build/libs/joint-server.jar
+```
+
+Run each client in its own terminal.
+
+```powershell
 .\client-desktop\build\install\joint-desktop\bin\joint-desktop.bat
+```
+
+```powershell
 .\client-tui\build\install\joint-tui\bin\joint-tui.bat --plain http://127.0.0.1:27346
 ```
 
-The desktop navigation rail offers Chats, People and roles, and Settings; it moves to the
-bottom in a narrow window. Guests cannot open the people list. Boards remain planned work.
+</details>
 
-The default TCP and UDP beacon port is 27346. Discovery uses mDNS, broadcast and a bounded
-private-subnet sweep; manual address entry remains available. Use the server's actual LAN
-address when connecting from another device. Interface addresses are discovered at runtime.
-The first registered account is the owner. New accounts are members by default.
+#### Try it with two accounts
 
-For a separate test server, use a free port and a new data directory:
+1. On a fresh server, enter `127.0.0.1:27346` in the desktop client and register `alice`. Register `bob` in the terminal. On another computer, use the server's LAN address instead of loopback.
+2. Send `Build ready` in general chat. Confirm it appears in both clients.
+3. In the plain terminal, enter `/dm alice` and send a reply. The desktop shows a separate conversation. Try `/chats`, `/lang ru`, `/lang en` and `/quit`.
 
-```bash
-java -jar server/build/libs/joint-server.jar --server.port=28080 --joint.beacon.enabled=false --joint.mdns-enabled=false --joint.data-dir=./test-server-data
+### Architecture
+
+```mermaid
+flowchart TD
+  FX[JavaFX]:::ui --> Core[Messenger + BoardStore]:::core
+  T[Terminal]:::ui --> Core
+  A[Android Compose]:::ui --> Core
+  Core --> H[OkHttp]:::core
+  H -->|REST + WebSocket| S[Spring Boot]:::server
+  S -->|JDBC| DB[(SQLite)]:::db
+  classDef ui fill:#23434c,stroke:#73b1c4,color:#fff
+  classDef core fill:#44396c,stroke:#bca5ff,color:#fff
+  classDef server fill:#704827,stroke:#deb175,color:#fff
+  classDef db fill:#275343,stroke:#84bf9e,color:#fff
 ```
 
-Use a separate client profile for tests, and verify `/api/server` before registering users.
-The terminal commands include `/chats`, `/dm USER`, `/group TITLE USER`, `/reconnect`,
-`/lang ru`, `/lang en` and `/quit`. JavaFX provides the corresponding chat, group and
-language controls. Saved sessions and delivered messages survive client/server restarts.
-During a running client session, messages that failed because of lost connectivity and are
-younger than ten minutes are retried automatically after reconnecting. Server refusals and
-older failures require a manual retry. Pending messages are not saved when the client closes.
+A board belongs to a group or general chat. Each write increments the board version. The REST response and the WebSocket event carry the same patch. Clients ignore duplicates and reload an open board after a version gap.
 
-## Android debug client
+### Build and verification
 
-With JDK 21 and Android SDK platform 37 installed:
+Use `master` to run the product. Switch to `dev` for the tests, architecture and [roadmap](https://github.com/NikitaLozinsky/joint/blob/dev/docs/roadmap.md). Run the full build and headless JavaFX checks on Linux from `dev`.
 
 ```bash
-ANDROID_HOME="$HOME/Android/Sdk" ./gradlew :client-android:assembleDebug
-adb install -r client-android/build/outputs/apk/debug/client-android-debug.apk
+./gradlew build :client-desktop:guiTest
+./gradlew :server:integrationTest --tests '*MessengerIntegrationTest.boardsCatchUpAfterNetworkLoss'
 ```
 
-A full build with the SDK also runs Android release/lint checks. If Gradle reports
-`Metaspace`, use the memory limits verified for this combined build:
+<details>
+<summary>Linux user install and Android debug build</summary>
+
+Install under the current user. Stop the demo JAR before starting another server on the same port.
 
 ```bash
-ANDROID_HOME="$HOME/Android/Sdk" ./gradlew '-Dorg.gradle.jvmargs=-Xmx1536m -XX:MaxMetaspaceSize=768m' build
-```
-
-Open **Joint** on the phone. For the separate test server on port 28080 described above,
-USB debugging can provide a test connection:
-
-```bash
-adb reverse tcp:28080 tcp:28080
-```
-
-Enter `127.0.0.1:28080` on the phone, register a test user, and open the general chat.
-Use a different user in the PC client to exchange messages. USB forwarding is separate
-from direct LAN acceptance. The tested phone/PC Wi-Fi path returned “No route to host”;
-no firewall or VPN settings were changed. Android currently keeps the session token only
-in process memory: rotation keeps the session, a killed process requires login again.
-The interface supports Russian and English with a saved language choice.
-
-The dev branch also provides `scripts/android-check.sh`: it builds and installs the APK,
-starts an isolated loopback test server, prints both client addresses and removes only its
-own server and USB mapping when Enter is pressed. Original Android-template files are preserved.
-HTTP/WS remains the explicit unencrypted test mode; automatic TLS trust is still stage 11.
-
-## Install on Linux
-
-```bash
-./gradlew :packaging-linux:buildAndInstall --console=plain
-joint
-joint-tui
+./gradlew :packaging-linux:buildAndInstall
 joint-server start
 ```
 
-Programs install under the current user's XDG directories. Do not update a server JAR
-while a running process still uses it; prepare an independent installation or schedule a
-server restart. Server data is kept separately from the application files.
-
-## TLS and current limits
-
-Default HTTP/WS is a test mode without encryption. Standard Spring Boot `server.ssl.*`
-configuration supports an external PKCS12 certificate; JVM clients can use a dedicated
-truststore with normal CA and hostname verification. The certificate must cover the actual
-server address in SAN. Schannel clients also need available certificate revocation data.
-
-Automatic certificate generation, TOFU/pinning, trust UI and downgrade protection are not
-implemented. Full Android features, boards, contacts/profiles, Git integration, deployment wizard,
-application VPN/proxy profiles and a persistent offline message queue remain planned work. External
-VPN connectivity does not constitute an application VPN profile.
-
-## Development and validation
-
-Use **dev** for the complete test suite and the reproducible discovery experiment:
+Launch `joint` or `joint-tui`. To build the Android preview, set `ANDROID_HOME` to an SDK with platform 37 and connect a debug device.
 
 ```bash
-git switch dev
-./gradlew build :client-desktop:guiTest --console=plain
+./gradlew :client-android:assembleDebug
+adb install -r client-android/build/outputs/apk/debug/client-android-debug.apk
 ```
 
-See [project state](https://github.com/NikitaLozinsky/joint/blob/dev/docs/agent-state.md),
-[testing](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md) and
-[network scenarios](https://github.com/NikitaLozinsky/joint/blob/dev/docs/network-scenarios.md).
+Phone-to-PC messaging was tested over USB forwarding. Direct Wi-Fi remains unverified.
 
-## License
+</details>
 
-[MIT](LICENSE). Copyright (c) 2026 Joint contributors.
+[Protocol](https://github.com/NikitaLozinsky/joint/blob/dev/docs/protocol.md#task-boards) · [Tests](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md) · [Linux guide](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md) · [History](https://github.com/NikitaLozinsky/joint/commits/master/) · [Back to top](#top) · [Русский](#русский)
+
+## Русский
+
+### Обзор
+
+Один компьютер запускает Joint, остальные подключаются к нему по локальной сети. Сервер хранит учётные записи, историю и задачи в локальной базе SQLite. После сборки ему не нужны интернет и облачный аккаунт. Клиентам нужна связь с сервером.
+
+> [!WARNING]
+> По умолчанию HTTP/WS передаёт учётные данные и сообщения без шифрования. Используйте тестовые аккаунты в изолированной сети. Для личных данных сначала настройте внешний сертификат PKCS12 и доверие на клиентах. Автовыпуск и закрепление сертификата пока не реализованы.
+
+### Возможности
+
+| Раздел | Что можно делать |
+|---|---|
+| Рабочий стол и терминал | Переключать аккаунты, читать историю, писать лично, создавать группы и выбирать русский или английский язык. |
+| Поиск | Найти сервер через mDNS, UDP broadcast или ограниченный опрос подсети. Если поиск заблокирован, ввести адрес вручную. |
+| Права | Первый аккаунт становится владельцем сервера. Владелец и администраторы управляют ролями. Даже владельцу нужно членство для чтения группы. |
+| Восстановление связи | Получать пропущенные сообщения. Клиент повторяет отправку сообщений, не доставленных из-за обрыва менее десяти минут назад. При закрытии очередь теряется. |
+| Доски задач | Через API можно создать пустую доску или выбрать Kanban, Scrum, Waterfall, назначать и перемещать карточки. Общий клиент синхронизирует изменения. Редактор ещё в разработке. |
+| Android, ранняя версия | Ввести адрес, зарегистрироваться или войти и открыть общий чат. Сессия хранится до завершения процесса. |
+
+<details>
+<summary>Скриншоты · группа в тёмной теме, роли и узкое окно</summary>
+
+![Групповой чат в тёмной теме](branding/screens/dark.png)
+
+<p align="center">
+  <img width="64%" src="branding/screens/roles.png" alt="Управление ролями">
+  <img width="29%" src="branding/screens/narrow.png" alt="Чат с навигацией внизу">
+</p>
+
+</details>
+
+<a name="start-ru"></a>
+### Установка и использование
+
+Нужен **JDK 21**. Выполняйте команды из корня репозитория. Первая сборка скачивает зависимости. Android SDK необязателен. Выберите оболочку и оставьте сервер работать в первом терминале.
+
+<details open>
+<summary>Linux · Bash</summary>
+
+```bash
+./gradlew build :client-desktop:installDist :client-tui:installDist
+java -jar server/build/libs/joint-server.jar
+```
+
+Во втором терминале запустите графический клиент.
+
+```bash
+client-desktop/build/install/joint-desktop/bin/joint-desktop
+```
+
+В третьем терминале запустите текстовый клиент.
+
+```bash
+client-tui/build/install/joint-tui/bin/joint-tui --plain http://127.0.0.1:27346
+```
+
+</details>
+
+<details>
+<summary>Windows · PowerShell</summary>
+
+```powershell
+.\gradlew.bat build :client-desktop:installDist :client-tui:installDist
+java -jar server/build/libs/joint-server.jar
+```
+
+Каждый клиент запустите в отдельном терминале.
+
+```powershell
+.\client-desktop\build\install\joint-desktop\bin\joint-desktop.bat
+```
+
+```powershell
+.\client-tui\build\install\joint-tui\bin\joint-tui.bat --plain http://127.0.0.1:27346
+```
+
+</details>
+
+#### Проверка с двумя аккаунтами
+
+1. На новом сервере введите `127.0.0.1:27346` в графическом клиенте и зарегистрируйте `alice`. В терминале зарегистрируйте `bob`. С другого компьютера укажите LAN-адрес сервера вместо адреса обратной петли.
+2. Отправьте в общий чат `Сборка готова`. Убедитесь, что сообщение появилось у обоих пользователей.
+3. В текстовом клиенте введите `/dm alice` и отправьте ответ. На рабочем столе появится отдельный диалог. Попробуйте `/chats`, `/lang ru`, `/lang en` и `/quit`.
+
+### Архитектура
+
+```mermaid
+flowchart TD
+  FX[JavaFX]:::ui --> Core[Messenger + BoardStore]:::core
+  T[Терминал]:::ui --> Core
+  A[Android Compose]:::ui --> Core
+  Core --> H[OkHttp]:::core
+  H -->|REST + WebSocket| S[Spring Boot]:::server
+  S -->|JDBC| DB[(SQLite)]:::db
+  classDef ui fill:#23434c,stroke:#73b1c4,color:#fff
+  classDef core fill:#44396c,stroke:#bca5ff,color:#fff
+  classDef server fill:#704827,stroke:#deb175,color:#fff
+  classDef db fill:#275343,stroke:#84bf9e,color:#fff
+```
+
+Доска принадлежит группе или общему чату. Каждое изменение увеличивает версию доски. Ответ REST и событие WebSocket содержат одинаковые изменения. Клиенты игнорируют повторы и при пропуске версии заново загружают открытую доску.
+
+### Сборка и проверка
+
+В `master` находится приложение. В `dev` доступны тесты, архитектура и [дорожная карта](https://github.com/NikitaLozinsky/joint/blob/dev/docs/roadmap.md). Для полной сборки и проверки JavaFX без дисплея выполните в Linux на ветке `dev` следующие команды.
+
+```bash
+./gradlew build :client-desktop:guiTest
+./gradlew :server:integrationTest --tests '*MessengerIntegrationTest.boardsCatchUpAfterNetworkLoss'
+```
+
+<details>
+<summary>Установка в Linux и отладочная сборка Android</summary>
+
+Установка для текущего пользователя. Перед запуском второго сервера на том же порту завершите демонстрационный JAR.
+
+```bash
+./gradlew :packaging-linux:buildAndInstall
+joint-server start
+```
+
+Запустите `joint` или `joint-tui`. Для Android укажите в `ANDROID_HOME` путь к SDK с платформой 37 и подключите устройство с отладкой.
+
+```bash
+./gradlew :client-android:assembleDebug
+adb install -r client-android/build/outputs/apk/debug/client-android-debug.apk
+```
+
+Переписка с ПК проверена через USB-туннель. Прямое подключение телефона по Wi-Fi пока не подтверждено.
+
+</details>
+
+[Протокол](https://github.com/NikitaLozinsky/joint/blob/dev/docs/protocol.md#task-boards) · [Тесты](https://github.com/NikitaLozinsky/joint/blob/dev/docs/testing.md) · [Инструкция для Linux](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md) · [История](https://github.com/NikitaLozinsky/joint/commits/master/) · [Наверх](#top) · [English](#english)

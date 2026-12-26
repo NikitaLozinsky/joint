@@ -94,6 +94,14 @@ public final class ProtocolConstants {
         return USERS_PATH + "/" + username + "/role";
     }
 
+    public static final int MAX_BOARD_TITLE_LENGTH = 64;
+    public static final int MAX_CARD_TITLE_LENGTH = 200;
+    public static final int MAX_CARD_DESCRIPTION_LENGTH = 4000;
+    public static final int MAX_BOARDS = 20;
+    public static final int MAX_COLUMNS = 20;
+    public static final int MAX_CARDS = 1000;
+    public static final int MAX_PATCH_CARDS = 200;
+
     private ProtocolConstants() {
     }
 }
