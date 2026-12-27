@@ -7,6 +7,10 @@ public final class ClientTransports {
     private ClientTransports() {
     }
 
+    public static OkHttpTransport create(ClientStore store) {
+        return OkHttpTransport.withPins(store::fingerprintFor);
+    }
+
     public static OkHttpTransport create() {
         return new OkHttpTransport();
     }

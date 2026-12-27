@@ -47,7 +47,7 @@ public final class ServerProcess {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         // A modest heap is plenty for a test server and keeps the tests light on small machines.
         Process process = new ProcessBuilder(java, "-Xmx256m", "-XX:+UseSerialGC", "-jar", jar, "--server.port=" + port,
-                "--joint.data-dir=" + dataDir, "--joint.mdns-enabled=false", "--joint.beacon.enabled=false")
+                "--joint.data-dir=" + dataDir, "--joint.tls.enabled=false", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false")
                 .redirectErrorStream(true)
                 .start();
         return awaitStartup(process, dataDir);

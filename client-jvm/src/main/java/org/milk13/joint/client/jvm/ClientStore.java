@@ -1,12 +1,15 @@
 package org.milk13.joint.client.jvm;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -26,6 +29,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.core.transport.PinnedTrust;
 import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.ProtocolException;
@@ -36,8 +40,8 @@ import org.milk13.joint.protocol.ProtocolException;
  *
  * <ul>
  *   <li>{@code settings.json}: language, colour theme and amount of animation;</li>
- *   <li>{@code servers.json}: the servers used, each with an id, address, scheme and, for later
- *       stages, the certificate fingerprint and the route (only stored for now);</li>
+ *   <li>{@code servers.json}: the servers used, each with an id, address, scheme, certificate
+ *       fingerprint and route;</li>
  *   <li>{@code accounts.json}: the saved accounts, several per server possible: server id, user
  *       name, session token, its expiry and when the account was used last. With these the user
  *       switches between accounts without typing a password.</li>
@@ -70,8 +74,8 @@ import org.milk13.joint.protocol.ProtocolException;
  * {@code ~/Library/Application Support/Joint} on macOS, otherwise {@code $XDG_CONFIG_HOME/joint}
  * or {@code ~/.config/joint}.
  *
- * <p>Problems with these files never stop the client: an unreadable file counts as empty (it is
- * kept as {@code NAME.broken} for a look later), a failed write or lock is logged.
+ * <p>Profile lists can open with defaults. Writes and trust checks require the file lock.
+ * A damaged server registry blocks connections even after it is moved to {@code servers.json.broken}.
  */
 public final class ClientStore {
 
@@ -212,7 +216,11 @@ public final class ClientStore {
     /** {@code servers.json}. */
     record ServersFile(int version, List<SavedServer> servers) {
         ServersFile {
-            servers = servers == null ? List.of() : servers.stream().filter(ServersFile::valid).toList();
+            // Dropping a single broken row could silently remove a certificate pin.
+            if (version != FORMAT || servers == null || !servers.stream().allMatch(ServersFile::valid)) {
+                throw new IllegalArgumentException("Invalid server registry");
+            }
+            servers = List.copyOf(servers);
         }
 
         private static boolean valid(SavedServer server) {
@@ -220,7 +228,12 @@ public final class ClientStore {
                 return false;
             }
             try {
-                server.address();
+                var address = server.address();
+                if (address.httpUri("/").getHost() == null) return false;
+                if (server.certSha256() != null) {
+                    if (!address.secure()) return false;
+                    new PinnedTrust(server.certSha256());
+                }
                 return true;
             } catch (RuntimeException e) {
                 return false; // edited by hand: no host, a port out of range, an unknown scheme
@@ -301,11 +314,11 @@ public final class ClientStore {
     // --- settings ------------------------------------------------------------------------------
 
     public Settings settings() {
-        return locked(false, this::readSettings);
+        return locked(Settings.defaults(), this::readSettings);
     }
 
     public void saveSettings(Settings settings) {
-        locked(true, () -> {
+        locked(() -> {
             migrate(); // the servers of version 1 are still in settings.json until they are taken over
             write(SETTINGS, settings);
             return null;
@@ -316,7 +329,7 @@ public final class ClientStore {
 
     /** The servers used, the most recently used first. */
     public List<SavedServer> servers() {
-        return locked(false, () -> {
+        return locked(List.of(), () -> {
             migrate();
             return readServers();
         });
@@ -327,15 +340,49 @@ public final class ClientStore {
      * (a server already known keeps its id and stored fingerprint and route).
      */
     public SavedServer rememberServer(ServerAddress address) {
-        return locked(true, () -> {
+        return locked(() -> {
             migrate();
             return remember(address);
         });
     }
 
+    /** Call only after explicit confirmation. A stale prompt cannot overwrite a newer decision. */
+    public SavedServer confirmFingerprint(ServerAddress address, String previous, String fingerprint) {
+        if (!address.secure()) throw new IllegalArgumentException("A certificate requires HTTPS");
+        String pin = new PinnedTrust(fingerprint).sha256Hex();
+        return locked(() -> {
+            trustedServers();
+            migrate();
+            var known = trustedServers();
+            var current = known.stream().filter(server -> server.sameServer(address)).findFirst().orElse(null);
+            if (!Objects.equals(current == null ? null : current.certSha256(), previous)) {
+                throw new IllegalStateException("The saved certificate changed while awaiting confirmation");
+            }
+            SavedServer result = remember(address, pin, known);
+            if (!trustedServers().contains(result)) throw new IllegalStateException("Could not save certificate");
+            return result;
+        });
+    }
+
+    /** Match both HTTP(S) and WS(S) by authority so cleartext cannot bypass a saved pin. */
+    String fingerprintFor(URI uri) {
+        boolean tls = "https".equalsIgnoreCase(uri.getScheme()) || "wss".equalsIgnoreCase(uri.getScheme());
+        int port = uri.getPort() == -1 ? (tls ? 443 : 80) : uri.getPort();
+        if (uri.getHost() == null) throw new UncheckedIOException(new IOException("Missing server host"));
+        return locked(() -> {
+            for (var server : trustedServers()) {
+                if (server.certSha256() != null && server.port() == port
+                        && server.address().httpUri("/").getHost().equalsIgnoreCase(uri.getHost())) {
+                    return server.certSha256();
+                }
+            }
+            return null;
+        });
+    }
+
     /** Forgets a server and all its accounts (their tokens stay valid on the server until they expire). */
     public void removeServer(UUID serverId) {
-        locked(true, () -> {
+        locked(() -> {
             migrate();
             List<SavedServer> servers = new ArrayList<>(readServers());
             servers.removeIf(server -> server.id().equals(serverId));
@@ -349,7 +396,7 @@ public final class ClientStore {
 
     /** The saved accounts with their servers, the most recently used first (also those that need the password again). */
     public List<Profile> accounts() {
-        return locked(false, () -> {
+        return locked(List.of(), () -> {
             migrate();
             List<SavedServer> servers = readServers();
             List<Profile> profiles = new ArrayList<>();
@@ -378,7 +425,7 @@ public final class ClientStore {
      * that server) and marks it as used now; the server is remembered too.
      */
     public Profile saveAccount(ServerAddress address, String username, String token, Instant expiresAt) {
-        return locked(true, () -> {
+        return locked(() -> {
             migrate();
             SavedServer server = remember(address);
             SavedAccount account = new SavedAccount(server.id(), username, token, expiresAt, clock.instant());
@@ -392,7 +439,7 @@ public final class ClientStore {
 
     /** Marks an account as used now (it was continued without the password); its server moves to the top. */
     public void touch(Profile profile) {
-        locked(true, () -> {
+        locked(() -> {
             migrate();
             remember(profile.address());
             replace(profile, false, account -> new SavedAccount(account.serverId(), account.username(), account.token(),
@@ -407,7 +454,7 @@ public final class ClientStore {
      * client logged in again) is kept.
      */
     public void forgetToken(Profile profile) {
-        locked(true, () -> {
+        locked(() -> {
             migrate();
             replace(profile, true, account -> new SavedAccount(account.serverId(), account.username(), null,
                     account.expiresAt(), account.lastUsedAt()));
@@ -420,7 +467,7 @@ public final class ClientStore {
      * account that was logged in again meanwhile with a new token (another client) is kept.
      */
     public void removeAccount(Profile profile) {
-        locked(true, () -> {
+        locked(() -> {
             migrate();
             List<SavedAccount> accounts = new ArrayList<>(readAccounts());
             if (accounts.removeIf(account -> same(account, profile, true))) {
@@ -452,11 +499,14 @@ public final class ClientStore {
     }
 
     private SavedServer remember(ServerAddress address) {
-        List<SavedServer> known = readServers();
-        SavedServer existing = known.stream().filter(server -> server.sameServer(address)).findFirst().orElse(null);
-        SavedServer saved = existing == null ? SavedServer.of(address)
-                : new SavedServer(existing.id(), address.name(), address.host(), address.port(), address.scheme(),
-                        existing.certSha256(), existing.route());
+        return remember(address, null, readServers());
+    }
+
+    private SavedServer remember(ServerAddress address, String confirmedPin, List<SavedServer> known) {
+        SavedServer existing = known.stream().filter(server -> server.sameServer(address)).findFirst()
+                .orElseGet(() -> SavedServer.of(address));
+        SavedServer saved = new SavedServer(existing.id(), address.name(), address.host(), address.port(), address.scheme(),
+                confirmedPin == null ? existing.certSha256() : confirmedPin, existing.route());
         List<SavedServer> servers = new ArrayList<>();
         servers.add(saved);
         List<SavedAccount> accounts = readAccounts();
@@ -466,7 +516,7 @@ public final class ClientStore {
                 continue;
             }
             boolean hasAccount = accounts.stream().anyMatch(account -> account.serverId().equals(server.id()));
-            if (hasAccount || withoutAccount < MAX_SERVERS) {
+            if (hasAccount || server.certSha256() != null || withoutAccount < MAX_SERVERS) {
                 servers.add(server);
                 withoutAccount += hasAccount ? 0 : 1;
             }
@@ -489,6 +539,20 @@ public final class ClientStore {
 
     private Settings readSettings() {
         return read(SETTINGS, Settings.class, false).orElseGet(Settings::defaults);
+    }
+
+    /** Unlike the profile list, a trust decision cannot recover by forgetting unreadable data. */
+    private List<SavedServer> trustedServers() {
+        Path file = directory.resolve(SERVERS);
+        if (Files.notExists(directory.resolve(SERVERS + ".broken"), LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)
+                    && Files.notExists(directory.resolve(ACCOUNTS), LinkOption.NOFOLLOW_LINKS)) return List.of();
+            if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                var registry = read(SERVERS, ServersFile.class, false);
+                if (registry.isPresent()) return registry.get().servers();
+            }
+        }
+        throw new UncheckedIOException(new IOException("Restore the server registry before connecting: " + file));
     }
 
     private List<SavedServer> readServers() {
@@ -567,22 +631,26 @@ public final class ClientStore {
      * lock shared with other processes. Without the directory (nothing saved yet) a read needs no
      * file lock and creates nothing; a write creates the directory first.
      */
-    private <T> T locked(boolean writes, Supplier<T> operation) {
+    private <T> T locked(Supplier<T> operation) {
+        return locked(null, operation);
+    }
+
+    // Even listing accounts may migrate old files. Never execute the operation without the lock.
+    private <T> T locked(T readFallback, Supplier<T> operation) {
         lock.lock();
         FileChannel channel = null;
         FileLock fileLock = null;
         try {
             if (lock.getHoldCount() == 1) {
+                if (readFallback != null && Files.notExists(directory)) return readFallback;
                 try {
-                    if (writes) {
-                        createDirectory();
-                    }
-                    if (Files.isDirectory(directory)) {
-                        channel = FileChannel.open(directory.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                        fileLock = channel.lock();
-                    }
+                    createDirectory();
+                    channel = FileChannel.open(directory.resolve(LOCK), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                    fileLock = channel.lock();
                 } catch (IOException | RuntimeException e) {
-                    log.log(System.Logger.Level.WARNING, "Working without the file lock in " + directory + ": " + e);
+                    if (readFallback == null) throw new UncheckedIOException(new IOException("Cannot lock server registry", e));
+                    log.log(System.Logger.Level.WARNING, "Cannot lock " + directory, e);
+                    return readFallback;
                 }
             }
             return operation.get();
@@ -628,7 +696,7 @@ public final class ClientStore {
             return Optional.empty();
         }
         try {
-            return Optional.ofNullable(codec.fromJson(Files.readString(file, StandardCharsets.UTF_8), type));
+            return Optional.of(codec.fromJson(Files.readString(file, StandardCharsets.UTF_8), type));
         } catch (IOException | ProtocolException | RuntimeException e) {
             log.log(System.Logger.Level.WARNING, "Ignoring unreadable " + file + ": " + e);
             if (keepBroken) {

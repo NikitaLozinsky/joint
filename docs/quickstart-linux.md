@@ -67,7 +67,7 @@ messages held only in memory.
 The desktop **Create space** workflow is [planned](plan/local-host.md). Today use the
 separate launcher below. On a new database the first registration becomes owner.
 Use an isolated test network and disposable accounts for the default HTTP setup.
-For progress on TLS, boards, Android and connection profiles see the [roadmap](roadmap.md).
+For a separate HTTPS test see [Server certificate](#server-certificate) and [Certificate checks](#certificate-checks-in-clients). For boards, Android and connection profiles see the [roadmap](roadmap.md).
 
 In the background:
 
@@ -125,8 +125,8 @@ Choose **Joint** in the application menu (or run `joint`).
 The desktop navigation rail contains **Chats**, **People and roles**, and **Settings**.
 Below 640 px it moves to the bottom. **Chats** returns to the list in a narrow window;
 selecting the same chat keeps its draft. A guest has no **People and roles** button.
-Boards are not implemented: the button is hidden without the server's `boards` capability
-and disabled until the board UI is added in card 10.3.
+The server already supports boards and the shared client can synchronize them. The desktop
+button is hidden without the server's `boards` capability and disabled until [10.3](../tasks/10/10.3.md).
 
 Desktop and TUI use one Russian/English dictionary. The default follows your system; the button next to your name opens the
 settings: language, dark theme, **Switch account**, **Log out**. Closing the window keeps the
@@ -400,7 +400,7 @@ F5 repeats the search, F6 retries thoroughly after an empty search, F7 opens dia
 The setting is shared with JavaFX and saved across restarts. It leaves mDNS and broadcast
 enabled, and disables the thorough retry until address queries are enabled again.
 
-Boards, invitation links and automatic TLS trust remain future cards; default HTTP/WS is
+Board UI, invitation links and the first certificate prompt remain future cards; default HTTP/WS is
 unencrypted, while an external CA enables HTTPS/WSS (see below). To demonstrate chats, connect two clients, register separate users and exchange
 a general and a direct message; switch the interface language through the start screen or F2
 in the TUI. A board or a VPN route cannot be demonstrated yet.
@@ -408,5 +408,48 @@ in the TUI. A board or a VPN route cannot be demonstrated yet.
 ## Optional external TLS stand
 
 For opt-in HTTPS/WSS with an administrator-provided certificate and a separate Java truststore,
-see [LAN/TLS stand](network/lan-tls-stand.md). Default startup remains HTTP. Automatic certificate
-generation and fingerprint trust UI are still future stage-11 work.
+see [LAN/TLS stand](network/lan-tls-stand.md). Default startup remains HTTP.
+
+## Server certificate
+
+For a local test with a separate data directory, run from the project root.
+
+```bash
+./gradlew :server:bootJar
+java -jar server/build/libs/joint-server.jar --joint.tls.enabled=true --joint.data-dir=data/tls-demo --server.address=127.0.0.1 --server.port=27446 --joint.mdns-enabled=false --joint.beacon.enabled=false
+```
+
+In another terminal, read the stored identity without opening a port or starting SQLite.
+
+```bash
+java -jar server/build/libs/joint-server.jar --joint.data-dir=data/tls-demo --print-fingerprint
+```
+
+Compare the grouped code and the full SHA-256 with the startup log. Stop the demo with Ctrl+C.
+Pass the TLS option on every server start. The display command reads an existing identity and
+fails if it is missing. It never generates one. For external TLS, supply the same configuration
+file to both commands. The external server.ssl settings take precedence.
+
+Protect the whole data directory. Back up `tls/joint.p12` and `tls/joint.pass` together
+while the server is stopped. On Linux use mode 0700 for the TLS directory and 0600 for both files. Anyone who can read
+both can impersonate the server. Restore the original pair if either file is missing or damaged.
+Deleting the entire TLS directory generates a different identity on the next TLS startup.
+
+## Certificate checks in clients
+
+The generated certificate is self-signed. The JavaFX and TUI screens cannot yet confirm a new
+certificate. For an interactive HTTPS login use the [external TLS setup](network/lan-tls-stand.md)
+with a trusted chain and a matching SAN. Keep certificate checks enabled.
+
+With an explicitly confirmed fingerprint in ClientStore, both clients check the full SHA-256
+for REST and WebSocket at the saved host and port. If the certificate changes or the server
+switches to HTTP, check the server identity with the command above before reconnecting.
+Discovery alone cannot change a saved address or grant trust.
+
+A damaged server registry blocks connections even if the profile list opens empty.
+Close all clients and back up the configuration directory. Restore the last known good
+`servers.json` and move `servers.json.broken` to the backup. Keep the backup private.
+If the directory is inaccessible, restore the owner's access and retry.
+
+The [integration test](testing.md#client-trust-112) demonstrates first trust, a restart,
+a second address and rejection of a different certificate with temporary accounts.

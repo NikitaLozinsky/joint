@@ -1,6 +1,6 @@
 # Зависимости и проверка разрешения
 
-Версии по [каталогу Gradle](../../gradle/libs.versions.toml), [wrapper](../../gradle/wrapper/gradle-wrapper.properties) и [модулю Android](../../client-android/build.gradle.kts) на 26.12.2026. Сборка использует JDK 21, общий код компилируется для Java 17.
+Версии по [каталогу Gradle](../../gradle/libs.versions.toml), [wrapper](../../gradle/wrapper/gradle-wrapper.properties) и [модулю Android](../../client-android/build.gradle.kts) на 27.12.2026. Сборка использует JDK 21, общий код компилируется для Java 17.
 
 | Компонент | Закреплённая версия |
 |---|---|
@@ -10,6 +10,7 @@
 | OkHttp | 5.5.1 |
 | Android Gradle Plugin / Compose plugin | 9.1.1 / 2.0.21 |
 | Android min / target / compile SDK | 26 / 36 / 37 |
+| Bouncy Castle bcpkix-jdk18on (только сервер) | 1.87 |
 | JmDNS | 3.6.5 |
 | SLF4J | 2.0.20 |
 | JavaFX LTS | 21.0.13 |

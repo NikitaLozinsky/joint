@@ -114,7 +114,7 @@ class MessagesTest {
                 .isEqualTo(english.problem(ConnectionProblem.NO_ANSWER));
         assertThat(english.problem((Disconnect) null)).isEqualTo("Not connected");
         for (String code : new String[] {ErrorCodes.BAD_REQUEST, ErrorCodes.UNAUTHORIZED, ErrorCodes.FORBIDDEN,
-                ErrorCodes.NOT_FOUND, ErrorCodes.USERNAME_TAKEN, ErrorCodes.INTERNAL_ERROR}) {
+                ErrorCodes.NOT_FOUND, ErrorCodes.USERNAME_TAKEN, ErrorCodes.RATE_LIMITED, ErrorCodes.TOO_LARGE, ErrorCodes.INTERNAL_ERROR}) {
             assertThat(english.has("error." + code)).as(code).isTrue();
         }
     }

@@ -68,7 +68,7 @@ final class PlainClient {
 
     private final Terminal terminal;
     private final ClientStore store;
-    private final OkHttpTransport transport = ClientTransports.create();
+    private final OkHttpTransport transport;
     private volatile Messages m;
 
     /** Guards the fields below: they are used by the input thread and by the messenger's thread. */
@@ -101,6 +101,7 @@ final class PlainClient {
     PlainClient(Terminal terminal, ClientStore store, Messages messages) {
         this.terminal = terminal;
         this.store = store;
+        this.transport = ClientTransports.create(store);
         this.m = messages;
     }
 

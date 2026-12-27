@@ -57,6 +57,7 @@ class ExternalTlsIntegrationTest extends TransportTestSupport {
         } finally {
             if (generate.isAlive()) generate.destroyForcibly().waitFor();
         }
+        byte[] originalStore = Files.readAllBytes(store);
         int beaconPort;
         try (var reserve = new DatagramSocket(0)) { beaconPort = reserve.getLocalPort(); }
         SSLContext original = SSLContext.getDefault();
@@ -66,9 +67,11 @@ class ExternalTlsIntegrationTest extends TransportTestSupport {
             originalTrustProperties.put(property, System.getProperty(property));
         }
         try (var context = new SpringApplicationBuilder(JointServerApplication.class).run("--server.port=0",
-                "--joint.mdns-enabled=false", "--joint.beacon.port=" + beaconPort,
+                "--joint.tls.enabled=true", "--joint.mdns-enabled=false", "--joint.beacon.port=" + beaconPort,
                 "--joint.data-dir=" + directory.resolve("data"), "--server.ssl.key-store=" + store.toUri(),
                 "--server.ssl.key-store-password=test-only-password", "--server.ssl.key-store-type=PKCS12")) {
+            assertThat(directory.resolve("data/tls")).doesNotExist();
+            assertThat(Files.readAllBytes(store)).isEqualTo(originalStore);
             int port = ((WebServerApplicationContext) context).getWebServer().getPort();
             var found = new BeaconSearch(beaconPort, socket -> { }).probe(
                     InetAddress.getByName("127.0.0.1"), Duration.ofMillis(500), null);

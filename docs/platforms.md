@@ -164,8 +164,9 @@ The original standalone template remains unchanged.
    signature check alone does not replace this runtime test.
 2. **mDNS on Android:** JmDNS works, but the app must hold a `WifiManager.MulticastLock` and
    the permission `CHANGE_WIFI_MULTICAST_STATE`. Alternative: Android's own `NsdManager`.
-3. **Cleartext traffic:** Android blocks `http://`/`ws://` by default; until TLS exists, the app
-   needs a network security config that allows cleartext for local addresses.
+3. **Cleartext traffic:** Android blocks `http://`/`ws://` by default; the current Android
+   spike permits cleartext for testing. The shared TLS policy is available. Android confirmation
+   and storage of certificate trust still require [13.2](../tasks/13/13.2.md).
 
 ### First Android milestone (verifiable)
 

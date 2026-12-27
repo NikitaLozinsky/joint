@@ -4,8 +4,7 @@ Agent handoff, snapshot boundaries and open dependencies:
 [current agent state](agent-state.md).
 
 External TLS configuration is supported: `server.ssl.*`, HTTPS/WSS in JVM clients with a
-dedicated truststore, and TLS/fingerprint discovery metadata. Automatic certificate generation
-and fingerprint trust UI (stage 11) are still pending. Physical Arch/Windows acceptance is
+dedicated truststore, and TLS/fingerprint discovery metadata. The server can [issue a certificate](quickstart-linux.md#server-certificate) when explicitly enabled. JVM clients [enforce saved pins](quickstart-linux.md#certificate-checks-in-clients). The first-trust prompt is pending. Physical Arch/Windows acceptance is
 recorded separately in [the earlier LAN/TLS report](network/windows-arch-lan-tls.md) and
 [the two-host experiment and 60-sample discovery matrix](network/network-scenarios.md).
 
@@ -45,8 +44,8 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | WebSocket connections have a 10 s authentication deadline and a server heartbeat (30 s ping, 60 s reply deadline). On orderly server shutdown clients receive status 1001 | `ConnectionLifecycleTest`, `ClientConnectionTest`, LAN simulation S3 |
 | Lost connection is noticed (also a silent one); **automatic reconnect** with catching up, nothing shown twice | `ChatConnectionTest`, `MessengerIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S3/S4 |
 | Delivery states: sending, delivered, not sent (with the reason, retry, delete); card 7.4b automatically retries offline failures younger than ten minutes after connecting, in creation order per chat; server refusals stay failed | `MessengerIntegrationTest`, `MessengerTest` |
-| **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; a broken file does not stop the client | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
-| Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (fingerprint policies and routes are later stages; external CA TLS is supported); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
+| **Saved accounts** (card 7.6, D10): several accounts on one or more servers; with one the start needs no password, with several the start lists them ("server · user") to continue without the password, remove, log in with another account or choose another server; switching from the running client (desktop: Settings → Switch account; full screen: F3 or `/accounts`; line mode: `/accounts`, `/switch N`); logging out removes only that account; an expired or revoked account leads to the login with server and name filled in; the accounts file is readable by its owner only; several clients (desktop and terminal, also as separate processes) may use the same directory at once: every change is made under a lock between processes (`.lock`) and written through a temporary file of its own, nothing is lost; the files of version 1 (`settings.json` with servers, `session.json`) are taken over; profile lists tolerate damaged files, while an unreadable server registry blocks connections | `ClientStoreTest`, `DesktopUiTest`, `ScreenClientTest`, `TuiProcessTest` |
+| Servers are remembered with an id, scheme (`http`/`https`), and fields for the certificate fingerprint and route (the saved pin applies to REST and WebSocket, route selection is pending); an address is checked (`GET /api/server`) before the login; an address may start with `http://` or `https://` | `ClientStoreTest`, `PinnedTlsIntegrationTest`, `ServerAddressTest`, `TuiProcessTest`, `DesktopUiTest` |
 | **English and Russian** in the desktop and terminal clients: both use the UTF-8 dictionaries in `client-texts`. The user can follow the system language or save a choice. Errors use the same dictionary | `MessagesTest` (same keys and placeholders in both files), `TuiProcessTest`, `DesktopUiTest` |
 | mDNS discovery between machines on one link | LAN simulation S1 and 60-sample matrix; physical Arch/Windows PASS with temporary narrow Windows WFP exceptions, baseline FAIL diagnosed (see below) |
 | UDP beacon with nonce validation, persistent server UUID, broadcast and bounded private-subnet unicast sweep; merged mDNS results with method diagnostics, default port 27346 | `BeaconCodecTest`, `BeaconSearchTest`, `BeaconResponderTest`, `BeaconIntegrationTest`, LAN simulation S1b/S1c |
@@ -73,7 +72,7 @@ Arch/Windows LAN with Amnezia enabled passed; other physical networks need their
 
 ## Does not exist yet
 
-Automatic TLS setup and fingerprint trust/downgrade protection (external CA TLS is supported), task board UI, Git functions, the full Android client beyond the general-chat spike,
+Client confirmation UI for certificate trust (external CA TLS is supported), task board UI, Git functions, the full Android client beyond the general-chat spike,
 the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
 profiles (display name, avatar), a persistent offline queue, E2EE, CRDT. Of the permissions: closed
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
@@ -141,7 +140,7 @@ was not examined again in stages 4 and 5.
 
 ## Technical debt
 
-* Full stage 11 fingerprint trust/automatic certificate setup and login rate limiting remain open.
+* TLS by default and login rate limiting remain open.
 * The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
   `rwx------`), not in an operating system keyring.
 * The read mark is not pushed to the user's other devices (they see it after the next chat list).

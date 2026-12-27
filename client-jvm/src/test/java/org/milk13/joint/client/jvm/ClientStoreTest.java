@@ -1,8 +1,13 @@
 package org.milk13.joint.client.jvm;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
@@ -30,6 +35,69 @@ class ClientStoreTest {
 
     @TempDir
     Path directory;
+
+    @Test
+    void checksTheEffectivePortForAllFourSchemes() {
+        var store = new ClientStore(directory);
+        for (int port : List.of(80, 443)) {
+            String pin = port == 443 ? "aa".repeat(32) : "bb".repeat(32);
+            store.confirmFingerprint(new ServerAddress(null, "localhost", port, "https"), null, pin);
+            for (String scheme : port == 443 ? List.of("https", "wss") : List.of("http", "ws")) {
+                assertThat(store.fingerprintFor(URI.create(scheme + "://LOCALHOST/path"))).isEqualTo(pin);
+            }
+        }
+    }
+
+    @Test
+    void trustDecisionsRequireTheFileLockAndAnIntactRegistry() throws Exception {
+        var store = new ClientStore(directory);
+        var address = ServerAddress.parse("https://localhost");
+        String pin = "aa".repeat(32);
+        store.confirmFingerprint(address, null, pin);
+        try (var channel = FileChannel.open(directory.resolve(ClientStore.LOCK), StandardOpenOption.WRITE);
+             var lock = channel.lock()) {
+            assertThat(lock.isValid()).isTrue();
+            assertThatThrownBy(() -> store.rememberServer(LAB)).isInstanceOf(UncheckedIOException.class);
+            assertThatThrownBy(() -> store.saveAccount(LAB, "test", "fake", LATER)).isInstanceOf(UncheckedIOException.class);
+            assertThat(store.servers()).isEmpty();
+            assertThatThrownBy(() -> store.confirmFingerprint(address, pin, "bb".repeat(32)))
+                    .isInstanceOf(UncheckedIOException.class);
+            assertThatThrownBy(() -> store.fingerprintFor(address.webSocketUri())).isInstanceOf(UncheckedIOException.class);
+        }
+        assertThat(store.fingerprintFor(address.webSocketUri())).isEqualTo(pin);
+        assertThat(store.servers()).hasSize(1);
+        var registry = directory.resolve("servers.json");
+        String original = Files.readString(registry);
+        for (String invalid : List.of("null", "{}", original.replace(pin, "bad"))) {
+            Files.writeString(registry, invalid);
+            assertThatThrownBy(() -> store.fingerprintFor(address.webSocketUri())).isInstanceOf(UncheckedIOException.class);
+            assertThatThrownBy(() -> store.confirmFingerprint(address, null, pin)).isInstanceOf(UncheckedIOException.class);
+            assertThat(Files.readString(registry)).isEqualTo(invalid);
+        }
+    }
+
+    @Test
+    void trustSurvivesAccountChangesAndCannotBeOverwrittenByAStalePrompt() {
+        var store = new ClientStore(directory);
+        var tls = new ServerAddress("test", "localhost", 27346, "https");
+        String pin = "ab".repeat(32);
+        assertThatThrownBy(() -> store.confirmFingerprint(tls, null, "too short"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> store.confirmFingerprint(LAB, null, pin))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.servers()).isEmpty();
+        var server = store.confirmFingerprint(tls, null, pin.toUpperCase(java.util.Locale.ROOT));
+        assertThat(store.rememberServer(tls.withName("renamed")).id()).isEqualTo(server.id());
+        assertThat(store.fingerprintFor(tls.webSocketUri())).isEqualTo(pin);
+        assertThat(store.fingerprintFor(LAB.webSocketUri())).isNull();
+        assertThat(store.fingerprintFor(ServerAddress.parse("localhost:27346").webSocketUri())).isEqualTo(pin);
+        for (int i = 0; i < 20; i++) store.rememberServer(new ServerAddress(null, "host" + i, 27346));
+        var another = new ClientStore(directory);
+        assertThat(another.fingerprintFor(tls.httpUri("/"))).isEqualTo(pin);
+        assertThatThrownBy(() -> another.confirmFingerprint(tls, null, "00".repeat(32)))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(store.fingerprintFor(tls.httpUri("/"))).isEqualTo(pin);
+    }
 
     @Test
     void startsWithDefaultsAndKeepsWhatIsSaved() {

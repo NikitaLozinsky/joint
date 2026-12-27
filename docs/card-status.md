@@ -24,6 +24,8 @@
 | 9.5 | [Joint MCP](reports/cards/CARD9_5_JOINT_MCP_2026-12-26.md) · Linux Monocle PASS, Windows в 16.4 |
 | 10.1 | [Сервер досок и протокол](reports/cards/CARD10_1_BOARDS_2026-12-26.md) · V5, роли, конкуренция, REST и WebSocket |
 | 10.2 | [Синхронизация досок](reports/cards/CARD10_2_BOARD_STORE_2026-12-26.md) · два Messenger, обрыв, версии и потеря доступа |
+| 11.1 | [Сертификат сервера](reports/cards/CARD11_1_SERVER_TLS_2026-12-27.md) · HTTPS/WSS, повторный запуск и внешний PKCS12 |
+| 11.2 | [Проверка сертификата клиентом](reports/cards/CARD11_2_CLIENT_TRUST_2026-12-27.md) · проба, HTTPS/WSS, смена адреса, отказ до отправки токена |
 | 11.5 | **Только локально** · [Лимиты входа и размера JSON](reports/cards/CARD11_5_LIMITS_2026-12-17.md) · MockMvc и модульные тесты без сети |
 | 12.7 | **Только локально** · [Синхронизация чтения](reports/cards/CARD12_7_READ_STATUS_2026-12-17.md) · SQLite, два сеанса и имитация reconnect |
 | 17.1 | [Маяк и поиск](reports/cards/CARD17_1_BEACON_2026-11-30.md) |

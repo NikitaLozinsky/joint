@@ -760,8 +760,10 @@ public final class Messenger implements AutoCloseable {
         if (known == null) {
             activity.put(chat.id(), ++activityCounter);
         } else if (known.lastMessage() != null && (chat.lastMessage() == null
-                || known.lastMessage().messageId() >= chat.lastMessage().messageId())) {
-            // What this client has counted since is at least as new as the server's numbers.
+                || known.lastMessage().messageId() > chat.lastMessage().messageId()
+                || (known.lastMessage().messageId().equals(chat.lastMessage().messageId())
+                    && known.lastReadMessageId() >= chat.lastReadMessageId()))) {
+            // Another session can advance the read mark without a new message.
             merged = new ChatSummary(chat.id(), chat.kind(), chat.title(), chat.peer(), chat.owner(), chat.members(),
                     chat.memberCount(), known.lastMessage(), known.unreadCount(), known.lastReadMessageId());
         }

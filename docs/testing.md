@@ -328,12 +328,12 @@ VPN interfaces and public/CGNAT address sweeps are excluded; use a manual addres
 `ExternalTlsIntegrationTest` starts a real HTTPS/WSS server with a temporary PKCS12 generated
 by JDK keytool: TLS beacon and mDNS metadata, trusted REST/WSS Cyrillic exchange, unknown
 certificate rejection, and wrong SAN rejection. It restores the JVM SSLContext in finally.
-`TlsAdvertisementTest` checks all three C9.1 fingerprint vectors. HTTP beacon regression is
+`FingerprintsTest` checks all three C9.1 fingerprint vectors. HTTP beacon regression is
 covered by `BeaconIntegrationTest`. UI tests use isolated discovery: VirtualScreen never
 selects a real LAN server. Physical two-PC results: [LAN/TLS report](network/windows-arch-lan-tls.md).
 
 ```bash
-./gradlew :server:test --tests '*TlsAdvertisementTest' \
+./gradlew :protocol:test --tests '*FingerprintsTest' \
   :server:integrationTest --tests '*ExternalTlsIntegrationTest' --tests '*BeaconIntegrationTest'
 ```
 
@@ -574,3 +574,33 @@ card to the done column. The test restores the link, compares both snapshots to 
 checks that deletion closes the board. The second command covers duplicate and missing
 versions, explicit resync, immutable snapshots, access loss and a late response during close.
 No changes to system network rules or a running server are needed.
+
+## Server identity (11.1)
+
+```bash
+./gradlew :protocol:test --tests '*FingerprintsTest' :protocol:animalsnifferMain
+./gradlew :server:test --tests '*ServerTlsTest' :server:integrationTest --tests '*TlsIntegrationTest'
+```
+
+The unit tests cover the C9.1 examples, ambiguous input, key properties, missing files and POSIX modes.
+The integration tests compare the leaf certificate on two real handshakes with the discovery record,
+reject a damaged store and exercise external PKCS12 with CA/SAN checks, HTTPS and WSS.
+For the standalone JAR, compare the console output at startup and after a restart with
+[the offline command](quickstart-linux.md#server-certificate). Use a temporary directory.
+
+## Client trust (11.2)
+
+```bash
+./gradlew :client-jvm:test --tests '*ClientStoreTest' :server:integrationTest --tests '*PinnedTlsIntegrationTest' :client-core:animalsnifferMain :client-okhttp:animalsnifferMain
+```
+
+PinnedTlsIntegrationTest uses a temporary server on loopback. It probes without credentials,
+confirms the certificate through the store API, registers, exchanges chat messages over WSS,
+then repeats the exchange after a restart and under a second host name. A recording HTTPS
+endpoint must see zero requests with the wrong pin, including retries. The anonymous probe
+must send no Authorization header and must stop on a redirect. Explicit HTTPS never falls
+back to HTTP. A separate case covers refused connections.
+
+ClientStoreTest checks implicit ports, stale confirmations, concurrent writers, retention
+of pins and unreadable registries. The signature checks cover API 26 compatibility only.
+Android runtime and first-use UI tests belong to separate cards.

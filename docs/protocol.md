@@ -18,8 +18,7 @@ A client uses two channels:
 | WebSocket | new messages, chat and role changes as they happen; sending messages | `ws://<host>:<port>/ws`   |
 
 HTTP/WS is the default unencrypted test mode. External `server.ssl.*` configuration enables
-HTTPS/WSS with JVM CA and SAN verification; see the external TLS section below. Automatic
-certificate generation and fingerprint trust on first connection (like SSH) remain planned.
+HTTPS/WSS with JVM CA and SAN verification; see the external TLS section below. With `joint.tls.enabled=true` the server can [issue its own certificate](quickstart-linux.md#server-certificate). The discovery value is a hint. Only the full SHA-256 digest of the DER leaf certificate identifies a pinned server.
 
 **Identity.** Users, their names and their tokens belong to one server. The same name on another
 Joint server is a different account; there are no contacts across servers.
@@ -82,6 +81,12 @@ Clients remember the servers they have used.
 Request and response bodies are JSON (`Content-Type: application/json`, UTF-8). Fields whose
 value is `null` are left out; unknown fields are ignored. Times are ISO-8601 in UTC.
 
+JSON request bodies are limited to 65,536 bytes even without `Content-Length`.
+Login attempts, successful or not, share a fixed 60-second window starting at the first
+attempt. The server checks the remote address first (60 attempts), then the case-insensitive
+username (10 attempts across addresses). Each counter table holds up to 8,192 keys.
+New keys beyond that cap must wait until the next window. Restarting clears the counters.
+
 Every endpoint except the first three needs the session token:
 
 ```
@@ -132,6 +137,8 @@ show their own text in the user's language; `message` is English, for logs and a
 | 409 | `limit_reached` | board, column or card count exceeded |
 | 409 | `conflict` | deleting a column that contains cards |
 | 409         | `username_taken`  | register with a name that already exists                          |
+| 413         | `too_large`       | JSON request body exceeds 64 KiB                                  |
+| 429         | `rate_limited`    | login limit reached, see `Retry-After` in seconds                  |
 | 500         | `internal_error`  | unexpected failure on the server                                  |
 
 A chat that exists but is not the user's answers `forbidden`; an id that does not exist
@@ -320,7 +327,9 @@ Returns an array of messages (the payload of `chat.message`, see 3.2), oldest fi
 
 `POST /api/chats/{id}/read` with `{ "messageId": 120 }` (`204 No Content`) tells the server
 that the user has seen the chat up to that message. The read mark never moves back and never
-past the newest message of the chat.
+past the newest message of the chat. When the mark advances, the server sends a
+`chat.updated` snapshot to every connected session of this account only. Duplicate and
+older marks cause no event. After reconnect, the chat list includes the latest stored mark.
 
 ## 3. WebSocket messages
 
@@ -407,7 +416,9 @@ Server to client (all fields, assigned by the server when the message is stored)
 A chat the user is a member of is new or has changed: a direct chat was opened with the user,
 the user was added to a group, a group got another member, or someone registered (the general
 chat has one more member). The payload is the chat as this user sees it; the client adds it to
-its chat list or replaces the entry.
+its chat list or replaces the entry. A read on another device also updates this account’s
+entry. For the same last message, only a higher `lastReadMessageId` replaces the unread
+count. An older last message cannot replace a newer one.
 
 #### `user.updated`
 
@@ -534,7 +545,11 @@ strict: a client that sends an unknown type gets `bad_request`.
 With `server.ssl.*` configured, REST and WebSocket use HTTPS/WSS on the configured server
 port. Discovery publishes `tls=true` with a 20-character C9.1 certificate fingerprint in UDP
 replies and `tls=1` plus `fp` in mDNS TXT. The mDNS client accepts legacy `tls=true` too.
-A JVM client needs a trusted CA and a matching SAN; discovery metadata never grants trust.
+Without a saved pin, JVM clients require a trusted CA and matching SAN. Discovery metadata never grants trust.
+A confirmed pin applies to the host and port for both REST and WebSocket. The TLS peer must
+present the same leaf certificate before any login or session data can be sent. A changed
+certificate or cleartext connection at that address is rejected. The anonymous probe sends
+only GET /api/server, follows no redirects and cannot persist trust. See [C6](plan/contracts.md#c6-tls-и-доверие-этап-11).
 Default HTTP/WS and existing endpoints remain unchanged. Stage 11 fingerprint policies and
 downgrade protection are not implemented by this external-CA configuration. See
 [the stand instructions](network/lan-tls-stand.md).

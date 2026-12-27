@@ -24,6 +24,8 @@ public final class ErrorCodes {
 
     /** Registration with a username that already exists. */
     public static final String USERNAME_TAKEN = "username_taken";
+    public static final String RATE_LIMITED = "rate_limited";
+    public static final String TOO_LARGE = "too_large";
 
     /** Unexpected failure on the server. */
     public static final String INTERNAL_ERROR = "internal_error";

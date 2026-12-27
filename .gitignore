@@ -64,6 +64,7 @@ accounts.json
 session.json
 server-id
 tls.properties
+joint.pass
 test-server-data/
 mdns-host-report-*.txt
 

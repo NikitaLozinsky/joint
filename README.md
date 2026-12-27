@@ -35,7 +35,7 @@
 One computer runs Joint. Everyone else connects to it over the LAN. The server keeps accounts, chat history and tasks in a local SQLite database. Once built, it can run without internet access or a cloud account. Clients still need a route to the server.
 
 > [!WARNING]
-> Default HTTP/WS sends credentials and messages in clear text. Use test accounts on an isolated network. For sensitive data, configure an external PKCS12 certificate and client trust first. Automatic certificate setup and pinning are pending.
+> Default HTTP/WS sends credentials and messages in clear text. Use test accounts on an isolated network. For sensitive data, configure an external PKCS12 certificate and client trust first. The server can [generate its own certificate](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate). The client trust prompt is pending.
 
 ### Features
 
@@ -170,7 +170,7 @@ Phone-to-PC messaging was tested over USB forwarding. Direct Wi-Fi remains unver
 Один компьютер запускает Joint, остальные подключаются к нему по локальной сети. Сервер хранит учётные записи, историю и задачи в локальной базе SQLite. После сборки ему не нужны интернет и облачный аккаунт. Клиентам нужна связь с сервером.
 
 > [!WARNING]
-> По умолчанию HTTP/WS передаёт учётные данные и сообщения без шифрования. Используйте тестовые аккаунты в изолированной сети. Для личных данных сначала настройте внешний сертификат PKCS12 и доверие на клиентах. Автовыпуск и закрепление сертификата пока не реализованы.
+> По умолчанию HTTP/WS передаёт учётные данные и сообщения без шифрования. Используйте тестовые аккаунты в изолированной сети. Для личных данных сначала настройте внешний сертификат PKCS12 и доверие на клиентах. Сервер умеет [выпускать сертификат](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate). Подтверждение доверия в интерфейсе ещё в плане.
 
 ### Возможности
 

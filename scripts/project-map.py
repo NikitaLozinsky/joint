@@ -362,11 +362,12 @@ flowchart LR
         a5["RU / EN во всех клиентах"]:::done
         a6["JavaFX + полноэкранный TUI"]:::done
         a7["API досок и синхронизация BoardStore"]:::done
+        a8["Выпуск сертификата и проверка отпечатка на ПК"]:::done
     end
     subgraph NO["⬜ Ещё нет"]
         direction TB
         b1["Полный Android-клиент"]:::todo
-        b2["Автовыпуск TLS и доверие"]:::todo
+        b2["Диалог доверия и TLS по умолчанию"]:::todo
         b3["Интерфейс досок"]:::todo
         b4["Контакты и профили"]:::todo
         b5["Git и вложения"]:::todo
@@ -394,7 +395,7 @@ flowchart BT
         texts["client-texts<br/><i>общий словарь RU/EN</i>"]:::done
         okhttp["client-okhttp<br/><i>транспорт для всех клиентов</i>"]:::done
     end
-    server["server<br/><i>Spring Boot + SQLite/Flyway<br/>чаты, доски, внешний TLS</i>"]:::done
+    server["server<br/><i>Spring Boot + SQLite/Flyway<br/>чаты, доски, TLS по настройке</i>"]:::done
     jvm["client-jvm<br/><i>ClientTransports, ClientStore</i>"]:::done
     desk["client-desktop<br/><i>JavaFX</i>"]:::done
     tui["client-tui<br/><i>терминал</i>"]:::done
@@ -430,9 +431,10 @@ P("""## 🛣️ Дорога: этапы 7–18
 flowchart TD
     A[8.2 OkHttp] --> C[11.2 Доверие]
     B[11.1 Сертификат] --> C
+    U[13.1 Сессия] --> D
     C --> D[13.2 Вход Android] --> E[11.6 TLS]
     R[11.5 Лимиты] --> E
-    S[11.4 Подмена] --> E
+    C --> T[11.3 Диалог] --> S[11.4 Подмена] --> E
     E --> F[17.4 Приглашения]
     G[14.1 Владелец] --> F
     G --> H[17.12 Сервер] --> I[17.13 Процесс]

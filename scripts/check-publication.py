@@ -18,7 +18,7 @@ PRIVATE_SUFFIXES = {".key", ".p12", ".pfx", ".jks", ".keystore", ".db", ".pcap",
 def issues(path, data, mode="dev", private_values=()):
     result = []
     if path.startswith(".idea/") or path == "AGENT_SYNC.md": result.append("machine/session file")
-    if Path(path).suffix.lower() in PRIVATE_SUFFIXES or Path(path).name in {"accounts.json", "session.json", "server-id", "tls.properties", ".env"} or Path(path).name.startswith(".env."):
+    if Path(path).suffix.lower() in PRIVATE_SUFFIXES or Path(path).name in {"accounts.json", "session.json", "server-id", "tls.properties", "joint.pass", ".env"} or Path(path).name.startswith(".env."):
         result.append("private runtime material")
     if mode == "master" and (path.startswith(("docs/", "tasks/", "graphify-out/", "scripts/")) or "/src/test" in path or path in {"AGENTS.md", "qodana.yaml"} or path.startswith(("STAGE", "CARD", "REVIEW", "План_"))):
         result.append("development-only file in master")
@@ -68,6 +68,7 @@ def self_test():
     assert issues("docs/test.md", b"test", "master")
     assert issues("tasks/10/10.1.md", b"test", "master")
     assert issues("server.p12", b"\0binary")
+    assert issues("data/tls/joint.pass", b"secret")
     assert issues(".env.production", b"TOKEN=example")
     assert issues("joint.db-wal", b"\0binary")
     assert issues("secret.pem", ("-----BEGIN " + "ENCRYPTED PRIVATE KEY-----").encode())
