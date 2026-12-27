@@ -6,6 +6,9 @@ server:
   port: 27346
 
 joint:
+  # Opt in until clients support first-use trust. External server.ssl.* takes precedence.
+  tls:
+    enabled: false
   # Name shown to clients that discover the server in the local network.
   server-name: Joint Server
   # Directory for the SQLite database (joint.db). A relative path is resolved against the

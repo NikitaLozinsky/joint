@@ -21,6 +21,13 @@ public class RestErrorHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RestErrorHandler.class);
 
+    @ExceptionHandler(LoginLimits.Limited.class)
+    public ResponseEntity<ApiError> handleLimited(LoginLimits.Limited e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", Long.toString(e.retryAfter))
+                .body(new ApiError(e.code(), e.getMessage()));
+    }
+
     @ExceptionHandler(JointException.class)
     public ResponseEntity<ApiError> handleJointException(JointException e) {
         return ResponseEntity.status(statusOf(e.code())).body(new ApiError(e.code(), e.getMessage()));
@@ -67,6 +74,7 @@ public class RestErrorHandler {
             case ErrorCodes.FORBIDDEN -> HttpStatus.FORBIDDEN;
             case ErrorCodes.NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ErrorCodes.USERNAME_TAKEN, ErrorCodes.LIMIT_REACHED, ErrorCodes.CONFLICT -> HttpStatus.CONFLICT;
+            case ErrorCodes.TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;
             default -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
     }

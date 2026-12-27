@@ -78,7 +78,7 @@ public final class ScreenClient {
     private final Canvas canvas;
     private final ClientStore store;
     private final org.milk13.joint.client.core.DiscoverySearch discovery;
-    private final OkHttpTransport transport = ClientTransports.create();
+    private final OkHttpTransport transport;
     private final boolean captureLog;
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final ExecutorService background = Executors.newCachedThreadPool(task -> {
@@ -115,6 +115,7 @@ public final class ScreenClient {
         this.screen = new TerminalScreen(terminal);
         this.canvas = new Canvas(screen);
         this.store = store;
+        this.transport = ClientTransports.create(store);
         this.messages = messages;
         this.captureLog = captureLog;
     }

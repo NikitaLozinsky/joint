@@ -1,5 +1,6 @@
 package org.milk13.joint.server.auth;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.AuthRequest;
 import org.milk13.joint.protocol.api.AuthResponse;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final ConnectionRegistry registry;
+    private final LoginLimits limits = new LoginLimits(System::nanoTime);
     private final AuthService authService;
     private final ChatService chatService;
     private final UserService userService;
@@ -41,7 +43,8 @@ public class AuthController {
     }
 
     @PostMapping(ProtocolConstants.LOGIN_PATH)
-    public AuthResponse login(@RequestBody AuthRequest request) {
+    public AuthResponse login(@RequestBody AuthRequest request, HttpServletRequest http) {
+        limits.check(http.getRemoteAddr(), request.username());
         return authService.login(request);
     }
 

@@ -140,15 +140,15 @@ public class ChatRepository {
     }
 
     /** Moves the user's read mark forward to {@code messageId} (never back, never past the newest message). */
-    public void markRead(long chatId, long userId, long messageId) {
-        jdbc.sql("""
+    public boolean markRead(long chatId, long userId, long messageId) {
+        return jdbc.sql("""
                         UPDATE chat_members
-                        SET last_read_message_id = MAX(last_read_message_id,
-                                MIN(?, COALESCE((SELECT MAX(id) FROM messages WHERE chat_id = ?), 0)))
-                        WHERE chat_id = ? AND user_id = ?
+                        SET last_read_message_id = target
+                        FROM (SELECT MIN(?, COALESCE(MAX(id), 0)) AS target FROM messages WHERE chat_id = ?)
+                        WHERE chat_id = ? AND user_id = ? AND last_read_message_id < target
                         """)
                 .params(messageId, chatId, chatId, userId)
-                .update();
+                .update() > 0;
     }
 
     // --- summaries -------------------------------------------------------------------------

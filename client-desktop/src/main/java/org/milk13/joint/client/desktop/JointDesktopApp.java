@@ -26,7 +26,7 @@ import org.milk13.joint.protocol.api.AuthResponse;
  */
 public class JointDesktopApp extends Application {
 
-    private final OkHttpTransport transport = ClientTransports.create();
+    private final OkHttpTransport transport;
     private final Background background = new Background();
     private final ClientStore store;
     private final org.milk13.joint.client.core.DiscoverySearch discovery;
@@ -46,6 +46,7 @@ public class JointDesktopApp extends Application {
 
     JointDesktopApp(ClientStore store, org.milk13.joint.client.core.DiscoverySearch discovery) {
         this.store = store;
+        this.transport = ClientTransports.create(store);
         this.discovery = discovery;
     }
 

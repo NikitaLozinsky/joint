@@ -19,6 +19,7 @@ dependencies {
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.sqlite.jdbc)
     implementation(libs.jmdns)
+    implementation(libs.bcpkix)
 
 }
 

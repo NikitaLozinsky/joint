@@ -1,6 +1,7 @@
 package org.milk13.joint.client.okhttp;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.Proxy;
 import java.net.SocketTimeoutException;
@@ -9,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +18,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import javax.net.SocketFactory;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLPeerUnverifiedException;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -23,6 +27,12 @@ import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
+import org.milk13.joint.client.core.ApiException;
+import org.milk13.joint.client.core.JointApi;
+import org.milk13.joint.client.core.ProbeResult;
+import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.client.core.transport.PinnedTrust;
+import org.milk13.joint.client.core.transport.RecordingTrust;
 import org.milk13.joint.client.core.transport.HeartbeatTimeoutException;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.core.transport.WebSocketChannel;
@@ -31,6 +41,9 @@ import org.milk13.joint.client.core.transport.WebSocketChannel;
 public final class OkHttpTransport implements Transport, AutoCloseable {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
     private final OkHttpClient client;
+    private final Function<URI, String> pins;
+    private String currentPin;
+    private OkHttpClient pinnedClient;
     private final Set<Channel> channels = ConcurrentHashMap.newKeySet();
     private final Set<okhttp3.Call> calls = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -51,6 +64,22 @@ public final class OkHttpTransport implements Transport, AutoCloseable {
 
     public OkHttpTransport(Duration pingInterval, SocketFactory sockets,
                            Function<String, List<InetAddress>> names) {
+        this(builder(pingInterval, sockets, names).build(), uri -> null);
+    }
+
+    /** Resolve saved pins on every exchange, including a new socket after disconnect. */
+    public static OkHttpTransport withPins(Function<URI, String> pins) {
+        return new OkHttpTransport(builder(Duration.ofSeconds(15), null, null).build(),
+                java.util.Objects.requireNonNull(pins));
+    }
+
+    private OkHttpTransport(OkHttpClient client, Function<URI, String> pins) {
+        this.client = client;
+        this.pins = pins;
+    }
+
+    private static OkHttpClient.Builder builder(Duration pingInterval, SocketFactory sockets,
+                                                 Function<String, List<InetAddress>> names) {
         if (pingInterval.toMillis() <= 0) throw new IllegalArgumentException("Positive ping interval required");
         OkHttpClient.Builder builder = new OkHttpClient.Builder()
                 .proxy(Proxy.NO_PROXY)
@@ -61,7 +90,72 @@ public final class OkHttpTransport implements Transport, AutoCloseable {
                 .pingInterval(pingInterval.toMillis(), TimeUnit.MILLISECONDS);
         if (sockets != null) builder.socketFactory(sockets);
         if (names != null) builder.dns(host -> names.apply(host));
-        client = builder.build();
+        return builder;
+    }
+
+    private OkHttpClient clientFor(URI uri) throws IOException {
+        String pin;
+        try {
+            pin = pins.apply(uri);
+        } catch (UncheckedIOException failure) {
+            throw failure.getCause();
+        }
+        if (pin == null) return client;
+        if (!"https".equals(uri.getScheme()) && !"wss".equals(uri.getScheme())) {
+            throw new SSLPeerUnverifiedException("TLS required for a pinned server");
+        }
+        synchronized (this) {
+            if (!pin.equals(currentPin)) {
+                try {
+                    pinnedClient = ServerTrust.configure(client.newBuilder(), new PinnedTrust(pin));
+                } catch (IllegalArgumentException invalid) {
+                    throw new SSLPeerUnverifiedException("Invalid saved certificate fingerprint");
+                }
+                currentPin = pin;
+            }
+            return pinnedClient;
+        }
+    }
+
+    /** Isolated, direct and anonymous. Never expose the recording client to login or session code. */
+    public static ProbeResult probe(String input) throws InterruptedException {
+        ServerAddress address = ServerAddress.parse(input);
+        boolean automatic = !input.contains("://");
+        var recording = new RecordingTrust();
+        if (automatic || address.secure()) {
+            ServerAddress tls = new ServerAddress(address.name(), address.host(), address.port(), ServerAddress.HTTPS);
+            try {
+                var builder = builder(Duration.ofSeconds(15), null, null).retryOnConnectionFailure(false);
+                try (var probe = new OkHttpTransport(ServerTrust.configure(builder, recording), uri -> null)) {
+                    var info = new JointApi(probe, tls, null).serverInfo();
+                    return new ProbeResult(true, tls.scheme(), recording.fingerprint(), recording.expires(), info, null);
+                }
+            } catch (IOException | ApiException failure) {
+                if (!automatic || recording.fingerprint() != null || !plaintextResponse(failure)) {
+                    return failed(tls, failure);
+                }
+            }
+        }
+        try (var probe = new OkHttpTransport()) {
+            var info = new JointApi(probe, address, null).serverInfo();
+            return new ProbeResult(true, address.scheme(), null, null, info, null);
+        } catch (IOException | ApiException failure) {
+            return failed(address, failure);
+        }
+    }
+
+    private static ProbeResult failed(ServerAddress address, Exception failure) {
+        return new ProbeResult(false, address.scheme(), null, null, null, failure.getClass().getSimpleName());
+    }
+
+    // JSSE and Conscrypt have no common exception type specific to an HTTP reply to ClientHello.
+    // Unknown TLS failures, EOF, timeouts and refused connections must never trigger a second request.
+    private static boolean plaintextResponse(Exception failure) {
+        if (!(failure instanceof SSLException) || failure.getMessage() == null) return false;
+        String message = failure.getMessage().toLowerCase(Locale.ROOT);
+        return message.contains("unsupported or unrecognized ssl message")
+                || message.contains("unrecognized ssl message, plaintext connection")
+                || message.contains("http_request");
     }
 
     @Override
@@ -74,10 +168,11 @@ public final class OkHttpTransport implements Transport, AutoCloseable {
         RequestBody body = jsonBody == null ? null : RequestBody.create(jsonBody, JSON);
         if (body == null && "POST".equals(method)) body = RequestBody.create("", JSON);
         request.method(method, body);
+        OkHttpClient selected = clientFor(uri);
         okhttp3.Call call;
         synchronized (this) {
             checkOpen();
-            call = client.newCall(request.build());
+            call = selected.newCall(request.build());
             call.timeout().timeout(timeout.toMillis(), TimeUnit.MILLISECONDS);
             calls.add(call);
         }
@@ -93,11 +188,12 @@ public final class OkHttpTransport implements Transport, AutoCloseable {
             throws IOException, InterruptedException {
         checkOpen();
         Request request = new Request.Builder().url(uri.toString()).build();
+        OkHttpClient selected = clientFor(uri);
         Channel channel = new Channel(listener);
         synchronized (this) {
             checkOpen();
             channels.add(channel);
-            channel.socket = client.newWebSocket(request, channel.adapter);
+            channel.socket = selected.newWebSocket(request, channel.adapter);
         }
         try {
             if (!channel.opened.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {

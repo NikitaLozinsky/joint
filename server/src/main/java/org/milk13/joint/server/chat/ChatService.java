@@ -75,7 +75,11 @@ public class ChatService {
 
     public void markRead(User user, long chatId, long messageId) {
         requireMember(user, chatId);
-        chats.markRead(chatId, user.id(), messageId);
+        registry.ordered(() -> {
+            if (chats.markRead(chatId, user.id(), messageId)) {
+                announceTo(chatId, user.id());
+            }
+        });
     }
 
     // --- creating and changing chats -------------------------------------------------------
@@ -261,12 +265,16 @@ public class ChatService {
     private void announce(long chatId) {
         registry.ordered(() -> {
             for (long memberId : chats.findMemberIds(chatId)) {
-                if (registry.isConnected(memberId)) {
-                    chats.findSummary(chatId, memberId).ifPresent(summary ->
-                            registry.sendToUser(memberId, Envelope.of(new ChatUpdatedPayload(summary))));
-                }
+                announceTo(chatId, memberId);
             }
         });
+    }
+
+    private void announceTo(long chatId, long memberId) {
+        if (registry.isConnected(memberId)) {
+            chats.findSummary(chatId, memberId).ifPresent(summary ->
+                    registry.sendToUser(memberId, Envelope.of(new ChatUpdatedPayload(summary))));
+        }
     }
 
     private static Instant now() {

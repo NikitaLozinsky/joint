@@ -64,6 +64,7 @@ accounts.json
 session.json
 server-id
 tls.properties
+joint.pass
 test-server-data/
 mdns-host-report-*.txt
 
@@ -73,9 +74,9 @@ __pycache__/
 
 # Development material is published on dev only.
 docs/
+tasks/
 graphify-out/
 scripts/
 AGENTS.md
-CLAUDE.md
 **/src/test/
 **/src/testFixtures/
