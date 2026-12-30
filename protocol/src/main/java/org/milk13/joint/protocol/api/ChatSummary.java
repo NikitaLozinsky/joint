@@ -14,7 +14,7 @@ import org.milk13.joint.protocol.message.ChatMessagePayload;
  * @param title             what to show as the name: "general", the group title, or for a
  *                          direct chat the other user's name
  * @param peer              direct chats only: the other user's name
- * @param owner             groups only: the user who may add members
+ * @param owner             groups only: the current group owner
  * @param members           user names in alphabetical order; empty for the general chat
  *                          (everyone is a member, see {@code memberCount})
  * @param memberCount       number of members

@@ -82,8 +82,23 @@ public final class ServerDiscovery implements DiscoverySearch {
     /** Progress arrives on workers; callers marshal it to their UI thread. Sweep starts after 1.5 s. */
     public Result search(Duration timeout, boolean sweep, boolean thorough, Consumer<Result> progress)
             throws IOException, InterruptedException {
+        return search(timeout, sweep, thorough, progress, null, null);
+    }
+
+    /** Keep distinct addresses for a claimed identity until TLS can authenticate them. */
+    public List<DiscoveredServer> find(String id, String fingerprint, boolean sweep)
+            throws IOException, InterruptedException {
+        return search(Duration.ofSeconds(3), sweep, true, ignored -> { }, id, fingerprint).servers();
+    }
+
+    private Result search(Duration timeout, boolean sweep, boolean thorough, Consumer<Result> progress,
+                          String id, String fingerprint) throws IOException, InterruptedException {
         LanAddresses.Scan scan = LanAddresses.scan();
-        Accumulator results = new Accumulator(scan.usable(), scan.skipped(), progress);
+        Accumulator results = new Accumulator(scan.usable(), scan.skipped(), progress, id != null);
+        Consumer<DiscoveredServer> found = server -> {
+            if (id == null || (id.equals(server.serverId()) && server.tls()
+                    && fingerprint.equals(server.shortFingerprint()))) results.add(server);
+        };
         progress.accept(results.snapshot());
         if (scan.usable().isEmpty()) return results.snapshot();
         ExecutorService executor = Executors.newFixedThreadPool(scan.usable().size() * 2);
@@ -91,7 +106,7 @@ public final class ServerDiscovery implements DiscoverySearch {
         try {
             for (LanAddresses.LanAddress address : scan.usable()) {
                 searches.add(executor.submit(() -> {
-                    try { results.report(searchOn(address, timeout, results::add)); }
+                    try { results.report(searchOn(address, timeout, found)); }
                     catch (IOException e) {
                         results.report(new InterfaceReport(address.interfaceName(), address.address().getHostAddress(),
                                 Collections.emptyList(), Collections.emptyList(), e.toString()));
@@ -102,9 +117,9 @@ public final class ServerDiscovery implements DiscoverySearch {
             for (LanAddresses.LanAddress address : beaconInterfaces(scan.usable())) {
                 searches.add(executor.submit(() -> {
                     try {
-                        beacon.search(address, timeout, sweep, thorough,
+                        beacon.search(address, timeout, sweep, thorough, id,
                                 scan.usable().stream().map(LanAddresses.LanAddress::address).collect(Collectors.toSet()),
-                                results::anyFound, results::add,
+                                results::anyFound, found,
                                 line -> results.stage(address.interfaceName() + " " + line));
                     } catch (IOException e) { results.stage(address.interfaceName() + " beacon: " + e.getMessage()); }
                     catch (InterruptedException e) { Thread.currentThread().interrupt(); }
@@ -115,7 +130,7 @@ public final class ServerDiscovery implements DiscoverySearch {
                 catch (ExecutionException e) { throw new IOException("Discovery worker failed", e.getCause()); }
             }
             Result result = results.snapshot();
-            return result.servers().isEmpty() ? new Result(result.servers(), result.interfaces(), result.skipped(),
+            return id == null && result.servers().isEmpty() ? new Result(result.servers(), result.interfaces(), result.skipped(),
                     MulticastSelfTest.run(), result.stages()) : result;
         } finally {
             for (Future<?> search : searches) search.cancel(true);
@@ -143,7 +158,9 @@ public final class ServerDiscovery implements DiscoverySearch {
         private final List<String> stages = new ArrayList<>();
         private final List<String> skipped;
         private final Consumer<Result> progress;
-        Accumulator(List<LanAddresses.LanAddress> addresses, List<String> skipped, Consumer<Result> progress) {
+        private final boolean byAddress;
+        Accumulator(List<LanAddresses.LanAddress> addresses, List<String> skipped, Consumer<Result> progress, boolean byAddress) {
+            this.byAddress = byAddress;
             this.skipped = skipped;
             this.progress = progress;
             for (LanAddresses.LanAddress address : addresses) reports.add(new InterfaceReport(address.interfaceName(),
@@ -153,7 +170,7 @@ public final class ServerDiscovery implements DiscoverySearch {
         synchronized Result snapshot() { return new Result(servers, reports, skipped, Collections.emptyList(), stages); }
         synchronized void add(DiscoveredServer server) {
             for (int i = 0; i < servers.size(); i++) {
-                if (servers.get(i).sameServer(server)) {
+                if (byAddress ? servers.get(i).address().sameServer(server.address()) : servers.get(i).sameServer(server)) {
                     servers.set(i, servers.get(i).merge(server));
                     progress.accept(snapshot());
                     return;

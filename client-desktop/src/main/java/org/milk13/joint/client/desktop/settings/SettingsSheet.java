@@ -12,6 +12,7 @@ import javafx.scene.layout.VBox;
 import org.milk13.joint.client.desktop.StartScreen;
 import org.milk13.joint.client.desktop.Ui;
 import org.milk13.joint.client.desktop.shell.MainView;
+import org.milk13.joint.protocol.Fingerprints;
 
 /** The settings, shown over the main window: language, theme, the account and "Switch account", "Log out". */
 public final class SettingsSheet extends VBox {
@@ -56,6 +57,17 @@ public final class SettingsSheet extends VBox {
         version.setId("settingsVersion");
         version.getStyleClass().addAll("muted", "small");
 
+        Label fpLabel = Ui.caption(ui.t("trust.settings.title"));
+        String fp = main.serverFingerprint();
+        Label fpValue = new Label(fp != null ? Fingerprints.display(fp) : ui.t("trust.settings.none"));
+        fpValue.setId("settingsFingerprint");
+        fpValue.setWrapText(true);
+        if (fp != null) {
+            fpValue.getStyleClass().add("joint-fingerprint");
+        } else {
+            fpValue.getStyleClass().addAll("joint-pill", "joint-pill-warn");
+        }
+
         Button logout = new Button(ui.t("settings.logout"));
         logout.setId("logout");
         logout.getStyleClass().add("danger");
@@ -71,6 +83,7 @@ public final class SettingsSheet extends VBox {
         HBox.setHgrow(gap, Priority.ALWAYS);
 
         getChildren().addAll(title, languageRow, dark, lessMotion, new VBox(4, accountLabel, account, hint),
+                new VBox(4, fpLabel, fpValue),
                 new VBox(4, versionLabel, version),
                 new HBox(8, logout, switchAccount, gap, close));
     }

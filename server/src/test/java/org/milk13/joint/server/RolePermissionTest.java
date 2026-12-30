@@ -278,6 +278,45 @@ class RolePermissionTest extends TransportTestSupport {
     }
 
     @Test
+    void groupManagementRequiresMembershipAndProtectsTheOwner() throws Exception {
+        var creator = register("manage-creator");
+        var member = register("manage-member");
+        var guest = register("manage-guest");
+        owner.api().setRole(guest.name(), Roles.GUEST);
+        long id = creator.api().createGroup("Team", List.of(member.name(), guest.name())).id();
+        var before = find(creator.api().chats(), id);
+        var events = new RecordingListener();
+        try (var observer = creator.connect(events)) {
+            assertCode(ErrorCodes.FORBIDDEN, () -> owner.api().renameGroup(id, "Outside"));
+            assertCode(ErrorCodes.FORBIDDEN, () -> owner.api().removeMember(id, member.name()));
+            assertCode(ErrorCodes.FORBIDDEN, () -> member.api().renameGroup(id, "Mine"));
+            assertCode(ErrorCodes.FORBIDDEN, () -> member.api().removeMember(id, guest.name()));
+            assertCode(ErrorCodes.FORBIDDEN, () -> creator.api().removeMember(id, creator.name()));
+            assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().transferOwnership(id, "MANAGE-CREATOR"));
+            assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().transferOwnership(id, guest.name()));
+            assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().transferOwnership(id, owner.name()));
+            assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().renameGroup(id, "   "));
+            assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().renameGroup(creator.generalChat(), "Other"));
+            assertThat(find(creator.api().chats(), id)).isEqualTo(before);
+            observer.sendMessage(id, "still a member");
+            events.nextAck();
+            assertThat(events.removed).isEmpty();
+            assertThat(events.chats).isEmpty();
+        }
+        long direct = creator.api().openDirect(member.name()).id();
+        assertCode(ErrorCodes.BAD_REQUEST, () -> creator.api().removeMember(direct, member.name()));
+        assertThat(find(creator.api().chats(), id).title()).isEqualTo("Team");
+        creator.api().addMember(id, owner.name());
+        assertCode(ErrorCodes.FORBIDDEN, () -> owner.api().removeMember(id, creator.name()));
+        assertCode(ErrorCodes.FORBIDDEN, () -> owner.api().transferOwnership(id, member.name()));
+        assertThat(owner.api().renameGroup(id, "  New title ").title()).isEqualTo("New title");
+        guest.api().removeMember(id, guest.name());
+        assertThat(find(owner.api().chats(), id).members()).doesNotContain(guest.name());
+        owner.api().removeMember(id, member.name());
+        assertThat(find(creator.api().chats(), id).members()).containsExactlyInAnyOrder(creator.name(), owner.name());
+    }
+
+    @Test
     void aNewRoleAppliesAtOnceAlsoOnOpenConnections() throws Exception {
         TestUser user = register("live-user");
         TestUser other = register("live-other");

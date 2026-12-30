@@ -23,6 +23,7 @@ import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.BoardChangedPayload;
+import org.milk13.joint.protocol.message.ChatRemovedPayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
@@ -70,6 +71,7 @@ class JsonCodecTest {
                 Envelope.of(ChatMessagePayload.outgoing(3, "text with \"quotes\" and \n newline")),
                 Envelope.of(new BoardChangedPayload(new BoardPatch(1, 2, 3, "bob", null, true, false,
                         null, null, null, null))),
+                Envelope.of(new ChatRemovedPayload(7)),
                 Envelope.of(new ChatUpdatedPayload(GROUP)),
                 Envelope.of(new ChatUpdatedPayload(EMPTY_DIRECT)),
                 Envelope.of(new UserUpdatedPayload(new UserSummary("alice", Roles.GUEST))),

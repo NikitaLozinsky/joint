@@ -79,6 +79,18 @@ public class ChatRepository {
                 .update();
     }
 
+    public void renameGroup(long id, String title) {
+        jdbc.sql("UPDATE chats SET title = ? WHERE id = ?").params(title, id).update();
+    }
+
+    public void transferOwnership(long id, long owner) {
+        jdbc.sql("UPDATE chats SET owner_id = ? WHERE id = ?").params(owner, id).update();
+    }
+
+    public void removeMember(long id, long member) {
+        jdbc.sql("DELETE FROM chat_members WHERE chat_id = ? AND user_id = ?").params(id, member).update();
+    }
+
     public boolean isMember(long chatId, long userId) {
         return jdbc.sql("SELECT COUNT(*) FROM chat_members WHERE chat_id = ? AND user_id = ?")
                 .params(chatId, userId)
@@ -123,18 +135,19 @@ public class ChatRepository {
      * @param limit  with {@code after}: the first {@code limit} messages after that id (to read
      *               forward page by page); otherwise the newest {@code limit} messages
      */
-    public List<ChatMessagePayload> findMessages(long chatId, Long before, Long after, int limit) {
+    public List<ChatMessagePayload> findMessages(long viewer, long chatId, Long before, Long after, int limit) {
         String newestFirst = after == null ? "DESC" : "ASC";
         return jdbc.sql("""
                         SELECT * FROM (
                             SELECT m.id, m.chat_id, u.username AS author, m.body, m.created_at
                             FROM messages m JOIN users u ON u.id = m.author_id
+                            JOIN chat_members cm ON cm.chat_id = m.chat_id AND cm.user_id = ?
                             WHERE m.chat_id = ? AND m.id < ? AND m.id > ?
                             ORDER BY m.id %s
                             LIMIT ?
                         ) ORDER BY id
                         """.formatted(newestFirst))
-                .params(chatId, before == null ? Long.MAX_VALUE : before, after == null ? 0L : after, limit)
+                .params(viewer, chatId, before == null ? Long.MAX_VALUE : before, after == null ? 0L : after, limit)
                 .query(ChatRepository::mapMessage)
                 .list();
     }

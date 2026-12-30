@@ -8,12 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.DiscoveredServer;
-import org.milk13.joint.client.core.JointApi;
+import org.milk13.joint.client.core.ProbeResult.Decision;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore.SavedServer;
+import org.milk13.joint.client.jvm.ServerTrustCheck;
 import org.milk13.joint.protocol.ProtocolConstants;
-import org.milk13.joint.protocol.api.ServerInfo;
 
 /** Live nearby spaces and saved addresses; manual entry is always available at the bottom. */
 final class ServerView extends View {
@@ -113,25 +113,46 @@ final class ServerView extends View {
     }
 
     void connect(ServerAddress server) {
-        checking = server.authority();
+        runProbe(server.authority(), () -> ServerTrustCheck.evaluate(app.store(), server));
+    }
+
+    private void connectManual(String rawInput, ServerAddress parsed) {
+        runProbe(parsed.authority(), () -> ServerTrustCheck.evaluate(app.store(), rawInput));
+    }
+
+    private void runProbe(String authority, java.util.concurrent.Callable<ServerTrustCheck.Evaluation> probeTask) {
+        checking = authority;
         problem = null;
-        app.background(() -> check(server), checked -> {
+        app.background(probeTask::call, eval -> {
             checking = null;
-            app.showLogin(checked, null, null);
+            if (eval.decision() == Decision.UNREACHABLE) {
+                String failure = eval.probe().failure();
+                problem = ApiException.class.getSimpleName().equals(failure)
+                        ? m().get("server.notJoint", authority)
+                        : m().get("server.unreachable", authority, failure == null ? "" : failure);
+                return;
+            }
+            if (eval.protocolMismatch()) {
+                problem = m().get("server.version", authority, eval.probe().info().protocolVersion(),
+                        ProtocolConstants.PROTOCOL_VERSION);
+                return;
+            }
+            if (!eval.requiresPrompt()) {
+                app.showLogin(eval.resolved(), null, null);
+            } else {
+                app.open(new TrustDialog(app, eval, () -> {
+                    try {
+                        ServerAddress accepted = ServerTrustCheck.accept(app.store(), eval);
+                        app.showLogin(accepted, null, null);
+                    } catch (RuntimeException e) {
+                        problem = describe(e);
+                    }
+                }));
+            }
         }, failure -> {
             checking = null;
             problem = failure instanceof ServerProblem ? failure.getMessage() : describe(failure);
         });
-    }
-
-    private ServerAddress check(ServerAddress server) throws ServerProblem, InterruptedException {
-        try {
-            ServerInfo info = new JointApi(app.transport(), server, null).serverInfo();
-            if (info.protocolVersion() != ProtocolConstants.PROTOCOL_VERSION)
-                throw new ServerProblem(m().get("server.version", server.authority(), info.protocolVersion(), ProtocolConstants.PROTOCOL_VERSION));
-            return server.withName(info.name());
-        } catch (ApiException e) { throw new ServerProblem(m().get("server.notJoint", server.authority())); }
-        catch (IOException e) { throw new ServerProblem(m().get("server.unreachable", server.authority(), describe(e))); }
     }
 
     @Override void render(Canvas c, int rows) {
@@ -199,8 +220,9 @@ final class ServerView extends View {
         else if (key.getKeyType() == KeyType.Enter) {
             if (selected >= 0 && selected < entries.size()) connect(entries.get(selected).address());
             else if (!address.text().isBlank()) {
-                try { connect(ServerAddress.parse(address.text())); }
-                catch (IllegalArgumentException e) { problem = m().get("server.badAddress", address.text().strip()); }
+                String raw = address.text().strip();
+                try { connectManual(raw, ServerAddress.parse(raw)); }
+                catch (IllegalArgumentException e) { problem = m().get("server.badAddress", raw); }
             } else if (!entries.isEmpty()) selected = 0;
         } else { selected = -1; Dialog.edit(address, key); }
     }

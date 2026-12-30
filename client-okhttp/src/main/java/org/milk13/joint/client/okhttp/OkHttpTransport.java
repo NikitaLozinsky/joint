@@ -148,14 +148,26 @@ public final class OkHttpTransport implements Transport, AutoCloseable {
         return new ProbeResult(false, address.scheme(), null, null, null, failure.getClass().getSimpleName());
     }
 
-    // JSSE and Conscrypt have no common exception type specific to an HTTP reply to ClientHello.
+    // JSSE and Conscrypt/BoringSSL have no common exception type specific to an HTTP reply to ClientHello.
+    // On Android Conscrypt/BoringSSL, Tomcat's plaintext "HTTP/1.1 400" triggers either
+    // SSLException("Unable to parse TLS packet header") or WRONG_VERSION_NUMBER / HTTP_REQUEST.
     // Unknown TLS failures, EOF, timeouts and refused connections must never trigger a second request.
     private static boolean plaintextResponse(Exception failure) {
-        if (!(failure instanceof SSLException) || failure.getMessage() == null) return false;
-        String message = failure.getMessage().toLowerCase(Locale.ROOT);
-        return message.contains("unsupported or unrecognized ssl message")
-                || message.contains("unrecognized ssl message, plaintext connection")
-                || message.contains("http_request");
+        if (!(failure instanceof SSLException)) return false;
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            String message = t.getMessage();
+            if (message == null) continue;
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.contains("unsupported or unrecognized ssl message")
+                    || lower.contains("unrecognized ssl message, plaintext connection")
+                    || lower.contains("unable to parse tls packet header")
+                    || lower.contains("http_request")
+                    || lower.contains("wrong_version_number")
+                    || lower.contains("wrong version number")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

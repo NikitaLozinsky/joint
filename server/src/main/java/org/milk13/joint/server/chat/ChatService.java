@@ -5,11 +5,13 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.ChatRemovedPayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.server.auth.User;
@@ -70,12 +72,12 @@ public class ChatService {
         if (size < 1 || size > ProtocolConstants.MAX_HISTORY_PAGE) {
             throw ChatException.badRequest("limit must be between 1 and " + ProtocolConstants.MAX_HISTORY_PAGE);
         }
-        return chats.findMessages(chatId, before, after, size);
+        return chats.findMessages(user.id(), chatId, before, after, size);
     }
 
     public void markRead(User user, long chatId, long messageId) {
-        requireMember(user, chatId);
         registry.ordered(() -> {
+            requireMember(user, chatId);
             if (chats.markRead(chatId, user.id(), messageId)) {
                 announceTo(chatId, user.id());
             }
@@ -127,11 +129,7 @@ public class ChatService {
         if (!Roles.canStartChats(users.roleOf(user.id()))) {
             throw ChatException.forbidden("Guests cannot create groups");
         }
-        String cleanTitle = title == null ? "" : title.strip();
-        if (cleanTitle.isEmpty() || cleanTitle.length() > ProtocolConstants.MAX_GROUP_TITLE_LENGTH) {
-            throw ChatException.badRequest(
-                    "A group title must have 1 to " + ProtocolConstants.MAX_GROUP_TITLE_LENGTH + " characters");
-        }
+        String cleanTitle = groupTitle(title);
         // All names are checked before anything is stored: no group with half of its members.
         List<User> members = new ArrayList<>();
         for (String name : memberNames == null ? List.<String>of() : memberNames) {
@@ -150,24 +148,78 @@ public class ChatService {
         return summary(chatId, user);
     }
 
-    /**
-     * Adds a user to a group. The owner of the group may do that, and the owner and the
-     * administrators of the server in the groups they are a member of.
-     */
+    private static String groupTitle(String title) {
+        String cleanTitle = title == null ? "" : title.strip();
+        if (cleanTitle.isEmpty() || cleanTitle.length() > ProtocolConstants.MAX_GROUP_TITLE_LENGTH) {
+            throw ChatException.badRequest(
+                    "A group title must have 1 to " + ProtocolConstants.MAX_GROUP_TITLE_LENGTH + " characters");
+        }
+        return cleanTitle;
+    }
+
+    private Chat group(User user, long id) {
+        Chat chat = requireMember(user, id);
+        if (!ChatKinds.GROUP.equals(chat.kind())) throw ChatException.badRequest("Expected a group");
+        return chat;
+    }
+
+    private void requireManager(User user, Chat chat) {
+        if (!Roles.canManageGroup(users.roleOf(user.id()), chat.ownerId() != null && chat.ownerId() == user.id())) {
+            throw ChatException.forbidden("Cannot manage this group");
+        }
+    }
+
+    private ChatSummary manage(User user, long id, Consumer<Chat> change) {
+        return registry.ordered(() -> {
+            transaction.executeWithoutResult(status -> {
+                Chat chat = group(user, id);
+                requireManager(user, chat);
+                change.accept(chat);
+            });
+            announce(id);
+            return summary(id, user);
+        });
+    }
+
     public ChatSummary addMember(User user, long chatId, String username) {
-        Chat chat = requireMember(user, chatId);
-        if (!ChatKinds.GROUP.equals(chat.kind())) {
-            throw ChatException.badRequest("Members can only be added to a group");
-        }
-        boolean groupOwner = chat.ownerId() != null && chat.ownerId() == user.id();
-        if (!Roles.canManageGroup(users.roleOf(user.id()), groupOwner)) {
-            throw ChatException.forbidden(
-                    "Only the owner of the group or an administrator of the server may add members");
-        }
-        User member = findUser(username);
-        chats.addMember(chatId, member.id(), now());
-        announce(chatId);
-        return summary(chatId, user);
+        return manage(user, chatId, chat -> chats.addMember(chatId, findUser(username).id(), now()));
+    }
+
+    public ChatSummary renameGroup(User user, long id, String title) {
+        return manage(user, id, chat -> {
+            if (title != null) chats.renameGroup(id, groupTitle(title));
+        });
+    }
+
+    public ChatSummary transferOwnership(User user, long id, String username) {
+        return manage(user, id, chat -> {
+            if (chat.ownerId() != user.id()) throw ChatException.forbidden("Only the group owner can transfer ownership");
+            User next = findUser(username);
+            if (next.id() == user.id() || !chats.isMember(id, next.id())
+                    || Roles.GUEST.equals(users.roleOf(next.id()))) {
+                throw ChatException.badRequest("Select a non-guest group member");
+            }
+            chats.transferOwnership(id, next.id());
+        });
+    }
+
+    public Object removeMember(User user, long id, String username) {
+        return registry.ordered(() -> {
+            long removed = transaction.execute(status -> {
+                Chat chat = group(user, id);
+                boolean leaving = user.username().equalsIgnoreCase(username);
+                if (!leaving) requireManager(user, chat);
+                long member = leaving ? user.id() : findUser(username).id();
+                if (chat.ownerId() == member) throw ChatException.forbidden("Transfer ownership first");
+                if (!chats.isMember(id, member)) throw ChatException.notFound("Not a group member");
+                chats.removeMember(id, member);
+                return member;
+            });
+            var event = new ChatRemovedPayload(id);
+            registry.sendToUser(removed, Envelope.of(event));
+            announce(id);
+            return user.id() == removed ? event : summary(id, user);
+        });
     }
 
     /**

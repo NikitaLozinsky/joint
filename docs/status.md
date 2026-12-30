@@ -23,9 +23,11 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | Feature | Verified by |
 |---------|-------------|
 | Registration, login (BCrypt, hashed session tokens) | `AuthApiTest` |
+| [Login limits and JSON size](testing.md#server-limits-115) | `ServerLimitsTest`, `AuthApiTest` and [HTTP recovery after Retry-After](reports/cards/CARD11_5_HTTP_2026-12-27.md) |
 | Logout: the token is revoked, its WebSocket connections are closed | `ChatPermissionTest`, `MessengerIntegrationTest`, `DesktopUiTest`, `TuiProcessTest` |
-| General chat, direct chats (one per pair), groups (owner adds members) | `ChatApiTest`, `ChatIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S2 |
+| General chat, direct chats (one per pair), [group management](protocol.md#group-management-and-chatremoved) | `ChatApiTest`, `ChatIntegrationTest`, `TuiProcessTest`, `DesktopUiTest`, LAN simulation S2 |
 | Chat list ordered by activity, last message, unread counters, read marks | `ChatApiTest`, `MessengerIntegrationTest`, `DesktopUiTest` |
+| [Read marks across sessions](testing.md#read-marks-across-sessions-127) | `ReadStatusTest`, `MessengerTest`, `MessengerIntegrationTest` and [three terminal clients](reports/cards/CARD12_7_SESSIONS_2026-12-27.md) |
 | History in pages (older on request, catching up forward) | `ChatApiTest`, `MessengerIntegrationTest` |
 | **Permissions checked on the server**: no token, not a member, not the owner: refused, and nothing is changed | `ChatPermissionTest` (also run with the check removed: it fails, as it must) |
 | **Roles** owner / administrator / member / guest for every user of a server; the first user is the owner; new users are members, or guests with `joint.default-role=guest` | `RolePermissionTest`, `RoleConfigurationTest`, `MigrationTest` |
@@ -51,8 +53,9 @@ debt. The thesis features that do not exist yet are listed in `roadmap.md`.
 | UDP beacon with nonce validation, persistent server UUID, broadcast and bounded private-subnet unicast sweep; merged mDNS results with method diagnostics, default port 27346 | `BeaconCodecTest`, `BeaconSearchTest`, `BeaconResponderTest`, `BeaconIntegrationTest`, LAN simulation S1b/S1c |
 | Manual address when discovery fails | all integration tests, quickstart |
 | Windows 11 x64: native JavaFX/TUI distributions build; earlier snapshot unit tests (160 executed, 9 expected skips) and 10 headless JavaFX scenarios passed. Direct Arch/Windows LAN HTTP and HTTPS/WSS, general/direct/group chats, UTF-8, restored history and automatic reconnect pass. Visible Windows JavaFX finds the HTTPS stand and exchanges messages | [Two-host experiment, 2026-12-02](network/network-scenarios.md); mDNS restored with narrow WFP exceptions, both probes and sweeps pass; reverse broadcast needed a separate narrow Defender permit; initial full Windows build found a test-file-release race, fixed in 2d036a8 |
+| **Moving a pinned server** in JavaFX and both TUI modes. After two failed connections, discover the saved ID and verify the full certificate and HTTPS server ID before moving the profile. Requires a saved pin. | [Loopback test](testing.md#server-relocation), [17.3 report](reports/cards/CARD17_3_SERVER_MOVE_2026-12-30.md) |
 | **Find a space** in JavaFX and full-screen TUI: results arrive during the search, rows show encryption/entry mode/previous use, an empty search offers help and a thorough retry after 3 s; manual entry and diagnostics remain available. Saved subnet-sweep toggle keeps mDNS and broadcast enabled; cancelled searches cannot replace the new results | `DesktopUiTest`, `ScreenClientTest`, `ClientStoreTest`, `BeaconSearchTest`, `MessagesTest`; see the card 17.2 report |
-| Desktop client (JavaFX): card 9.2 navigation on the left (at the bottom below 640 px), Chats/People/Settings; boards hidden unless advertised and disabled until card 10.3; separate shell/chat/people/settings packages; server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
+| Desktop client (JavaFX): card 9.2 navigation on the left (at the bottom below 640 px), Chats/People/Settings; boards available when advertised; separate shell/chat/people/settings packages; server choice, login, chat list, conversation, new chat / new group / add member, settings (language, dark theme, less animation), transitions and a pulsing dot while reconnecting (card 9.3), offline banner, narrow window; own role next to the name, **People and roles** (list, change a role), what a guest may not do is not offered | `DesktopUiTest` (headless JavaFX, 3 scenarios, 18 screenshots) |
 | Conversation scrolls like a messenger: opens at the newest message, an own message and a message arriving while at the end scroll down, reading the history, a click on the open chat or loading earlier messages does not move the view; a message taller than the window shows its end in every frame; a history replaced after a long time offline keeps a user at the end there | `DesktopUiTest.conversationOpensAtTheEndAndFollowsNewMessages`, `EarlierMessagesTest` |
 | Terminal client, **full screen**: chat list with unread counters, open chat with header, history (own messages right, others left, wrapped at spaces), input field; only the open chat is drawn; dialogs for new chat, group, member, people and roles, log out, help; start screens; Russian and English; narrow terminals | `ScreenClientTest` (2 scenarios, virtual terminal, server JAR), unit tests; by hand in tmux |
 | Terminal client, **line mode** (`--plain`, pipes, Windows): commands for chats, direct chats, groups, users, history; quiet retries; `/whoami`, `/role USER ROLE`, roles in `/users`, a note when the own role changes | `TuiProcessTest` (5 scenarios, separate processes), LAN simulation |
@@ -72,11 +75,11 @@ Arch/Windows LAN with Amnezia enabled passed; other physical networks need their
 
 ## Does not exist yet
 
-Client confirmation UI for certificate trust (external CA TLS is supported), task board UI, Git functions, the full Android client beyond the general-chat spike,
+Client confirmation UI for certificate trust (external CA TLS is supported), assigned task summary, Git functions, the full Android client beyond the general-chat spike,
 the first-run wizard and the Docker/Podman image, VPN/proxy profiles, contacts and
 profiles (display name, avatar), a persistent offline queue, E2EE, CRDT. Of the permissions: closed
 registration (anyone who reaches the server can register; `joint.default-role=guest` is the
-only limit), passing on the ownership of the server, leaving a group and removing members.
+only limit) and passing on the ownership of the server.
 See `roadmap.md`.
 
 ## Defects found and fixed in stage 6
@@ -140,12 +143,10 @@ was not examined again in stages 4 and 5.
 
 ## Technical debt
 
-* TLS by default and login rate limiting remain open.
+* TLS by default remains open.
 * The saved session tokens are a plain file (`accounts.json`, `rw-------`, in a directory created
   `rwx------`), not in an operating system keyring.
-* The read mark is not pushed to the user's other devices (they see it after the next chat list).
 * No presence (who is online), no typing indicator, no desktop notifications.
-* Groups: no leaving, no removing members, no renaming, no transfer of ownership.
 * Roles: the ownership of the server cannot be passed on (if the owner's account is lost, only
   editing the database helps); registration cannot be closed; a role change is written to the
   server log only, there is no journal the owner can read in a client.
@@ -209,11 +210,17 @@ no MCP entry point. [Setup](testing.md#joint-mcp) · [Evidence](reports/cards/CA
 
 The server advertises [boards](protocol.md#task-boards) for general and group chats.
 V5 stores ordered columns and cards. REST and WebSocket use the same versioned patch.
-The JavaFX board button remains disabled until 10.3.
 
 ## Board synchronization (10.2)
 
 After WebSocket authentication, Messenger loads the board list and refreshes open boards
 on servers advertising `boards`. BoardStore exposes immutable snapshots, asynchronous
 commands and change notifications. See the [two-client check](testing.md#board-synchronization-102).
-The desktop editor still requires 9.4 and 10.3. Live group removal belongs to 12.3.
+The JavaFX editor is available in 10.3.
+
+## Group management (12.3)
+
+[Group management](quickstart-linux.md#manage-a-group)
+in JavaFX and both TUI modes supports renaming, ownership transfer, leaving and removal.
+The server enforces membership for messages, boards and assigned cards.
+[Tests](testing.md#group-management) cover live removal and a late board response.

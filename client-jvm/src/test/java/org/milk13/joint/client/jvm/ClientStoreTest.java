@@ -37,6 +37,28 @@ class ClientStoreTest {
     Path directory;
 
     @Test
+    void staleDiscoveryCannotOverwriteAnotherProfileOrANewTrustDecision() {
+        var store = new ClientStore(directory);
+        var old = ServerAddress.parse("https://192.0.2.1");
+        var target = ServerAddress.parse("https://192.0.2.2");
+        String id = java.util.UUID.randomUUID().toString();
+        String pin = "ab".repeat(32);
+        var original = store.confirmFingerprint(old, null, pin);
+        var saved = store.updateIdentity(original, id, old);
+        var occupied = store.confirmFingerprint(target, null, "cd".repeat(32));
+        assertThat(store.updateIdentity(saved, id, target)).isNull();
+        assertThat(store.servers()).containsExactly(occupied, saved);
+        store.removeServer(occupied.id());
+        var changed = store.confirmFingerprint(old, pin, "ef".repeat(32));
+        assertThat(changed.serverId()).isNull();
+        assertThat(store.updateIdentity(saved, id, target)).isNull();
+        assertThat(store.servers()).containsExactly(changed);
+        store.removeServer(changed.id());
+        assertThat(store.updateIdentity(changed, id, target)).isNull();
+        assertThat(store.servers()).isEmpty();
+    }
+
+    @Test
     void checksTheEffectivePortForAllFourSchemes() {
         var store = new ClientStore(directory);
         for (int port : List.of(80, 443)) {

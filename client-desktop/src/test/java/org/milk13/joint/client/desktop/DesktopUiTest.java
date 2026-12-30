@@ -216,6 +216,7 @@ class DesktopUiTest extends TransportTestSupport {
                 button(app, "connectManual").fire();
                 return null;
             });
+            confirmTrust(app);
 
             // 2. Login screen (the server was asked for its name): register a new user.
             waitUntil(app, "login screen", () -> node(app, "username") != null);
@@ -241,7 +242,7 @@ class DesktopUiTest extends TransportTestSupport {
                     .isEqualTo(javafx.geometry.Orientation.VERTICAL);
             assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Chats");
             assertThat(onFx(() -> button(app, "navBoards").isVisible())).isTrue();
-            assertThat(onFx(() -> button(app, "navBoards").isDisabled())).isTrue();
+            assertThat(onFx(() -> button(app, "navBoards").isDisabled())).isFalse();
             assertThat(store.lastAccount()).as("the account is saved").isPresent();
             assertThat(Files.readString(configDir.resolve("accounts.json"))).doesNotContain("password-1");
             assertThat(onFx(() -> label(app, "nothingSelected").isVisible())).isTrue();
@@ -314,6 +315,26 @@ class DesktopUiTest extends TransportTestSupport {
                         && label(app, "chatTitle").getText().equals("Team A"));
                 assertThat(onFx(() -> label(app, "chatSubtitle").getText())).isEqualTo("2 members: desktop-user, other-user");
                 assertThat(onFx(() -> button(app, "addMember").isVisible())).as("the owner may add members").isTrue();
+                onFx(() -> {
+                    button(app, "manageGroup").fire();
+                    text(app, "renameTitle").setText("Team B");
+                    return null;
+                });
+                screenshot(app, "12-3-group-settings");
+                onFx(() -> {
+                    button(app, "renameGroup").fire();
+                    return null;
+                });
+                waitUntil(app, "group renamed", () -> node(app, "groupSheet") == null
+                        && label(app, "chatTitle").getText().equals("Team B"));
+                onFx(() -> {
+                    button(app, "manageGroup").fire();
+                    text(app, "renameTitle").setText("Team A");
+                    button(app, "renameGroup").fire();
+                    return null;
+                });
+                waitUntil(app, "name restored", () -> node(app, "groupSheet") == null
+                        && label(app, "chatTitle").getText().equals("Team A"));
                 send(app, "Hello team");
                 waitFor(otherReceived, "Hello team");
                 assertThat(otherApi.chats()).extracting(ChatSummary::title).contains("Team A");
@@ -388,6 +409,34 @@ class DesktopUiTest extends TransportTestSupport {
             });
             waitUntil(app, "English again", () -> statusText(app).equals("online"));
             assertThat(onFx(() -> button(app, "navChats").getAccessibleText())).isEqualTo("Chats");
+
+            // Losing the selected group must not discard a draft for a different group.
+            long groupId = otherApi.chats().stream().filter(chat -> "Team A".equals(chat.title()))
+                    .findFirst().orElseThrow().id();
+            onFx(() -> {
+                button(app, "manageGroup").fire();
+                ((javafx.scene.control.ComboBox<?>) node(app, "groupMember")).getSelectionModel().selectFirst();
+                button(app, "transferGroup").fire();
+                button(app, "confirmGroup").fire();
+                return null;
+            });
+            waitUntil(app, "ownership transferred", () -> node(app, "groupSheet") == null);
+            assertThat(otherApi.chats().stream().filter(chat -> chat.id() == groupId)
+                    .findFirst().orElseThrow().owner()).isEqualTo("other-user");
+            onFx(() -> {
+                button(app, "newGroup").fire();
+                text(app, "groupTitle").setText("Draft");
+                return null;
+            });
+            otherApi.removeMember(groupId, "desktop-user");
+            waitUntil(app, "group removed", () -> chats(app).size() == 2 && label(app, "nothingSelected").isVisible());
+            assertThat(onFx(() -> text(app, "groupTitle").getText())).isEqualTo("Draft");
+            onFx(() -> {
+                button(app, "cancelSheet").fire();
+                return null;
+            });
+            otherApi.addMember(groupId, "desktop-user");
+            waitUntil(app, "group restored", () -> chats(app).size() == 3 && node(app, "userSheet") == null);
 
             // 7. The server stops: the client says so and offers to reconnect.
             onFx(() -> {
@@ -519,6 +568,7 @@ class DesktopUiTest extends TransportTestSupport {
                 button(app, "connectManual").fire();
                 return null;
             });
+            confirmTrust(app);
             waitUntil(app, "login screen", () -> node(app, "username") != null);
             onFx(() -> {
                 text(app, "username").setText("ui-user");
@@ -640,6 +690,7 @@ class DesktopUiTest extends TransportTestSupport {
                 button(app, "connectManual").fire();
                 return null;
             });
+            confirmTrust(app);
             waitUntil(app, "login screen", () -> node(app, "username") != null);
             onFx(() -> {
                 text(app, "username").setText("scroll-user");
@@ -947,6 +998,890 @@ class DesktopUiTest extends TransportTestSupport {
         }
     }
 
+    @Test
+    void screenStatesCoverEmptyLoadingErrorOfflineAndAccountsInBothLanguages(@TempDir Path statesData,
+            @TempDir Path statesConfig) throws Exception {
+        // 1. Loading state (EN & RU): controlled discovery stays in progress so the loading StateView is visible.
+        var discovery = new org.milk13.joint.client.jvm.ControlledDiscovery();
+        ClientStore loadingStore = quiet(new ClientStore(Files.createDirectory(statesConfig.resolve("loading"))));
+        loadingStore.saveSettings(loadingStore.settings().withLanguage("en"));
+        JointDesktopApp loadingApp = new JointDesktopApp(loadingStore, discovery);
+        Stage loadingStage = open(loadingApp);
+        try {
+            var enCall = discovery.next();
+            waitUntil(loadingApp, "EN loading state", () -> label(loadingApp, "serversPlaceholder") != null
+                    && label(loadingApp, "serversPlaceholderTitle").getText().equals("Loading")
+                    && label(loadingApp, "serversPlaceholder").getText().contains("Searching"));
+            screenshot(loadingApp, "9-4-en-loading");
+
+            onFx(() -> {
+                startLanguage(loadingApp).setValue("ru");
+                return null;
+            });
+            var ruCall = discovery.next();
+            waitUntil(loadingApp, "RU loading state", () -> label(loadingApp, "serversPlaceholder") != null
+                    && label(loadingApp, "serversPlaceholderTitle").getText().equals("Загрузка")
+                    && label(loadingApp, "serversPlaceholder").getText().contains("Поиск"));
+            screenshot(loadingApp, "9-4-ru-loading");
+            enCall.finish();
+            ruCall.finish();
+        } finally {
+            close(loadingApp, loadingStage);
+        }
+
+        // 2. Accounts (active + expired), Error, Empty chat, and Offline states (EN & RU).
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, statesData);
+        ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
+        Transport transport = newTransport();
+        ClientStore store = quiet(new ClientStore(Files.createDirectory(statesConfig.resolve("main")), new TickingClock()));
+        store.saveSettings(store.settings().withLanguage("en"));
+        var alice = new AuthClient(transport, address).register("alice", "password-1");
+        store.saveAccount(address, alice.username(), alice.token(), alice.expiresAt());
+        var bob = new AuthClient(transport, address).register("bob", "password-2");
+        store.saveAccount(address, bob.username(), bob.token(), java.time.Instant.now().minusSeconds(60));
+        JointDesktopApp app = new JointDesktopApp(store, (t, scan, thorough, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+        Stage stage = open(app);
+        try {
+            // Accounts screen in the new style (both Saved and Password needed pills), EN & RU.
+            waitUntil(app, "EN accounts", () -> node(app, "accounts") != null
+                    && app.scene().getRoot().lookupAll(".joint-pill-ready").size() == 1
+                    && app.scene().getRoot().lookupAll(".joint-pill-warn").size() == 1);
+            screenshot(app, "9-4-en-accounts");
+
+            onFx(() -> {
+                startLanguage(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "RU accounts", () -> node(app, "accounts") != null
+                    && button(app, "continueAccount").getText().equals("Войти")
+                    && app.scene().getRoot().lookupAll(".joint-pill-ready").size() == 1
+                    && app.scene().getRoot().lookupAll(".joint-pill-warn").size() == 1);
+            screenshot(app, "9-4-ru-accounts");
+
+            // Error state on LoginView (real wrong-password server rejection), RU then EN.
+            onFx(() -> {
+                accountList(app).getSelectionModel().select(0); // bob (expired)
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "RU login with session ended", () -> node(app, "password") != null);
+            onFx(() -> {
+                text(app, "password").setText("wrong-pass");
+                button(app, "login").fire();
+                return null;
+            });
+            waitUntil(app, "RU login error", () -> label(app, "loginError").isVisible()
+                    && label(app, "loginError").getStyleClass().contains("joint-state-error")
+                    && label(app, "loginError").getText().equals("Неверное имя пользователя или пароль"));
+            screenshot(app, "9-4-ru-error");
+
+            onFx(() -> {
+                startLanguage(app).setValue("en");
+                return null;
+            });
+            waitUntil(app, "EN login view", () -> button(app, "login").getText().equals("Log in"));
+            onFx(() -> {
+                text(app, "password").setText("wrong-pass");
+                button(app, "login").fire();
+                return null;
+            });
+            waitUntil(app, "EN login error", () -> label(app, "loginError").isVisible()
+                    && label(app, "loginError").getStyleClass().contains("joint-state-error")
+                    && label(app, "loginError").getText().equals("Wrong user name or password"));
+            screenshot(app, "9-4-en-error");
+
+            // Continue as alice -> Empty chat state (EN & RU).
+            onFx(() -> {
+                button(app, "back").fire();
+                return null;
+            });
+            waitUntil(app, "server view with savedAccounts", () -> node(app, "savedAccounts") != null && node(app, "savedAccounts").isVisible());
+            onFx(() -> {
+                button(app, "savedAccounts").fire();
+                return null;
+            });
+            waitUntil(app, "accounts list again", () -> node(app, "accounts") != null);
+            onFx(() -> {
+                accountList(app).getSelectionModel().select(1); // alice (usable)
+                button(app, "continueAccount").fire();
+                return null;
+            });
+            waitUntil(app, "alice online with general chat", () -> statusText(app).equals("online") && chatList(app).getItems().size() == 1);
+            onFx(() -> {
+                chatList(app).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(app, "EN empty chat state", () -> label(app, "messagesPlaceholderTitle") != null
+                    && label(app, "messagesPlaceholder") != null
+                    && label(app, "messagesPlaceholderTitle").getText().equals("Nothing here yet")
+                    && label(app, "messagesPlaceholder").getText().contains("No messages here yet"));
+            screenshot(app, "9-4-en-empty");
+
+            setLanguageInSettings(app, "ru");
+            waitUntil(app, "RU empty chat state", () -> statusText(app).equals("в сети")
+                    && label(app, "messagesPlaceholderTitle") != null
+                    && label(app, "messagesPlaceholder") != null
+                    && label(app, "messagesPlaceholderTitle").getText().equals("Пока пусто")
+                    && label(app, "messagesPlaceholder").getText().contains("Здесь пока нет сообщений"));
+            screenshot(app, "9-4-ru-empty");
+
+            // Offline state (real server stop): must explicitly show connection loss, never "empty".
+            server.stop();
+            waitUntil(app, "RU offline state", () -> statusText(app).equals("нет соединения")
+                    && node(app, "banner") != null
+                    && node(app, "banner").getParent().getStyleClass().contains("joint-banner-offline")
+                    && button(app, "reconnect") != null && button(app, "reconnect").isVisible());
+            // Open PeopleSheet while offline: verifies network failure is shown as OFFLINE, not empty.
+            onFx(() -> {
+                button(app, "people").fire();
+                return null;
+            });
+            waitUntil(app, "RU people offline state", () -> label(app, "peoplePlaceholderTitle") != null
+                    && label(app, "peoplePlaceholderTitle").getText().equals("Нет соединения")
+                    && button(app, "retryPeople") != null && button(app, "retryPeople").isVisible());
+            screenshot(app, "9-4-ru-offline");
+            onFx(() -> {
+                button(app, "closePeople").fire();
+                return null;
+            });
+            waitUntil(app, "people sheet closed", () -> node(app, "peopleSheet") == null);
+
+            setLanguageInSettings(app, "en");
+            waitUntil(app, "EN offline state", () -> statusText(app).equals("no connection")
+                    && node(app, "banner") != null
+                    && node(app, "banner").getParent().getStyleClass().contains("joint-banner-offline")
+                    && button(app, "reconnect") != null && button(app, "reconnect").isVisible());
+            onFx(() -> {
+                button(app, "people").fire();
+                return null;
+            });
+            waitUntil(app, "EN people offline state", () -> label(app, "peoplePlaceholderTitle") != null
+                    && label(app, "peoplePlaceholderTitle").getText().equals("No connection")
+                    && button(app, "retryPeople") != null && button(app, "retryPeople").isVisible());
+            screenshot(app, "9-4-en-offline");
+        } finally {
+            close(app, stage);
+            server.stop();
+        }
+    }
+
+    private void setLanguageInSettings(JointDesktopApp app, String lang) throws Exception {
+        onFx(() -> {
+            button(app, "settings").fire();
+            return null;
+        });
+        waitUntil(app, "settings sheet open", () -> node(app, "settingsSheet") != null);
+        onFx(() -> {
+            startLanguage(app).setValue(lang);
+            return null;
+        });
+        waitUntil(app, "settings rebuilt after language switch", () -> node(app, "settingsSheet") == null);
+    }
+
+    @Test
+    void boardsCreateCardsMoveViaMenuReceiveRemoteEditsRespectGuestAndSurviveRestart(@TempDir Path boardsData,
+            @TempDir Path boardsConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, boardsData);
+        ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
+        Transport transport = newTransport();
+        var aliceAuth = new AuthClient(transport, address).register("alice", "password-1");
+        var bobAuth = new AuthClient(transport, address).register("bob", "password-2");
+        JointApi aliceApi = new JointApi(transport, address, aliceAuth.token());
+        JointApi bobApi = new JointApi(transport, address, bobAuth.token());
+
+        ClientStore aliceStore = quiet(new ClientStore(Files.createDirectory(boardsConfig.resolve("alice"))));
+        aliceStore.saveSettings(aliceStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+        aliceStore.saveAccount(address, aliceAuth.username(), aliceAuth.token(), aliceAuth.expiresAt());
+
+        JointDesktopApp app = new JointDesktopApp(aliceStore, (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+        Stage stage = open(app);
+        JointDesktopApp restarted = null;
+        Stage restartedStage = null;
+        JointDesktopApp guestApp = null;
+        Stage guestStage = null;
+        try {
+            waitUntil(app, "alice online with boards feature", () -> statusText(app).equals("online")
+                    && button(app, "navBoards").isVisible() && !button(app, "navBoards").isDisabled());
+
+            // 1. Open Boards section and create a Kanban board for #general.
+            onFx(() -> {
+                button(app, "navBoards").fire();
+                return null;
+            });
+            waitUntil(app, "boards section visible", () -> node(app, "boardsView") != null
+                    && node(app, "boardsView").isVisible() && button(app, "newBoard").isVisible());
+            onFx(() -> {
+                button(app, "newBoard").fire();
+                return null;
+            });
+            waitUntil(app, "board creation sheet", () -> node(app, "boardSheet") != null
+                    && label(app, "boardColumnsPreview").getText().contains("To do"));
+            onFx(() -> {
+                text(app, "boardNameInput").setText("Sprint 1");
+                button(app, "saveBoard").fire();
+                return null;
+            });
+            waitUntil(app, "board created and opened", () -> node(app, "boardSheet") == null
+                    && label(app, "boardTitle") != null && label(app, "boardTitle").getText().equals("Sprint 1")
+                    && app.scene().getRoot().lookupAll(".joint-board-column").size() == 3);
+
+            var boards = aliceApi.boards(null);
+            assertThat(boards).hasSize(1);
+            long boardId = boards.get(0).id();
+            var snapshot = aliceApi.board(boardId);
+            long todoCol = snapshot.columns().get(0).id();
+            long inProgressCol = snapshot.columns().get(1).id();
+            long doneCol = snapshot.columns().get(2).id();
+
+            // 2. Add two cards through the UI card editor (assigning bob and alice).
+            onFx(() -> {
+                button(app, "addCard-" + todoCol).fire();
+                return null;
+            });
+            waitUntil(app, "card editor open with bob in assignees", () -> node(app, "cardSheet") != null
+                    && ((ChoiceBox<?>) node(app, "cardAssigneeChoice")).getItems().contains("bob"));
+            onFx(() -> {
+                text(app, "cardTitleInput").setText("Design API");
+                text(app, "cardDescriptionInput").setText("Draft REST endpoints and permissions");
+                @SuppressWarnings("unchecked")
+                ChoiceBox<String> assignee = (ChoiceBox<String>) node(app, "cardAssigneeChoice");
+                assignee.setValue("bob");
+                button(app, "saveCard").fire();
+                return null;
+            });
+            waitUntil(app, "first card visible", () -> node(app, "cardSheet") == null
+                    && label(app, "boardProgress").getText().contains("0 of 1 done"));
+
+            onFx(() -> {
+                button(app, "addCard-" + todoCol).fire();
+                return null;
+            });
+            waitUntil(app, "second card editor", () -> node(app, "cardSheet") != null);
+            onFx(() -> {
+                text(app, "cardTitleInput").setText("Write tests");
+                @SuppressWarnings("unchecked")
+                ChoiceBox<String> assignee = (ChoiceBox<String>) node(app, "cardAssigneeChoice");
+                assignee.setValue("alice");
+                button(app, "saveCard").fire();
+                return null;
+            });
+            waitUntil(app, "two cards visible", () -> node(app, "cardSheet") == null
+                    && label(app, "boardProgress").getText().contains("0 of 2 done"));
+            screenshot(app, "10-3-board-light");
+
+            var afterCreate = aliceApi.board(boardId);
+            long card1 = afterCreate.cards().stream().filter(c -> c.title().equals("Design API")).findFirst().orElseThrow().id();
+            long card2 = afterCreate.cards().stream().filter(c -> c.title().equals("Write tests")).findFirst().orElseThrow().id();
+
+            // 3. Move cards through the card menu (U6): reorder up inside column, then move to Done.
+            onFx(() -> {
+                menuItem(app, "cardMenu-" + card2, "cardMoveUp-" + card2).fire();
+                return null;
+            });
+            waitUntil(app, "card2 moved above card1", () -> columnCardIds(app, todoCol).equals(List.of("boardCard-" + card2, "boardCard-" + card1)));
+
+            onFx(() -> {
+                menuItem(app, "cardMenu-" + card1, "cardMoveCol-" + card1 + "-" + doneCol).fire();
+                return null;
+            });
+            waitUntil(app, "card1 moved to Done via menu", () -> label(app, "boardProgress").getText().contains("1 of 2 done")
+                    && columnCardIds(app, doneCol).equals(List.of("boardCard-" + card1))
+                    && columnCardIds(app, todoCol).equals(List.of("boardCard-" + card2)));
+
+            // 4. Remote changes from bob via JointApi arrive live and leave no stale card positions.
+            bobApi.updateCard(card1, new org.milk13.joint.protocol.api.UpdateCardRequest("Design API v2", null, null));
+            bobApi.moveCard(card2, new org.milk13.joint.protocol.api.MoveCardRequest(inProgressCol, null));
+            waitUntil(app, "remote card rename and move rendered", () -> label(app, "cardTitle-" + card1) != null
+                    && label(app, "cardTitle-" + card1).getText().equals("Design API v2")
+                    && columnCardIds(app, inProgressCol).equals(List.of("boardCard-" + card2))
+                    && columnCardIds(app, todoCol).isEmpty());
+
+            // 5. Dark theme + Russian + narrow 420px window screenshots.
+            onFx(() -> {
+                button(app, "settings").fire();
+                return null;
+            });
+            waitUntil(app, "settings open", () -> node(app, "settingsSheet") != null);
+            onFx(() -> {
+                ((CheckBox) node(app, "darkTheme")).setSelected(true);
+                startLanguage(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "dark Russian board kept open", () -> node(app, "settingsSheet") == null
+                    && label(app, "boardTitle") != null && label(app, "boardTitle").getText().equals("Sprint 1")
+                    && label(app, "boardProgress").getText().contains("Готово 1 из 2")
+                    && app.scene().getRoot().getStyleClass().contains(Ui.DARK));
+            screenshot(app, "10-3-board-dark-ru");
+
+            onFx(() -> {
+                stage.setWidth(420);
+                stage.setHeight(520);
+                return null;
+            });
+            waitUntil(app, "narrow board view", () -> app.scene().getWidth() <= 420
+                    && button(app, "boardsBack").isVisible()
+                    && label(app, "boardTitle").isVisible());
+            screenshot(app, "10-3-board-narrow-ru");
+
+            // 6. Client restart preserves boards and card positions.
+            close(app, stage);
+            restarted = new JointDesktopApp(aliceStore, (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            restartedStage = open(restarted);
+            JointDesktopApp r = restarted;
+            waitUntil(r, "restarted alice online", () -> statusText(r).equals("в сети") && button(r, "navBoards").isVisible());
+            onFx(() -> {
+                button(r, "navBoards").fire();
+                return null;
+            });
+            waitUntil(r, "board listed after restart", () -> node(r, "boardList") != null
+                    && !((ListView<?>) node(r, "boardList")).getItems().isEmpty());
+            onFx(() -> {
+                ((ListView<?>) node(r, "boardList")).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(r, "restarted board shows latest remote state", () -> label(r, "cardTitle-" + card1) != null
+                    && label(r, "cardTitle-" + card1).getText().equals("Design API v2")
+                    && columnCardIds(r, inProgressCol).equals(List.of("boardCard-" + card2))
+                    && columnCardIds(r, doneCol).equals(List.of("boardCard-" + card1)));
+
+            // 7. Guest can read boards and inspect cards, but sees no write/management controls.
+            aliceApi.setRole("bob", Roles.GUEST);
+            ClientStore bobStore = quiet(new ClientStore(Files.createDirectory(boardsConfig.resolve("bob"))));
+            bobStore.saveSettings(bobStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+            bobStore.saveAccount(address, bobAuth.username(), bobAuth.token(), bobAuth.expiresAt());
+            guestApp = new JointDesktopApp(bobStore, (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            guestStage = open(guestApp);
+            JointDesktopApp g = guestApp;
+            waitUntil(g, "guest online", () -> statusText(g).equals("online") && button(g, "navBoards").isVisible());
+            onFx(() -> {
+                button(g, "navBoards").fire();
+                return null;
+            });
+            waitUntil(g, "guest sees board list without newBoard", () -> node(g, "boardList") != null
+                    && !((ListView<?>) node(g, "boardList")).getItems().isEmpty()
+                    && !button(g, "newBoard").isVisible());
+            onFx(() -> {
+                ((ListView<?>) node(g, "boardList")).getSelectionModel().select(0);
+                return null;
+            });
+            waitUntil(g, "guest opens board read-only", () -> label(g, "boardTitle") != null
+                    && label(g, "boardTitle").getText().equals("Sprint 1")
+                    && label(g, "boardReadOnly").isVisible()
+                    && label(g, "cardTitle-" + card1) != null);
+            assertThat(onFx(() -> button(g, "addColumn").getParent().isVisible())).isFalse();
+            assertThat(onFx(() -> node(g, "addCard-" + todoCol))).isNull();
+            assertThat(onFx(() -> node(g, "cardMenu-" + card1))).isNull();
+            assertThat(onFx(() -> node(g, "columnMenu-" + todoCol))).isNull();
+            screenshot(g, "10-3-board-guest-readonly");
+
+            // Clicking a card as guest opens read-only details with no Save/Delete.
+            onFx(() -> {
+                node(g, "boardCard-" + card1).fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED, 5, 5, 5, 5,
+                        MouseButton.PRIMARY, 1, false, false, false, false, true, false, false, true, false, false, null));
+                return null;
+            });
+            waitUntil(g, "guest card view read-only", () -> node(g, "cardSheet") != null
+                    && !text(g, "cardTitleInput").isEditable()
+                    && node(g, "saveCard") == null
+                    && node(g, "deleteCard") == null);
+        } finally {
+            if (guestApp != null && guestStage != null) close(guestApp, guestStage);
+            if (restarted != null && restartedStage != null) close(restarted, restartedStage);
+            close(app, stage);
+            server.stop();
+        }
+    }
+
+    /**
+     * Card 10.5: task summary shows assigned cards across boards, completion counters per board,
+     * updates live on completion and reassignment, and drops boards and tasks after group removal.
+     */
+    @Test
+    void taskSummaryShowsAssignedCardsProgressHandlesReassignmentAndGroupRemoval(
+            @TempDir Path summaryData, @TempDir Path summaryConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, summaryData);
+        ServerAddress address = new ServerAddress("test", "localhost", port);
+        Transport transport = newTransport();
+        var aliceAuth = new AuthClient(transport, address).register("alice", "password-1");
+        var bobAuth = new AuthClient(transport, address).register("bob", "password-1");
+        JointApi aliceApi = new JointApi(transport, address, aliceAuth.token());
+
+        long generalChat = aliceApi.chats().get(0).id();
+        long teamChat = aliceApi.createGroup("Team", List.of("bob")).id();
+
+        var generalPatch = aliceApi.createBoard(new org.milk13.joint.protocol.api.CreateBoardRequest(
+                generalChat, "General Board", "kanban", List.of("To do", "In progress", "Done")));
+        long generalBoard = generalPatch.boardId();
+        long genTodo = generalPatch.columns().get(0).id();
+        long genDone = generalPatch.columns().get(2).id();
+        long genBobCard = aliceApi.createCard(generalBoard, new org.milk13.joint.protocol.api.CreateCardRequest(
+                genTodo, "Fix Windows build", "Check Gradle", "bob")).cards().get(0).id();
+
+        var teamPatch = aliceApi.createBoard(new org.milk13.joint.protocol.api.CreateBoardRequest(
+                teamChat, "Team Sprint", "kanban", List.of("To do", "In progress", "Done")));
+        long teamBoard = teamPatch.boardId();
+        long teamTodo = teamPatch.columns().get(0).id();
+        long teamDone = teamPatch.columns().get(2).id();
+        long teamBobCard = aliceApi.createCard(teamBoard, new org.milk13.joint.protocol.api.CreateCardRequest(
+                teamTodo, "Verify TLS pin", "Check C6", "bob")).cards().get(0).id();
+        long teamAliceCard = aliceApi.createCard(teamBoard, new org.milk13.joint.protocol.api.CreateCardRequest(
+                teamTodo, "Prepare slides", "", "alice")).cards().get(0).id();
+
+        ClientStore bobStore = quiet(new ClientStore(summaryConfig));
+        bobStore.saveSettings(bobStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+        bobStore.saveAccount(address, bobAuth.username(), bobAuth.token(), bobAuth.expiresAt());
+        JointDesktopApp app = new JointDesktopApp(bobStore,
+                (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+        Stage stage = open(app);
+        try {
+            waitUntil(app, "bob online with boards", () -> statusText(app).equals("online")
+                    && button(app, "navBoards").isVisible());
+            onFx(() -> {
+                button(app, "navBoards").fire();
+                return null;
+            });
+            waitUntil(app, "summary button visible", () -> shown(app, "boardSummaryButton"));
+            onFx(() -> {
+                button(app, "boardSummaryButton").fire();
+                return null;
+            });
+            waitUntil(app, "summary shows bob cards and totals", () -> shown(app, "boardSummaryView")
+                    && label(app, "summaryTotals").getText().equals("2 boards · 0 of 3 cards done")
+                    && node(app, "myTask-" + genBobCard) != null
+                    && node(app, "myTask-" + teamBobCard) != null
+                    && node(app, "myTask-" + teamAliceCard) == null
+                    && label(app, "summaryBoardCount-" + generalBoard).getText().equals("0 of 1 done")
+                    && label(app, "summaryBoardCount-" + teamBoard).getText().equals("0 of 2 done"));
+            screenshot(app, "10-5-summary-light-en");
+
+            // 1. Moving bob's card in General Board to Done updates counters and status pill live.
+            aliceApi.moveCard(genBobCard, new org.milk13.joint.protocol.api.MoveCardRequest(genDone, null));
+            waitUntil(app, "summary reflects done card", () -> label(app, "summaryTotals").getText()
+                    .equals("2 boards · 1 of 3 cards done")
+                    && label(app, "summaryBoardCount-" + generalBoard).getText().equals("1 of 1 done")
+                    && label(app, "myTaskStatus-" + genBobCard).getText().equals("Done"));
+
+            // 2. Reassigning bob's card in General Board to alice removes it from bob's "My tasks".
+            aliceApi.updateCard(genBobCard, new org.milk13.joint.protocol.api.UpdateCardRequest(null, null, "alice"));
+            waitUntil(app, "reassigned card disappears from my tasks", () -> node(app, "myTask-" + genBobCard) == null
+                    && node(app, "myTask-" + teamBobCard) != null);
+
+            // 3. Dark theme + Russian + narrow 420px preserves open summary view.
+            onFx(() -> {
+                button(app, "settings").fire();
+                return null;
+            });
+            waitUntil(app, "settings open", () -> node(app, "settingsSheet") != null);
+            onFx(() -> {
+                ((CheckBox) node(app, "darkTheme")).setSelected(true);
+                startLanguage(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "dark Russian summary preserved", () -> node(app, "settingsSheet") == null
+                    && shown(app, "boardSummaryView")
+                    && label(app, "summaryTotals").getText().equals("Досок: 2 · выполнено 1 из 3 карточек")
+                    && node(app, "myTask-" + teamBobCard) != null);
+            screenshot(app, "10-5-summary-dark-ru");
+
+            onFx(() -> {
+                stage.setWidth(420);
+                stage.setHeight(520);
+                return null;
+            });
+            waitUntil(app, "narrow summary view", () -> app.scene().getWidth() <= 420
+                    && shown(app, "summaryBack")
+                    && shown(app, "boardSummaryView"));
+            screenshot(app, "10-5-summary-narrow-ru");
+
+            // 4. Removing bob from Team group removes Team Sprint and its assigned card from summary.
+            aliceApi.removeMember(teamChat, "bob");
+            waitUntil(app, "removed group board and task disappear from summary", () ->
+                    node(app, "summaryBoard-" + teamBoard) == null
+                    && node(app, "myTask-" + teamBobCard) == null
+                    && node(app, "summaryBoard-" + generalBoard) != null
+                    && label(app, "summaryTotals").getText().equals("Досок: 1 · выполнено 1 из 1 карточек")
+                    && shown(app, "myTasksState"));
+
+            // Clicking a remaining board row in summary opens that board.
+            onFx(() -> {
+                node(app, "summaryBoard-" + generalBoard).fireEvent(new MouseEvent(MouseEvent.MOUSE_CLICKED,
+                        5, 5, 5, 5, MouseButton.PRIMARY, 1, false, false, false, false, true, false, false,
+                        true, false, false, null));
+                return null;
+            });
+            waitUntil(app, "summary board click opens board", () -> label(app, "boardTitle") != null
+                    && label(app, "boardTitle").getText().equals("General Board"));
+        } finally {
+            close(app, stage);
+            server.stop();
+        }
+    }
+
+    /**
+     * Card 11.3: trust UI confirms first TLS fingerprint and displays it in settings, blocks on
+     * certificate change showing previous and new fingerprints (keeping saved profile on cancel),
+     * blocks TLS downgrade, warns with expiry date when expired, and marks HTTP test mode.
+     */
+    @Test
+    void trustUiConfirmsFirstTlsWarnsOnChangeBlocksDowngradeWarnsOnExpiryAndMarksHttp(
+            @TempDir Path trustDataA, @TempDir Path trustDataB, @TempDir Path trustDataHttp,
+            @TempDir Path trustConfig, @TempDir Path httpConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess serverA = ServerProcess.startTls(port, trustDataA);
+        ServerProcess serverB = null;
+        ServerProcess serverHttp = null;
+        JointDesktopApp app = null;
+        Stage stage = null;
+        JointDesktopApp httpApp = null;
+        Stage httpStage = null;
+        try {
+            ClientStore store = quiet(new ClientStore(trustConfig));
+            store.saveSettings(store.settings().withLanguage("en").withTheme(Ui.LIGHT));
+            app = new JointDesktopApp(store,
+                    (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            stage = open(app);
+            JointDesktopApp tlsApp = app;
+
+            // 1. First TLS connection shows short fingerprint (C9.1); confirming pins it and logs in.
+            waitUntil(tlsApp, "server view ready", () -> !button(tlsApp, "searchAgain").isDisabled());
+            onFx(() -> {
+                text(tlsApp, "address").setText("localhost:" + port);
+                button(tlsApp, "connectManual").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "first TLS trust sheet", () -> shown(tlsApp, "trustSheet")
+                    && label(tlsApp, "trustCurrentFp") != null
+                    && shown(tlsApp, "trustConfirm")
+                    && node(tlsApp, "trustPreviousFp") == null
+                    && node(tlsApp, "trustExpired") == null);
+            String shownFpA = onFx(() -> label(tlsApp, "trustCurrentFp").getText());
+            assertThat(shownFpA).matches("[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){3}");
+            screenshot(tlsApp, "11-3-trust-first-tls");
+            onFx(() -> {
+                button(tlsApp, "trustConfirm").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "login after TLS confirm", () -> node(tlsApp, "username") != null);
+            onFx(() -> {
+                text(tlsApp, "username").setText("alice");
+                text(tlsApp, "password").setText("password-1");
+                button(tlsApp, "register").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "alice online over TLS", () -> statusText(tlsApp).equals("online"));
+            assertThat(onFx(() -> shown(tlsApp, "unencryptedBadge"))).isFalse();
+
+            // Fingerprint is visible in Settings and matches the confirmed one.
+            onFx(() -> {
+                button(tlsApp, "settings").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "settings shows TLS fingerprint", () -> node(tlsApp, "settingsSheet") != null
+                    && label(tlsApp, "settingsFingerprint") != null
+                    && label(tlsApp, "settingsFingerprint").getText().equals(shownFpA));
+            screenshot(tlsApp, "11-3-settings-fingerprint");
+
+            String savedPinA = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                    store, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS));
+            assertThat(savedPinA).isNotNull();
+            assertThat(org.milk13.joint.protocol.Fingerprints.display(savedPinA)).isEqualTo(shownFpA);
+
+            // Switch to ServerView while keeping alice's saved account and server A's pin intact.
+            onFx(() -> {
+                button(tlsApp, "switchAccount").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "accounts view shown", () -> node(tlsApp, "otherServer") != null);
+            onFx(() -> {
+                button(tlsApp, "otherServer").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "server view reopened", () -> node(tlsApp, "address") != null);
+
+            // 2. Different certificate on the same host:port -> blocking warning with both fingerprints.
+            serverA.stop();
+            serverA = null;
+            serverB = ServerProcess.startTls(port, trustDataB);
+            onFx(() -> {
+                text(tlsApp, "address").setText("localhost:" + port);
+                button(tlsApp, "connectManual").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "certificate changed warning", () -> shown(tlsApp, "trustSheet")
+                    && label(tlsApp, "trustPreviousFp") != null
+                    && label(tlsApp, "trustCurrentFp") != null
+                    && shown(tlsApp, "trustConfirm"));
+            String prevShown = onFx(() -> label(tlsApp, "trustPreviousFp").getText());
+            String newShown = onFx(() -> label(tlsApp, "trustCurrentFp").getText());
+            assertThat(prevShown).isEqualTo(shownFpA);
+            assertThat(newShown).isNotEqualTo(shownFpA);
+            screenshot(tlsApp, "11-3-trust-changed");
+
+            // Cancelling preserves both the old pin and alice's saved profile untouched.
+            onFx(() -> {
+                button(tlsApp, "trustCancel").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "trust sheet closed after cancel", () -> !shown(tlsApp, "trustOverlay"));
+            assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                    store, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS)))
+                    .isEqualTo(savedPinA);
+            assertThat(store.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+
+            // 3. Plain HTTP on the previously TLS-pinned host:port -> downgrade blocked (no confirm button).
+            serverB.stop();
+            serverB = null;
+            serverHttp = ServerProcess.start(port, trustDataHttp);
+            onFx(() -> {
+                text(tlsApp, "address").setText("localhost:" + port);
+                button(tlsApp, "connectManual").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "TLS downgrade blocked", () -> shown(tlsApp, "trustSheet")
+                    && label(tlsApp, "trustTitle").getText().toLowerCase(Locale.ROOT).contains("blocked")
+                    && node(tlsApp, "trustConfirm") == null
+                    && shown(tlsApp, "trustCancel"));
+            screenshot(tlsApp, "11-3-trust-downgrade");
+            onFx(() -> {
+                button(tlsApp, "trustCancel").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "downgrade sheet closed", () -> !shown(tlsApp, "trustOverlay"));
+            assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                    store, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS)))
+                    .isEqualTo(savedPinA);
+
+            // 4. Expired certificate shows explicit warning with the expiry date (C6).
+            var expiredProbe = new org.milk13.joint.client.core.ProbeResult(
+                    true, ServerAddress.HTTPS, savedPinA,
+                    java.time.Instant.parse("2025-01-15T00:00:00Z"),
+                    new org.milk13.joint.protocol.api.ServerInfo("Joint Server", ProtocolConstants.PROTOCOL_VERSION, "open", List.of()),
+                    null);
+            var expiredEval = new org.milk13.joint.client.jvm.ServerTrustCheck.Evaluation(
+                    new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS),
+                    expiredProbe,
+                    org.milk13.joint.client.core.ProbeResult.Decision.TRUSTED,
+                    savedPinA, true, false);
+            onFx(() -> {
+                ((ServerView) tlsApp.scene().getRoot()).showTrustSheet(expiredEval);
+                return null;
+            });
+            waitUntil(tlsApp, "expired certificate warning shown", () -> shown(tlsApp, "trustSheet")
+                    && label(tlsApp, "trustExpired") != null
+                    && label(tlsApp, "trustExpired").getText().contains("2025-01-15"));
+            screenshot(tlsApp, "11-3-trust-expired");
+            onFx(() -> {
+                button(tlsApp, "trustCancel").fire();
+                return null;
+            });
+            waitUntil(tlsApp, "expired sheet closed", () -> !shown(tlsApp, "trustOverlay"));
+
+            // 5. Explicit unencrypted HTTP test mode shows confirmation and permanent badge in MainView + Settings.
+            ClientStore freshHttpStore = quiet(new ClientStore(httpConfig));
+            freshHttpStore.saveSettings(freshHttpStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+            httpApp = new JointDesktopApp(freshHttpStore,
+                    (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            httpStage = open(httpApp);
+            JointDesktopApp hApp = httpApp;
+            waitUntil(hApp, "http client server view ready", () -> !button(hApp, "searchAgain").isDisabled());
+            onFx(() -> {
+                text(hApp, "address").setText("localhost:" + port);
+                button(hApp, "connectManual").fire();
+                return null;
+            });
+            waitUntil(hApp, "HTTP test mode confirmation", () -> shown(hApp, "trustSheet")
+                    && label(hApp, "trustTitle").getText().contains("Unencrypted test mode")
+                    && shown(hApp, "trustConfirm"));
+            onFx(() -> {
+                button(hApp, "trustConfirm").fire();
+                return null;
+            });
+            waitUntil(hApp, "HTTP login screen", () -> node(hApp, "username") != null);
+            onFx(() -> {
+                text(hApp, "username").setText("http-user");
+                text(hApp, "password").setText("password-1");
+                button(hApp, "register").fire();
+                return null;
+            });
+            waitUntil(hApp, "HTTP client online with permanent badge", () -> statusText(hApp).equals("online")
+                    && shown(hApp, "unencryptedBadge")
+                    && label(hApp, "unencryptedBadge").getText().contains("No encryption"));
+            screenshot(hApp, "11-3-trust-http-badge");
+            onFx(() -> {
+                button(hApp, "settings").fire();
+                return null;
+            });
+            waitUntil(hApp, "HTTP settings note shown", () -> node(hApp, "settingsSheet") != null
+                    && label(hApp, "settingsFingerprint").getText().contains("Unencrypted HTTP"));
+        } finally {
+            if (httpApp != null && httpStage != null) close(httpApp, httpStage);
+            if (app != null && stage != null) close(app, stage);
+            if (serverHttp != null) serverHttp.stop();
+            if (serverB != null) serverB.stop();
+            if (serverA != null) serverA.stop();
+        }
+    }
+
+    /**
+     * Card 14.1: owner manages server settings, generates one-time invitation code, registers a
+     * new user in invite mode via LoginView, reviews audit log, and transfers server ownership.
+     */
+    @Test
+    void adminSheetManagesSettingsInvitesAuditAndOwnershipTransfer(
+            @TempDir Path adminData, @TempDir Path aliceCfg, @TempDir Path carolCfg) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerProcess server = ServerProcess.start(port, adminData);
+        ServerAddress address = new ServerAddress("Joint Server", "localhost", port);
+        Transport transport = newTransport();
+        JointDesktopApp aliceApp = null;
+        Stage aliceStage = null;
+        JointDesktopApp carolApp = null;
+        Stage carolStage = null;
+        try {
+            var aliceAuth = new AuthClient(transport, address).register("alice", "password-1");
+            new AuthClient(transport, address).register("bob", "password-2");
+
+            ClientStore aliceStore = quiet(new ClientStore(aliceCfg));
+            aliceStore.saveSettings(aliceStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+            aliceStore.saveAccount(address, aliceAuth.username(), aliceAuth.token(), aliceAuth.expiresAt());
+            aliceApp = new JointDesktopApp(aliceStore,
+                    (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            aliceStage = open(aliceApp);
+            JointDesktopApp app = aliceApp;
+            Stage stage = aliceStage;
+
+            // 1. Owner sees #admin nav button and opens AdminSheet.
+            waitUntil(app, "alice online with admin button", () -> statusText(app).equals("online")
+                    && shown(app, "admin"));
+            onFx(() -> {
+                button(app, "admin").fire();
+                return null;
+            });
+            waitUntil(app, "admin sheet loaded", () -> shown(app, "adminSheet")
+                    && text(app, "adminServerName") != null
+                    && "Joint Server".equals(text(app, "adminServerName").getText())
+                    && shown(app, "adminSaveSettings"));
+
+            // 2. Owner renames server and switches registration to invite-only, then creates an invite code.
+            onFx(() -> {
+                text(app, "adminServerName").setText("Lab Space");
+                @SuppressWarnings("unchecked")
+                ChoiceBox<String> reg = (ChoiceBox<String>) node(app, "adminRegistration");
+                reg.setValue(ProtocolConstants.RegistrationModes.INVITE);
+                button(app, "adminSaveSettings").fire();
+                return null;
+            });
+            waitUntil(app, "settings saved in audit log", () -> {
+                @SuppressWarnings("unchecked")
+                ListView<String> audit = (ListView<String>) node(app, "adminAuditList");
+                return audit != null && audit.getItems().stream().anyMatch(s -> s.contains("settings.changed"));
+            });
+            onFx(() -> {
+                button(app, "adminCreateInvite").fire();
+                return null;
+            });
+            waitUntil(app, "invite code generated", () -> shown(app, "adminInviteCode")
+                    && label(app, "adminInviteCode") != null
+                    && label(app, "adminInviteCode").getText().matches("[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}"));
+            String inviteCode = onFx(() -> label(app, "adminInviteCode").getText());
+            screenshot(app, "14-1-admin-owner-en");
+
+            // 3. Second client connects in invite mode, sees #inviteCode on LoginView, registers carol.
+            ClientStore carolStore = quiet(new ClientStore(carolCfg));
+            carolStore.saveSettings(carolStore.settings().withLanguage("en").withTheme(Ui.LIGHT));
+            carolApp = new JointDesktopApp(carolStore,
+                    (t, s, th, p) -> org.milk13.joint.client.jvm.ControlledDiscovery.report());
+            carolStage = open(carolApp);
+            JointDesktopApp cApp = carolApp;
+            waitUntil(cApp, "carol server view ready", () -> !button(cApp, "searchAgain").isDisabled());
+            onFx(() -> {
+                text(cApp, "address").setText("localhost:" + port);
+                button(cApp, "connectManual").fire();
+                return null;
+            });
+            confirmTrust(cApp);
+            waitUntil(cApp, "invite code field visible on login", () -> node(cApp, "username") != null
+                    && shown(cApp, "inviteCode"));
+            onFx(() -> {
+                text(cApp, "username").setText("carol");
+                text(cApp, "password").setText("password-3");
+                text(cApp, "inviteCode").setText(inviteCode);
+                button(cApp, "register").fire();
+                return null;
+            });
+            waitUntil(cApp, "carol online without admin button", () -> statusText(cApp).equals("online")
+                    && !shown(cApp, "admin"));
+
+            // 4. Narrow Russian dark theme fits AdminSheet cleanly.
+            onFx(() -> {
+                button(app, "closeAdmin").fire();
+                return null;
+            });
+            waitUntil(app, "admin closed", () -> node(app, "adminSheet") == null);
+            onFx(() -> {
+                button(app, "settings").fire();
+                return null;
+            });
+            waitUntil(app, "settings opened", () -> node(app, "settingsSheet") != null);
+            onFx(() -> {
+                ((CheckBox) node(app, "darkTheme")).setSelected(true);
+                startLanguage(app).setValue("ru");
+                return null;
+            });
+            waitUntil(app, "switched to Russian", () -> statusText(app).equals("в сети") && node(app, "settingsSheet") == null);
+            onFx(() -> {
+                stage.setWidth(420);
+                stage.setHeight(520);
+                button(app, "admin").fire();
+                return null;
+            });
+            waitUntil(app, "narrow Russian admin sheet", () -> app.scene().getWidth() <= 420
+                    && shown(app, "adminSheet")
+                    && text(app, "adminServerName") != null
+                    && "Lab Space".equals(text(app, "adminServerName").getText()));
+            screenshot(app, "14-1-admin-narrow-ru");
+
+            // 5. Transfer server ownership to bob -> live demotion to admin hides owner-only controls.
+            onFx(() -> {
+                stage.setWidth(1020);
+                stage.setHeight(700);
+                @SuppressWarnings("unchecked")
+                ChoiceBox<String> target = (ChoiceBox<String>) node(app, "adminTransferUser");
+                target.setValue("bob");
+                text(app, "adminTransferPassword").setText("password-1");
+                button(app, "adminTransferOwner").fire();
+                return null;
+            });
+            waitUntil(app, "alice demoted to admin with read-only settings", () ->
+                    !shown(app, "adminSaveSettings")
+                    && !shown(app, "adminAuditList")
+                    && text(app, "adminServerName") != null
+                    && text(app, "adminServerName").isDisabled());
+            screenshot(app, "14-1-admin-demoted-readonly");
+        } finally {
+            if (carolApp != null && carolStage != null) close(carolApp, carolStage);
+            if (aliceApp != null && aliceStage != null) close(aliceApp, aliceStage);
+            server.stop();
+        }
+    }
+
+    private static javafx.scene.control.MenuItem menuItem(JointDesktopApp app, String menuId, String itemId) {
+        javafx.scene.control.MenuButton menu = (javafx.scene.control.MenuButton) node(app, menuId);
+        return menu.getItems().stream().filter(i -> itemId.equals(i.getId())).findFirst().orElseThrow();
+    }
+
+    private static List<String> columnCardIds(JointDesktopApp app, long columnId) {
+        javafx.scene.Parent box = (javafx.scene.Parent) node(app, "columnCards-" + columnId);
+        if (box == null) return List.of();
+        return box.getChildrenUnmodifiable().stream()
+                .map(Node::getId)
+                .filter(id -> id != null && id.startsWith("boardCard-"))
+                .toList();
+    }
+
     /** Messages of different heights: some wrap, some have several lines. */
     private static String historyText(int number) {
         if (number % 4 == 0) {
@@ -1094,6 +2029,14 @@ class DesktopUiTest extends TransportTestSupport {
     }
 
     /** Whether the user can see a control: it and everything it is inside of are visible. */
+    private void confirmTrust(JointDesktopApp app) throws Exception {
+        waitUntil(app, "trust sheet visible", () -> shown(app, "trustSheet") && shown(app, "trustConfirm"));
+        onFx(() -> {
+            button(app, "trustConfirm").fire();
+            return null;
+        });
+    }
+
     private static boolean shown(JointDesktopApp app, String id) {
         for (Node node = node(app, id); node != null; node = node.getParent()) {
             if (!node.isVisible()) {

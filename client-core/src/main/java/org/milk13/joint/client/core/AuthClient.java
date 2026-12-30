@@ -27,7 +27,14 @@ public final class AuthClient {
     /** Creates an account and logs in. */
     public AuthResponse register(String username, String password)
             throws ApiException, IOException, InterruptedException {
-        return post(ProtocolConstants.REGISTER_PATH, new AuthRequest(username, password));
+        return register(username, password, null);
+    }
+
+    /** Creates an account (optionally with an invitation code) and logs in. */
+    public AuthResponse register(String username, String password, String invite)
+            throws ApiException, IOException, InterruptedException {
+        String code = invite == null || invite.trim().isEmpty() ? null : invite.trim();
+        return post(ProtocolConstants.REGISTER_PATH, new AuthRequest(username, password, code));
     }
 
     public AuthResponse login(String username, String password)

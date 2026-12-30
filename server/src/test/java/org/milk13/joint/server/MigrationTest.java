@@ -67,6 +67,33 @@ class MigrationTest extends TransportTestSupport {
         }
     }
 
+    @Test
+    void versionFiveGetsSettingsAuditInvitesAndJoinRequests() throws Exception {
+        String url = "jdbc:sqlite:" + dataDir.resolve("joint.db");
+        Flyway.configure().dataSource(url, null, null).target("5").load().migrate();
+        try (Connection db = DriverManager.getConnection(url); Statement sql = db.createStatement()) {
+            sql.execute("INSERT INTO users(id,username,password_hash,created_at,role) VALUES (1,'alice','hash',1000,'owner')");
+            sql.execute("INSERT INTO boards(id,chat_id,title,template,version,created_by,created_at,updated_at) "
+                    + "VALUES (1,1,'Sprint','kanban',1,1,1000,1000)");
+        }
+        try (var context = new SpringApplicationBuilder(JointServerApplication.class)
+                .run("--server.port=0", "--joint.mdns-enabled=false", "--joint.beacon.enabled=false",
+                        "--joint.data-dir=" + dataDir);
+             Connection db = DriverManager.getConnection(url)) {
+            assertThat(context.isRunning()).isTrue();
+            assertThat(queryText(db, "SELECT title FROM boards WHERE id = 1")).isEqualTo("Sprint");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM server_settings")).isEqualTo("0");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM audit_log")).isEqualTo("0");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM invites")).isEqualTo("0");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM join_requests")).isEqualTo("0");
+            assertThat(queryText(db, "SELECT COUNT(*) FROM pragma_foreign_key_check")).isEqualTo("0");
+        }
+        try (var backups = Files.list(dataDir.resolve("backups"))) {
+            assertThat(backups.map(p -> p.getFileName().toString())).singleElement().asString()
+                    .startsWith("joint-schema-v5-");
+        }
+    }
+
 
     @Test
     void databaseOfThePreviousVersionIsUpdatedWithoutLosingData() throws Exception {

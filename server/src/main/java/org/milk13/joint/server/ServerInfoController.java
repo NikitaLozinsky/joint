@@ -1,33 +1,43 @@
 package org.milk13.joint.server;
 
+import java.util.List;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.ServerInfo;
-import org.milk13.joint.server.config.JointProperties;
+import org.milk13.joint.server.admin.ServerSettingsService;
+import org.milk13.joint.server.discovery.ServerIdentity;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
  * {@code GET /api/server}, open to everyone: tells a client that this address is a Joint server,
- * what it is called and which protocol version it speaks.
+ * what it is called, its current registration mode, and which protocol version it speaks.
  */
 @RestController
 public class ServerInfoController {
 
-    private final ServerInfo info;
+    private static final List<String> FEATURES = List.of(
+            ProtocolConstants.Features.BOARDS,
+            ProtocolConstants.Features.GROUP_MANAGEMENT,
+            ProtocolConstants.Features.ADMIN);
 
-    public ServerInfoController(JointProperties properties, org.milk13.joint.server.discovery.ServerIdentity identity) {
-        // Version and build of this server, e.g. 0.7.1+61.47357e5 (BuildInfo); null when the build
-        // did not know them (no git).
+    private final ServerSettingsService settings;
+    private final ServerIdentity identity;
+    private final String version;
+
+    public ServerInfoController(ServerSettingsService settings, ServerIdentity identity) {
+        this.settings = settings;
+        this.identity = identity;
         BuildInfo build = BuildInfo.current();
-        this.info = new ServerInfo(properties.serverName(), ProtocolConstants.PROTOCOL_VERSION,
-                build.known() ? build.full() : null, java.util.List.of(ProtocolConstants.Features.BOARDS), identity.id());
+        this.version = build.known() ? build.full() : null;
         LoggerFactory.getLogger(ServerInfoController.class).info("{}", build);
     }
 
     @GetMapping(ProtocolConstants.SERVER_INFO_PATH)
     public ServerInfo serverInfo() {
-        return info;
+        var current = settings.current();
+        return new ServerInfo(current.serverName(), ProtocolConstants.PROTOCOL_VERSION,
+                version, FEATURES, identity.id(), current.registration());
     }
 }

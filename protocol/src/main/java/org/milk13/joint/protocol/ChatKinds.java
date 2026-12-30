@@ -10,7 +10,7 @@ public final class ChatKinds {
     public static final String DIRECT = "direct";
 
     /**
-     * A chat with a title and a member list; its creator is the owner. The owner of the group
+     * A chat with a title and a member list; its creator is the initial owner. The owner of the group
      * and the owner and administrators of the server may add members.
      */
     public static final String GROUP = "group";

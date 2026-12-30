@@ -13,12 +13,18 @@ import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.ProtocolException;
 import org.milk13.joint.protocol.api.AddMemberRequest;
 import org.milk13.joint.protocol.api.ApiError;
+import org.milk13.joint.protocol.api.AuditEntry;
 import org.milk13.joint.protocol.api.Board;
 import org.milk13.joint.protocol.api.BoardPatch;
 import org.milk13.joint.protocol.api.BoardSummary;
 import org.milk13.joint.protocol.api.CardRef;
 import org.milk13.joint.protocol.api.CreateBoardRequest;
+import org.milk13.joint.protocol.api.CreateInviteRequest;
+import org.milk13.joint.protocol.api.InviteResponse;
+import org.milk13.joint.protocol.api.ServerSettings;
+import org.milk13.joint.protocol.api.TransferOwnerRequest;
 import org.milk13.joint.protocol.api.UpdateBoardRequest;
+import org.milk13.joint.protocol.api.UpdateServerSettingsRequest;
 import org.milk13.joint.protocol.api.CreateColumnRequest;
 import org.milk13.joint.protocol.api.UpdateColumnRequest;
 import org.milk13.joint.protocol.api.MoveColumnRequest;
@@ -27,6 +33,7 @@ import org.milk13.joint.protocol.api.UpdateCardRequest;
 import org.milk13.joint.protocol.api.MoveCardRequest;
 import org.milk13.joint.protocol.api.ChatSummary;
 import org.milk13.joint.protocol.api.CreateChatRequest;
+import org.milk13.joint.protocol.api.RenameGroupRequest;
 import org.milk13.joint.protocol.api.ReadRequest;
 import org.milk13.joint.protocol.api.RoleRequest;
 import org.milk13.joint.protocol.api.ServerInfo;
@@ -48,7 +55,7 @@ public final class JointApi {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     private final Transport transport;
-    private final ServerAddress server;
+    private volatile ServerAddress server;
     private final Map<String, String> headers;
     private final JsonCodec codec = new JsonCodec();
 
@@ -59,6 +66,14 @@ public final class JointApi {
         this.headers = token == null ? Collections.<String, String>emptyMap()
                 : Collections.singletonMap(ProtocolConstants.AUTHORIZATION_HEADER,
                         ProtocolConstants.BEARER_PREFIX + token);
+    }
+
+    ServerAddress server() {
+        return server;
+    }
+
+    void relocate(ServerAddress address) {
+        server = address;
     }
 
     /** Name, protocol version and capabilities of the server; needs no token. Fails if the address is not a Joint server. */
@@ -121,6 +136,20 @@ public final class JointApi {
     public ChatSummary addMember(long chatId, String username) throws ApiException, IOException, InterruptedException {
         return codecRead(post(ProtocolConstants.chatMembersPath(chatId), new AddMemberRequest(username)),
                 ChatSummary.class);
+    }
+
+    public ChatSummary renameGroup(long id, String title) throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PATCH", ProtocolConstants.CHATS_PATH + "/" + id, new RenameGroupRequest(title)),
+                ChatSummary.class);
+    }
+
+    public ChatSummary transferOwnership(long id, String username) throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PUT", ProtocolConstants.CHATS_PATH + "/" + id + "/owner", new AddMemberRequest(username)),
+                ChatSummary.class);
+    }
+
+    public void removeMember(long id, String username) throws ApiException, IOException, InterruptedException {
+        send("DELETE", ProtocolConstants.chatMembersPath(id) + "/" + encode(username), null);
     }
 
     /**
@@ -214,6 +243,37 @@ public final class JointApi {
     public BoardPatch deleteCard(long id)
             throws ApiException, IOException, InterruptedException {
         return codecRead(send("DELETE", "/api/cards/" + id, null), BoardPatch.class);
+    }
+
+    // --- server administration (C5) --------------------------------------------------------
+
+    public ServerSettings serverSettings() throws ApiException, IOException, InterruptedException {
+        return codecRead(get(ProtocolConstants.ADMIN_SETTINGS_PATH), ServerSettings.class);
+    }
+
+    public ServerSettings updateServerSettings(UpdateServerSettingsRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PUT", ProtocolConstants.ADMIN_SETTINGS_PATH, request), ServerSettings.class);
+    }
+
+    public InviteResponse createInvite(CreateInviteRequest request)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(post(ProtocolConstants.ADMIN_INVITES_PATH, request), InviteResponse.class);
+    }
+
+    public List<AuditEntry> auditLog(Long before, int limit)
+            throws ApiException, IOException, InterruptedException {
+        StringBuilder path = new StringBuilder(ProtocolConstants.ADMIN_AUDIT_PATH).append("?limit=").append(limit);
+        if (before != null) {
+            path.append("&before=").append(before);
+        }
+        return codecReadList(get(path.toString()), AuditEntry.class);
+    }
+
+    public UserSummary transferServerOwnership(String username, String password)
+            throws ApiException, IOException, InterruptedException {
+        return codecRead(send("PUT", ProtocolConstants.SERVER_OWNER_PATH,
+                new TransferOwnerRequest(username, password)), UserSummary.class);
     }
 
     // --- helpers ---------------------------------------------------------------------------

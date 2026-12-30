@@ -2,128 +2,160 @@ package org.milk13.joint.client.desktop;
 
 import static org.milk13.joint.client.desktop.McpClient.error;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.Collection;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import javafx.application.Platform;
+import org.milk13.joint.client.desktop.mcp.McpServer;
 
-/** One stdio connection, one private test session. The reader stays available for cancellation and ping. */
-public final class JointMcp {
-    private static final ObjectMapper JSON = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
-    private static final String VERSION = "2025-11-25";
-    private final PrintStream output = new PrintStream(System.out, true, StandardCharsets.UTF_8);
+/**
+ * Isolated Joint development, UI testing and debugging MCP server over stdio.
+ * One stdio connection owns one private loopback server, temporary database, JavaFX Monocle clients,
+ * and optional lightweight headless API actors.
+ */
+public final class JointMcp implements McpServer.Handler {
+
+    private static final String INSTRUCTIONS = """
+            Joint isolated test & development MCP (joint-test).
+            Call start() once to launch a private loopback Joint server with a temporary database, then pass
+            the returned session ID to all subsequent tools. Always call stop(session) when done.
+            For speed, use batch() with "$client" to combine open_client + login/register + chat selection in one call.
+            Use select(value=...) instead of guessing indices, resize_window + inspect(includeBounds=true) + snapshot
+            for layout checks, stop_test_server/start_test_server for offline scenarios, client_state for Messenger/BoardStore
+            inspection, and server_action for fast headless users and Kanban board API operations.
+            Read resource joint-test://ui-ids for the complete map of stable JavaFX control IDs.
+            """;
+
     private final McpSession session = new McpSession();
-    private boolean initialized;
-    private JsonNode active;
-    private Thread worker;
 
     public static void main(String[] args) throws Exception {
-        JointMcp mcp = new JointMcp();
+        PrintStream protocolOut = new PrintStream(System.out, true, StandardCharsets.UTF_8);
         System.setOut(System.err);
         Locale.setDefault(Locale.ENGLISH);
-        Runtime.getRuntime().addShutdownHook(new Thread(mcp::shutdown));
-        try (var input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
-            for (String line; (line = input.readLine()) != null; ) {
-                try {
-                    mcp.receive(JSON.readTree(line));
-                } catch (com.fasterxml.jackson.core.JsonProcessingException badJson) {
-                    mcp.failure(JSON.nullNode(), -32700, "Parse error");
-                }
-            }
+        JointMcp handler = new JointMcp();
+        McpServer server = new McpServer(handler, protocolOut);
+        try {
+            server.serve(System.in);
         } finally {
-            mcp.shutdown();
             Platform.exit();
         }
     }
 
-    private synchronized void receive(JsonNode message) throws Exception {
-        JsonNode id = message.get("id");
-        String method = message.path("method").asText();
-        JsonNode params = message.path("params");
-        if (!"2.0".equals(message.path("jsonrpc").asText()) || method.isEmpty()
-                || id != null && !id.isTextual() && !id.isIntegralNumber()) {
-            failure(JSON.nullNode(), -32600, "Invalid request");
-            return;
-        }
-        if (id == null) {
-            if (method.equals("notifications/cancelled") && active != null && active.equals(params.get("requestId")))
-                session.cancelled = true;
-            return;
-        }
-        switch (method) {
-            case "initialize" -> {
-                String version = params.path("protocolVersion").asText();
-                if (!Set.of("2024-11-05", "2025-03-26", "2025-06-18", VERSION).contains(version)) version = VERSION;
-                initialized = true;
-                reply(id, Map.of("protocolVersion", version, "capabilities", Map.of("tools", Map.of()),
-                        "serverInfo", Map.of("name", "joint-test", "version", "1.0")));
-            }
-            case "ping" -> reply(id, Map.of());
-            case "tools/list", "tools/call" -> {
-                if (!initialized) {
-                    failure(id, -32600, "Initialize first");
-                } else if (method.equals("tools/list")) {
-                    reply(id, Map.of("tools", McpTools.TOOLS.values()));
-                } else {
-                    String tool = params.path("name").asText();
-                    JsonNode args = params.has("arguments") ? params.get("arguments") : JSON.createObjectNode();
-                    if (!McpTools.valid(tool, args)) {
-                        failure(id, -32602, "Unknown tool or invalid arguments");
-                    } else if (active != null) {
-                        failure(id, -32000, "Busy. Cancel the active request first.");
-                    } else {
-                        active = id;
-                        session.cancelled = false;
-                        worker = Thread.ofPlatform().start(() -> call(id, tool, args));
-                    }
-                }
-            }
-            default -> failure(id, -32601, "Method not found");
-        }
+    @Override
+    public String serverName() {
+        return "joint-test";
     }
 
-    private void call(JsonNode id, String tool, JsonNode args) {
-        ObjectNode result;
-        try {
-            result = session.call(tool, args);
-        } catch (Exception | LinkageError e) {
-            // Never forward exceptions: they can contain input data, local paths or server logs.
-            result = cleanup() ? error("session_failed") : error("cleanup_failed");
-        }
-        synchronized (this) {
-            if (!session.cancelled) {
-                active = null;
-                try {
-                    reply(id, Map.of("isError", !result.path("ok").asBoolean(), "structuredContent", result,
-                            "content", List.of(Map.of("type", "text", "text", JSON.writeValueAsString(result)))));
-                } catch (Exception e) {
-                    System.err.println("Cannot write tool result");
-                }
-                return;
+    @Override
+    public String serverVersion() {
+        return "2.0";
+    }
+
+    @Override
+    public String instructions() {
+        return INSTRUCTIONS;
+    }
+
+    @Override
+    public Collection<ObjectNode> tools() {
+        return McpTools.TOOLS.values();
+    }
+
+    @Override
+    public boolean validToolCall(String name, JsonNode args) {
+        return McpTools.valid(name, args);
+    }
+
+    @Override
+    public void onToolStart() {
+        session.cancelled = false;
+    }
+
+    @Override
+    public McpServer.ToolResult callTool(String name, JsonNode args) throws Exception {
+        return session.execute(name, args);
+    }
+
+    @Override
+    public Collection<ObjectNode> resources() {
+        return McpTools.RESOURCES;
+    }
+
+    @Override
+    public McpServer.ResourceContent readResource(String uri) throws Exception {
+        return switch (uri) {
+            case "joint-test://ui-ids" -> new McpServer.ResourceContent(uri, "text/markdown", McpTools.uiIdsGuide());
+            case "joint-test://session" -> new McpServer.ResourceContent(uri, "application/json",
+                    McpServer.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(session.sessionResourceSnapshot()));
+            default -> null;
+        };
+    }
+
+    @Override
+    public Collection<ObjectNode> prompts() {
+        return McpTools.PROMPTS;
+    }
+
+    @Override
+    public McpServer.PromptResult getPrompt(String name, JsonNode args) {
+        return switch (name) {
+            case "smoke-two-clients" -> new McpServer.PromptResult(
+                    "Fast two-client smoke check using batch, UTF-8 chat, language toggle and server restart.",
+                    """
+                    Run an isolated Joint desktop smoke test using joint-test MCP:
+                    1. Call start().
+                    2. Use batch() twice to register two clients (alice and bob) and open #general.
+                    3. Exchange UTF-8 messages using Enter and the send button; verify exact delivery via wait_for(state="item").
+                    4. Switch alice's language to Russian via settingsSheet and select(id="language", value="ru"), verify status="в сети", close with Escape.
+                    5. Call restart_test_server(), verify both clients reconnect with intact history, check diagnostics(includeLogs=true), and call stop().
+                    """);
+            case "check-narrow-layout" -> {
+                String lang = args.path("language").asText("en");
+                yield new McpServer.PromptResult(
+                        "Verify responsive 420x520 narrow layout and control bounds.",
+                        "Verify Joint Desktop narrow layout in language='" + lang + "': "
+                                + "start(), open_client(language='" + lang + "', width=420, height=520), "
+                                + "inspect(includeBounds=true) on ServerView, LoginView and MainView (both chat list and open chat), "
+                                + "verify every visible primary button has bounds.inViewport=true, capture snapshot() to inspect visually, and call stop().");
             }
-        }
+            case "check-roles-and-boards" -> new McpServer.PromptResult(
+                    "Verify PeopleSheet role changes and Kanban board synchronization.",
+                    """
+                    Verify roles and Kanban boards in an isolated Joint session:
+                    1. Call start() and open an owner JavaFX client via batch(); register a second member via server_action(action="register").
+                    2. Open peopleSheet on the owner client, inspect(id="peopleSheet"), change the member's role via select(id="roleOf-<user>", value="guest"), and verify the member is refused on send_message.
+                    3. Restore member role, create a group and board via server_action(action="create_board"), add columns and cards, move a card, and verify board summaries in client_state().
+                    4. Call stop().
+                    """);
+            default -> null;
+        };
+    }
+
+    @Override
+    public void onCancelRequested() {
+        session.cancelled = true;
+    }
+
+    @Override
+    public boolean onToolCancelled() {
+        return cleanup();
+    }
+
+    @Override
+    public ObjectNode onToolException(Throwable e) {
+        // Never forward arbitrary exception text: it can contain input data, local paths or server logs.
+        String kind = e.getClass().getSimpleName();
+        return cleanup()
+                ? error("session_failed", "Unexpected " + kind + " terminated the test session cleanly.")
+                : error("cleanup_failed", "Unexpected " + kind + " and test session cleanup failed.");
+    }
+
+    @Override
+    public void shutdown() {
         cleanup();
-        synchronized (this) {
-            active = null;
-        }
-    }
-
-    private void reply(JsonNode id, Object result) throws Exception {
-        output.println(JSON.writeValueAsString(Map.of("jsonrpc", "2.0", "id", id, "result", result)));
-    }
-
-    private void failure(JsonNode id, int code, String message) throws Exception {
-        output.println(JSON.writeValueAsString(Map.of("jsonrpc", "2.0", "id", id,
-                "error", Map.of("code", code, "message", message))));
     }
 
     private boolean cleanup() {
@@ -133,20 +165,6 @@ public final class JointMcp {
         } catch (Exception e) {
             System.err.println("Test session cleanup failed");
             return false;
-        }
-    }
-
-    private void shutdown() {
-        Thread current;
-        synchronized (this) {
-            session.cancelled = true;
-            current = worker;
-        }
-        try {
-            if (current != null) current.join();
-            cleanup();
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
         }
     }
 }

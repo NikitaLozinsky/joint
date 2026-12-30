@@ -25,12 +25,12 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.milk13.joint.client.core.ApiException;
-import org.milk13.joint.client.core.JointApi;
+import org.milk13.joint.client.core.ProbeResult.Decision;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.ServerDiscovery;
 import org.milk13.joint.client.jvm.ClientStore.SavedServer;
+import org.milk13.joint.client.jvm.ServerTrustCheck;
 import org.milk13.joint.protocol.ProtocolConstants;
-import org.milk13.joint.protocol.api.ServerInfo;
 
 /**
  * First screen: pick a server found in the local network (mDNS) or used before, or type its
@@ -48,13 +48,14 @@ final class ServerView extends StackPane {
     private final Ui ui;
     private final Consumer<ServerAddress> onChosen;
     private final ListView<Entry> servers = new ListView<>();
-    private final Label placeholder = new Label();
+    private final StateView placeholder;
     private final TextArea details = new TextArea();
     private final Button connectSelected = new Button();
     private final Button searchAgain = new Button();
     private final TextField address = new TextField();
     private final Button connectManual = new Button();
     private final Label error = new Label();
+    private final StackPane trustOverlay = new StackPane();
     private boolean busy;
     private final Button thorough = new Button();
     private final Button why = new Button();
@@ -73,6 +74,7 @@ final class ServerView extends StackPane {
         this.ui = ui;
         this.onChosen = onChosen;
         this.recents = ui.store.servers();
+        this.placeholder = new StateView(ui, "serversPlaceholder", null);
 
         var title = Ui.screenTitle(ui.t("server.title"));
         Label subtitle = new Label(ui.t("server.subtitle"));
@@ -85,11 +87,9 @@ final class ServerView extends StackPane {
 
         servers.setId("servers");
         servers.getStyleClass().add("rows");
-        placeholder.getStyleClass().add("muted");
-        placeholder.setWrapText(true);
         servers.setPlaceholder(placeholder);
         servers.setPrefHeight(160);
-        servers.setMinHeight(90);
+        servers.setMinHeight(110);
         servers.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(Entry entry, boolean empty) {
@@ -173,8 +173,9 @@ final class ServerView extends StackPane {
         connectManual.setOnAction(event -> chooseManual());
 
         error.setId("serverError");
-        error.getStyleClass().add("error-text");
         error.setWrapText(true);
+        error.setMaxWidth(Double.MAX_VALUE);
+        StateView.showInline(error, null, null);
 
         Button savedAccounts = new Button(ui.t("server.savedAccounts"));
         savedAccounts.setId("savedAccounts");
@@ -202,6 +203,23 @@ final class ServerView extends StackPane {
         BorderPane.setMargin(bottom, new javafx.geometry.Insets(12, 0, 0, 0));
         form.prefHeightProperty().bind(javafx.beans.binding.Bindings.max(300, heightProperty().subtract(160)));
         StartScreen.arrange(this, ui, onLanguageChanged, form);
+        trustOverlay.setId("trustOverlay");
+        trustOverlay.getStyleClass().add("shade");
+        trustOverlay.setVisible(false);
+        trustOverlay.setManaged(false);
+        trustOverlay.setPadding(new javafx.geometry.Insets(16));
+        trustOverlay.setOnMouseClicked(event -> {
+            if (event.getTarget() == trustOverlay) {
+                closeTrustOverlay();
+            }
+        });
+        addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE && trustOverlay.isVisible()) {
+                closeTrustOverlay();
+                event.consume();
+            }
+        });
+        getChildren().add(trustOverlay);
         showServers(List.of());
         updateButtons();
         servers.getSelectionModel().selectedItemProperty().addListener((observable, before, now) -> updateButtons());
@@ -218,7 +236,7 @@ final class ServerView extends StackPane {
         searchFailure = null;
         showServers(found);
         searchAgain.setDisable(true);
-        placeholder.setText(ui.t("server.searching"));
+        placeholder.show(StateView.Kind.LOADING, ui.t("server.searching"));
         details.setVisible(false);
         details.setManaged(false);
         rescue.setVisible(false);
@@ -238,12 +256,13 @@ final class ServerView extends StackPane {
                     if (request != generation) return;
                     searchAgain.setDisable(false);
                     received(result);
-                    if (found.isEmpty()) placeholder.setText(ui.t("server.noneFound"));
+                    if (found.isEmpty()) placeholder.show(StateView.Kind.EMPTY, ui.t("server.noneFound"));
                 }, failure -> {
                     if (request != generation) return;
                     searchAgain.setDisable(false);
                     searchFailure = Background.describe(failure);
-                    placeholder.setText(ui.t("server.searchFailed", searchFailure));
+                    StateView.Kind kind = failure instanceof IOException ? StateView.Kind.OFFLINE : StateView.Kind.ERROR;
+                    placeholder.show(kind, ui.t("server.searchFailed", searchFailure));
                     explain();
                 });
     }
@@ -268,6 +287,7 @@ final class ServerView extends StackPane {
     void closed() {
         generation++;
         retryDelay.stop();
+        placeholder.stop();
         if (searchTask != null) searchTask.cancel(true);
     }
 
@@ -293,60 +313,99 @@ final class ServerView extends StackPane {
     private void chooseSelected() {
         Entry selected = servers.getSelectionModel().getSelectedItem();
         if (selected != null) {
-            check(selected.server());
+            checkSelected(selected.server());
         }
     }
 
     private void chooseManual() {
+        String raw = address.getText().strip();
         try {
-            check(ServerAddress.parse(address.getText()));
+            ServerAddress parsed = ServerAddress.parse(raw);
+            checkManual(raw, parsed);
         } catch (IllegalArgumentException e) {
-            error.setText(ui.t("server.badAddress", address.getText().strip()));
+            showError(StateView.Kind.ERROR, ui.t("server.badAddress", raw));
         }
     }
 
-    /** Asks the address whether it is a Joint server this client can talk to; continues if so. */
-    private void check(ServerAddress server) {
+    private void checkSelected(ServerAddress server) {
+        runProbe(server.authority(), () -> ServerTrustCheck.evaluate(ui.store, server));
+    }
+
+    private void checkManual(String rawInput, ServerAddress parsed) {
+        runProbe(parsed.authority(), () -> ServerTrustCheck.evaluate(ui.store, rawInput));
+    }
+
+    /** Probes the server anonymously per C6 and shows a confirmation sheet whenever trust is not yet pinned. */
+    private void runProbe(String authority, java.util.concurrent.Callable<ServerTrustCheck.Evaluation> probeTask) {
         if (busy) {
             return;
         }
         busy = true;
         updateButtons();
-        error.getStyleClass().remove("error-text");
-        error.setText(ui.t("server.checking", server.authority()));
-        ui.background.run(() -> new JointApi(ui.transport, server, null).serverInfo(),
-                info -> {
+        StateView.showInline(error, StateView.Kind.LOADING, ui.t("server.checking", authority));
+        ui.background.run(probeTask::call,
+                eval -> {
                     busy = false;
                     updateButtons();
-                    if (info.protocolVersion() != ProtocolConstants.PROTOCOL_VERSION) {
-                        showError(ui.t("server.version", server.authority(), info.protocolVersion(),
-                                ProtocolConstants.PROTOCOL_VERSION));
+                    if (eval.decision() == Decision.UNREACHABLE) {
+                        String failure = eval.probe().failure();
+                        if (ApiException.class.getSimpleName().equals(failure)) {
+                            showError(StateView.Kind.ERROR, ui.t("server.notJoint", authority));
+                        } else {
+                            showError(StateView.Kind.OFFLINE, ui.t("server.unreachable", authority,
+                                    failure == null ? "" : failure));
+                        }
+                        return;
+                    }
+                    if (eval.protocolMismatch()) {
+                        showError(StateView.Kind.ERROR, ui.t("server.version", authority,
+                                eval.probe().info().protocolVersion(), ProtocolConstants.PROTOCOL_VERSION));
+                        return;
+                    }
+                    StateView.showInline(error, null, null);
+                    if (!eval.requiresPrompt()) {
+                        onChosen.accept(eval.resolved());
                     } else {
-                        onChosen.accept(server.withName(nameOf(info, server)));
+                        showTrustSheet(eval);
                     }
                 },
                 failure -> {
                     busy = false;
                     updateButtons();
                     if (failure instanceof ApiException) {
-                        showError(ui.t("server.notJoint", server.authority()));
+                        showError(StateView.Kind.ERROR, ui.t("server.notJoint", authority));
                     } else if (failure instanceof IOException) {
-                        showError(ui.t("server.unreachable", server.authority(), Background.describe(failure)));
+                        showError(StateView.Kind.OFFLINE, ui.t("server.unreachable", authority, Background.describe(failure)));
                     } else {
-                        showError(Background.describe(failure));
+                        showError(StateView.Kind.ERROR, Background.describe(failure));
                     }
                 });
     }
 
-    private static String nameOf(ServerInfo info, ServerAddress server) {
-        return info.name() == null || info.name().isBlank() ? server.name() : info.name();
+    void showTrustSheet(ServerTrustCheck.Evaluation eval) {
+        TrustSheet sheet = new TrustSheet(ui, eval, () -> {
+            try {
+                ServerAddress accepted = ServerTrustCheck.accept(ui.store, eval);
+                closeTrustOverlay();
+                onChosen.accept(accepted);
+            } catch (RuntimeException e) {
+                closeTrustOverlay();
+                showError(StateView.Kind.ERROR, Background.describe(e));
+            }
+        }, this::closeTrustOverlay);
+        trustOverlay.getChildren().setAll(sheet);
+        trustOverlay.setVisible(true);
+        trustOverlay.setManaged(true);
     }
 
-    private void showError(String text) {
-        if (!error.getStyleClass().contains("error-text")) {
-            error.getStyleClass().add("error-text");
-        }
-        error.setText(text);
+    private void closeTrustOverlay() {
+        trustOverlay.getChildren().clear();
+        trustOverlay.setVisible(false);
+        trustOverlay.setManaged(false);
+    }
+
+    private void showError(StateView.Kind kind, String text) {
+        StateView.showInline(error, kind, text);
     }
 
     private void updateButtons() {

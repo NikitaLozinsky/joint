@@ -87,6 +87,7 @@ tasks.register<Test>("guiTest") {
 // Start Java directly afterwards: Gradle must never share the MCP protocol stream.
 tasks.register("prepareMcp") {
     group = "verification"
+    description = "Prepares client-desktop/build/joint-mcp.args for the isolated JavaFX/API test MCP server (joint-test)."
     val runtime = sourceSets.test.get().runtimeClasspath
     val jar = serverJar
     val argsFile = layout.buildDirectory.file("joint-mcp.args")
@@ -98,4 +99,26 @@ tasks.register("prepareMcp") {
             "org.milk13.joint.client.desktop.JointMcp")
         argsFile.get().asFile.writeText(args.joinToString("\n") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" })
     }
+}
+
+// Lightweight direct-usage MCP server (joint-client): connects to a real Joint server without JavaFX.
+tasks.register("prepareClientMcp") {
+    group = "verification"
+    description = "Prepares client-desktop/build/joint-client-mcp.args for the direct-usage Joint MCP server (joint-client)."
+    val runtime = sourceSets.test.get().runtimeClasspath
+    val argsFile = layout.buildDirectory.file("joint-client-mcp.args")
+    inputs.files(runtime)
+    outputs.file(argsFile)
+    outputs.upToDateWhen { false }
+    doLast {
+        val args = listOf("-Xmx128m", "-Djava.awt.headless=true", "-cp", runtime.asPath,
+            "org.milk13.joint.client.desktop.mcp.JointClientMcp")
+        argsFile.get().asFile.writeText(args.joinToString("\n") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" })
+    }
+}
+
+tasks.register("prepareAllMcp") {
+    group = "verification"
+    description = "Prepares both joint-test and joint-client MCP launcher argument files."
+    dependsOn("prepareMcp", "prepareClientMcp")
 }

@@ -18,26 +18,28 @@ import java.util.concurrent.TimeoutException;
 import org.milk13.joint.client.core.ApiException;
 import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.Disconnect;
-import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.Messenger.Conversation;
 import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
 import org.milk13.joint.client.core.Messenger.State;
+import org.milk13.joint.client.core.ProbeResult.Decision;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.ServerDiscovery;
-import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ClientStore.Profile;
 import org.milk13.joint.client.jvm.ClientStore.SavedServer;
+import org.milk13.joint.client.jvm.ClientStore;
 import org.milk13.joint.client.jvm.ClientTransports;
+import org.milk13.joint.client.jvm.ServerFollower;
+import org.milk13.joint.client.jvm.ServerTrustCheck;
 import org.milk13.joint.client.okhttp.OkHttpTransport;
 import org.milk13.joint.client.texts.Messages;
 import org.milk13.joint.protocol.ChatKinds;
+import org.milk13.joint.protocol.Fingerprints;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.protocol.api.ChatSummary;
-import org.milk13.joint.protocol.api.ServerInfo;
 import org.milk13.joint.protocol.api.UserSummary;
 
 /**
@@ -88,7 +90,7 @@ final class PlainClient {
     /** The user has asked for a new chat and is waiting for it. */
     private boolean creating;
     /** The list printed by the last {@code /chats}, for {@code /open NUMBER}. */
-    private List<ChatSummary> numbered = List.of();
+    private List<Long> numbered = List.of();
     /** Whether "disconnected" has been printed for the current outage (the retries stay quiet). */
     private boolean outageAnnounced;
     /** The role the user has been told about; a different one later is announced. */
@@ -128,7 +130,7 @@ final class PlainClient {
                 if (outcome == Outcome.QUIT) {
                     return;
                 }
-                server = session.server();
+                server = messenger.server();
                 session = null;
                 if (outcome == Outcome.SWITCH && switchTo != null) {
                     Profile next = switchTo;
@@ -206,6 +208,7 @@ final class PlainClient {
             }
             choice = choice.strip();
             ServerAddress chosen = null;
+            String rawManual = null;
             if (choice.equalsIgnoreCase("s")) {
                 continue;
             }
@@ -215,7 +218,8 @@ final class PlainClient {
                     return null;
                 }
                 try {
-                    chosen = ServerAddress.parse(address);
+                    rawManual = address.strip();
+                    chosen = ServerAddress.parse(rawManual);
                 } catch (IllegalArgumentException e) {
                     terminal.println("! " + m.get("server.badAddress", address.strip()));
                     continue;
@@ -234,7 +238,7 @@ final class PlainClient {
                 terminal.println("! " + m.get("tui.unknownChoice", choice));
                 continue;
             }
-            ServerAddress checked = check(chosen);
+            ServerAddress checked = rawManual != null ? check(rawManual, chosen) : check(chosen);
             if (checked != null) {
                 return checked;
             }
@@ -242,24 +246,87 @@ final class PlainClient {
     }
 
     /**
-     * Asks the address whether it is a Joint server this client can talk to. Returns the address
-     * with the server's own name, or {@code null} after printing what is wrong.
+     * Probes the address per C6 and runs the interactive trust confirmation when needed.
+     * Returns the confirmed address with the server's own name, or {@code null} when blocked,
+     * unreachable, or cancelled.
      */
-    private ServerAddress check(ServerAddress server) throws InterruptedException {
-        try {
-            ServerInfo info = new JointApi(transport, server, null).serverInfo();
-            if (info.protocolVersion() != ProtocolConstants.PROTOCOL_VERSION) {
-                terminal.println("! " + m.get("server.version", server.authority(), info.protocolVersion(),
-                        ProtocolConstants.PROTOCOL_VERSION));
-                return null;
+    private ServerAddress check(ServerAddress server) throws IOException, InterruptedException {
+        return confirmTrust(ServerTrustCheck.evaluate(store, server), server.authority());
+    }
+
+    private ServerAddress check(String rawInput, ServerAddress parsed) throws IOException, InterruptedException {
+        return confirmTrust(ServerTrustCheck.evaluate(store, rawInput), parsed.authority());
+    }
+
+    private ServerAddress confirmTrust(ServerTrustCheck.Evaluation eval, String authority) throws IOException {
+        if (eval.decision() == Decision.UNREACHABLE) {
+            String failure = eval.probe().failure();
+            if (ApiException.class.getSimpleName().equals(failure)) {
+                terminal.println("! " + m.get("server.notJoint", authority));
+            } else {
+                terminal.println("! " + m.get("server.unreachable", authority, failure == null ? "" : failure));
             }
-            return server.withName(info.name());
-        } catch (ApiException e) {
-            terminal.println("! " + m.get("server.notJoint", server.authority()));
-        } catch (IOException e) {
-            terminal.println("! " + m.get("server.unreachable", server.authority(), describe(e)));
+            return null;
         }
-        return null;
+        if (eval.protocolMismatch()) {
+            terminal.println("! " + m.get("server.version", authority, eval.probe().info().protocolVersion(),
+                    ProtocolConstants.PROTOCOL_VERSION));
+            return null;
+        }
+        if (eval.blocked()) {
+            terminal.println("! " + m.get("trust.downgrade.title"));
+            terminal.println("! " + m.get("trust.downgrade.body", eval.resolved().authority()));
+            return null;
+        }
+        if (!eval.requiresPrompt()) {
+            return eval.resolved();
+        }
+        Decision decision = eval.decision();
+        String target = eval.resolved().authority();
+        String titleKey = switch (decision) {
+            case CONFIRM_CERTIFICATE, TRUSTED -> "trust.confirm.title";
+            case TLS_AVAILABLE -> "trust.tlsAvailable.title";
+            case CERTIFICATE_CHANGED -> "trust.changed.title";
+            case CONFIRM_HTTP -> "trust.http.title";
+            case DOWNGRADE -> "trust.downgrade.title";
+            case UNREACHABLE -> "trust.confirm.title";
+        };
+        String bodyKey = switch (decision) {
+            case CONFIRM_CERTIFICATE, TRUSTED -> "trust.confirm.body";
+            case TLS_AVAILABLE -> "trust.tlsAvailable.body";
+            case CERTIFICATE_CHANGED -> "trust.changed.body";
+            case CONFIRM_HTTP -> "trust.http.body";
+            case DOWNGRADE -> "trust.downgrade.body";
+            case UNREACHABLE -> "trust.confirm.body";
+        };
+        terminal.println(m.get(titleKey));
+        terminal.println(m.get(bodyKey, target));
+        if (decision == Decision.CERTIFICATE_CHANGED && eval.savedFingerprint() != null) {
+            terminal.println("  " + m.get("trust.fingerprint.previous") + ": " + Fingerprints.display(eval.savedFingerprint()));
+        }
+        if (eval.probe().certSha256() != null) {
+            terminal.println("  " + m.get("trust.fingerprint.current") + ": " + Fingerprints.display(eval.probe().certSha256()));
+        }
+        if (eval.expired()) {
+            terminal.println("! " + m.get("trust.expired", eval.expiredDateUtc()));
+        }
+        boolean requireTrustWord = decision == Decision.CERTIFICATE_CHANGED;
+        String prompt = m.get(requireTrustWord ? "trust.prompt.changed" : "trust.prompt.yesNo");
+        String answer = terminal.readLine(prompt + " ");
+        if (answer == null) {
+            terminal.println(m.get("trust.cancelled"));
+            return null;
+        }
+        String normalized = answer.strip().toLowerCase(java.util.Locale.ROOT);
+        boolean accepted = requireTrustWord
+                ? normalized.equals("trust") || normalized.equals(m.get("trust.answer.trust").toLowerCase(java.util.Locale.ROOT))
+                : normalized.equals("yes") || normalized.equals("y")
+                        || normalized.equals(m.get("trust.answer.yes").toLowerCase(java.util.Locale.ROOT));
+        if (!accepted) {
+            terminal.println(m.get("trust.cancelled"));
+            return null;
+        }
+        return ServerTrustCheck.accept(store, eval);
     }
 
     /** Registers or logs in and saves the session; returns {@code null} at end of input. */
@@ -299,7 +366,7 @@ final class PlainClient {
 
     private Outcome chat(Session session) throws IOException, InterruptedException {
         Profile profile = session.profile();
-        Messenger current = new Messenger(transport, session.server(), profile.username(), profile.token(), new Events());
+        Messenger current = ServerFollower.messenger(store, transport, profile, new Events());
         synchronized (lock) {
             messenger = current;
             currentChat = null;
@@ -313,6 +380,9 @@ final class PlainClient {
             knownRole = null;
         }
         terminal.println(m.get("tui.connecting", session.server()));
+        if (!session.server().secure()) {
+            terminal.println("! " + m.get("trust.badge.http"));
+        }
         current.start();
         boolean loggedOut = false;
         try {
@@ -394,7 +464,9 @@ final class PlainClient {
         synchronized (lock) {
             chat = currentChat;
         }
-        if (current.state() != State.ONLINE || chat == null) {
+        if (chat == null) {
+            terminal.println(m.get("tui.chatsHint"));
+        } else if (current.state() != State.ONLINE) {
             terminal.println("! " + m.get("tui.notConnected"));
         } else if (!Roles.canWriteTo(current.role(), current.chat(chat).map(ChatSummary::kind).orElse(null))) {
             // The server would refuse it as well; this only saves the round trip.
@@ -440,6 +512,13 @@ final class PlainClient {
                     openWhenReady(current, current.createGroup(words.get(0), words.subList(1, words.size())));
                 }
             }
+            case "/rename", "/remove", "/owner", "/leave" -> {
+                Long id;
+                synchronized (lock) { id = currentChat; }
+                var chat = id == null ? null : current.chat(id).orElse(null);
+                String result = waitFor(GroupCommands.run(current, chat, name, Words.split(argument), m));
+                if (result != null) terminal.println(result);
+            }
             case "/add" -> addMember(current, argument);
             case "/users", "/u" -> {
                 if (mayStartChats(current)) {
@@ -447,8 +526,15 @@ final class PlainClient {
                 }
             }
             case "/role" -> changeRole(current, argument);
-            case "/whoami" -> terminal.println(m.get("tui.whoami", current.username(), current.server(),
-                    roleName(current.role())));
+            case "/whoami" -> {
+                terminal.println(m.get("tui.whoami", current.username(), current.server(),
+                        roleName(current.role())));
+                String fp = current.server().secure()
+                        ? ServerTrustCheck.savedFingerprint(store, current.server())
+                        : null;
+                terminal.println(m.get("trust.settings.title") + ": "
+                        + (fp != null ? Fingerprints.display(fp) : m.get("trust.settings.none")));
+            }
             case "/older" -> older(current);
             case "/reconnect" -> current.reconnectNow();
             case "/lang" -> language(argument);
@@ -459,7 +545,7 @@ final class PlainClient {
     private void printChats(Messenger current) {
         List<ChatSummary> chats = current.chats();
         synchronized (lock) {
-            numbered = chats;
+            numbered = chats.stream().map(ChatSummary::id).toList();
             if (chats.isEmpty()) {
                 terminal.println(m.get("tui.noChats"));
                 return;
@@ -494,9 +580,11 @@ final class PlainClient {
             ChatSummary target = null;
             try {
                 int number = Integer.parseInt(argument);
-                List<ChatSummary> list = numbered.isEmpty() ? current.chats() : numbered;
-                if (number >= 1 && number <= list.size()) {
-                    target = list.get(number - 1);
+                List<ChatSummary> chats = current.chats();
+                if (number >= 1 && numbered.isEmpty() && number <= chats.size()) {
+                    target = chats.get(number - 1);
+                } else if (number >= 1 && number <= numbered.size()) {
+                    target = current.chat(numbered.get(number - 1)).orElse(null);
                 }
             } catch (NumberFormatException e) {
                 String wanted = argument.startsWith("#") || argument.startsWith("@") ? argument.substring(1) : argument;
@@ -751,7 +839,12 @@ final class PlainClient {
             synchronized (lock) {
                 Messenger current = messenger;
                 List<ChatSummary> chats = current.chats();
-                if (currentChat == null) {
+                if (currentChat != null && current.chat(currentChat).isEmpty()) {
+                    currentChat = null;
+                    terminal.println(m.get("group.removed"));
+                }
+                announced.keySet().retainAll(chats.stream().map(ChatSummary::id).collect(java.util.stream.Collectors.toSet()));
+                if (!firstListSeen && currentChat == null) {
                     // First chat list of this session: start in the chat everyone is in.
                     for (ChatSummary chat : chats) {
                         if (ChatKinds.GENERAL.equals(chat.kind())) {

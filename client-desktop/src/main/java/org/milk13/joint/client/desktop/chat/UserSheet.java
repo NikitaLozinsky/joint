@@ -1,10 +1,12 @@
 package org.milk13.joint.client.desktop.chat;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -18,6 +20,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import org.milk13.joint.client.core.Messenger;
+import org.milk13.joint.client.desktop.StateView;
 import org.milk13.joint.client.desktop.Ui;
 import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -40,12 +44,13 @@ public final class UserSheet extends VBox {
     private final TextField groupTitle = new TextField();
     private final TextField search = new TextField();
     private final ListView<String> users = new ListView<>();
-    private final Label placeholder = new Label();
+    private final StateView placeholder;
     private final Label error = new Label();
     private final Button create = new Button();
     private final Set<String> chosen = new LinkedHashSet<>();
     private List<String> all = List.of();
     private boolean loaded;
+    private Throwable loadFailure;
 
     public static UserSheet newChat(MainView main) {
         return new UserSheet(main, Purpose.NEW_CHAT, null);
@@ -64,6 +69,7 @@ public final class UserSheet extends VBox {
         this.ui = main.ui();
         this.purpose = purpose;
         this.chat = chat;
+        this.placeholder = new StateView(ui, "usersPlaceholder", "retryUsers");
         setId("userSheet");
         getStyleClass().add("overlay-sheet");
         setSpacing(12);
@@ -78,7 +84,7 @@ public final class UserSheet extends VBox {
         if (purpose == Purpose.NEW_GROUP) {
             Label name = Ui.caption(ui.t("group.name"));
             groupTitle.setId("groupTitle");
-            groupTitle.textProperty().addListener((observable, before, now) -> error.setText(""));
+            groupTitle.textProperty().addListener((observable, before, now) -> StateView.showInline(error, null, null));
             Label members = Ui.caption(ui.t("group.members"));
             getChildren().addAll(new VBox(5, name, groupTitle), members);
         } else {
@@ -96,9 +102,7 @@ public final class UserSheet extends VBox {
         users.setId("userList");
         users.getStyleClass().add("rows");
         users.setPrefHeight(260);
-        placeholder.getStyleClass().add("muted");
-        placeholder.setWrapText(true);
-        placeholder.setText(ui.t("users.loading"));
+        placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
         users.setPlaceholder(placeholder);
         users.setCellFactory(list -> new UserCell());
         users.setOnMouseClicked(event -> choose(users.getSelectionModel().getSelectedItem()));
@@ -110,8 +114,9 @@ public final class UserSheet extends VBox {
         VBox.setVgrow(users, Priority.ALWAYS);
 
         error.setId("sheetError");
-        error.getStyleClass().add("error-text");
         error.setWrapText(true);
+        error.setMaxWidth(Double.MAX_VALUE);
+        StateView.showInline(error, null, null);
 
         Button cancel = new Button(ui.t("action.cancel"));
         cancel.setId("cancelSheet");
@@ -128,24 +133,34 @@ public final class UserSheet extends VBox {
         }
         getChildren().addAll(search, users, error, buttons);
 
+        reload();
+        Platform.runLater(() -> (purpose == Purpose.NEW_GROUP ? groupTitle : search).requestFocus());
+    }
+
+    private void reload() {
+        loaded = false;
+        loadFailure = null;
+        placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
         main.messenger().users("").whenComplete((list, failure) -> Platform.runLater(() -> {
             loaded = true;
             if (failure != null) {
-                error.setText(ui.messages().error(failure));
-                placeholder.setText("");
-                return;
-            }
-            List<String> names = new ArrayList<>();
-            for (UserSummary user : list) {
-                boolean member = chat != null && chat.members().stream().anyMatch(user.username()::equalsIgnoreCase);
-                if (!member) {
-                    names.add(user.username());
+                Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                all = List.of();
+                loadFailure = cause;
+            } else {
+                List<String> names = new ArrayList<>();
+                for (UserSummary user : list) {
+                    boolean member = chat != null && chat.members().stream().anyMatch(user.username()::equalsIgnoreCase);
+                    if (!member) {
+                        names.add(user.username());
+                    }
                 }
+                all = names;
+                loadFailure = null;
             }
-            all = names;
             showUsers();
         }));
-        Platform.runLater(() -> (purpose == Purpose.NEW_GROUP ? groupTitle : search).requestFocus());
     }
 
     private void showUsers() {
@@ -157,8 +172,16 @@ public final class UserSheet extends VBox {
             }
         }
         users.getItems().setAll(shown);
-        if (loaded) {
-            placeholder.setText(ui.t(!all.isEmpty() ? "users.noMatch"
+        if (!loaded) {
+            placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
+        } else if (loadFailure != null) {
+            boolean offline = loadFailure instanceof IOException || main.messenger().state() == Messenger.State.OFFLINE;
+            placeholder.show(offline ? StateView.Kind.OFFLINE : StateView.Kind.ERROR,
+                    ui.t(offline ? "state.title.offline" : "state.title.error"),
+                    offline ? ui.t("users.offline") : ui.messages().error(loadFailure),
+                    ui.t("state.action.retry"), this::reload);
+        } else {
+            placeholder.show(StateView.Kind.EMPTY, ui.t(!all.isEmpty() ? "users.noMatch"
                     : purpose == Purpose.ADD_MEMBER ? "members.add.none" : "users.none"));
         }
     }
@@ -183,7 +206,8 @@ public final class UserSheet extends VBox {
     private void createGroup() {
         String title = groupTitle.getText().strip();
         if (title.isEmpty() || title.length() > ProtocolConstants.MAX_GROUP_TITLE_LENGTH) {
-            error.setText(ui.t("group.nameRequired", ProtocolConstants.MAX_GROUP_TITLE_LENGTH));
+            StateView.showInline(error, StateView.Kind.ERROR,
+                    ui.t("group.nameRequired", ProtocolConstants.MAX_GROUP_TITLE_LENGTH));
             return;
         }
         finish(main.messenger().createGroup(title, List.copyOf(chosen)), true);
@@ -195,7 +219,10 @@ public final class UserSheet extends VBox {
         request.whenComplete((result, failure) -> Platform.runLater(() -> {
             setDisable(false);
             if (failure != null) {
-                error.setText(ui.messages().error(failure));
+                Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                StateView.showInline(error, cause instanceof IOException ? StateView.Kind.OFFLINE : StateView.Kind.ERROR,
+                        ui.messages().error(cause));
                 return;
             }
             main.closeSheet();

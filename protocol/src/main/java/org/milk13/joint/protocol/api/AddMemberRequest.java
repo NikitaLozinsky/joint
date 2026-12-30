@@ -2,6 +2,6 @@ package org.milk13.joint.protocol.api;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-/** Request body of {@code POST /api/chats/{id}/members}. */
+/** Username for adding a member or transferring group ownership. */
 public record AddMemberRequest(@JsonProperty("username") String username) {
 }

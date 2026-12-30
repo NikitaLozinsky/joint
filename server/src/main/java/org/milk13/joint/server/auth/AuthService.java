@@ -6,12 +6,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.milk13.joint.protocol.ErrorCodes;
+import org.milk13.joint.protocol.ProtocolConstants.RegistrationModes;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.AuthRequest;
 import org.milk13.joint.protocol.api.AuthResponse;
+import org.milk13.joint.server.admin.AuditRepository;
+import org.milk13.joint.server.admin.InviteRepository;
+import org.milk13.joint.server.admin.ServerSettingsService;
 import org.milk13.joint.server.auth.UserRepository.StoredUser;
 import org.milk13.joint.server.chat.ChatRepository;
-import org.milk13.joint.server.config.JointProperties;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,26 +35,25 @@ public class AuthService {
     private final UserRepository users;
     private final ChatRepository chats;
     private final TokenService tokens;
+    private final ServerSettingsService settings;
+    private final InviteRepository invites;
+    private final AuditRepository audit;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate transaction;
-    /** {@link Roles#MEMBER} or {@link Roles#GUEST}: what a new user is, once the server has its owner. */
-    private final String defaultRole;
     /** Hash of a random password, compared against when the username does not exist (see login). */
     private final String unknownUserHash;
 
     public AuthService(UserRepository users, ChatRepository chats, TokenService tokens,
-                       PasswordEncoder passwordEncoder, TransactionTemplate transaction,
-                       JointProperties properties) {
+                       ServerSettingsService settings, InviteRepository invites, AuditRepository audit,
+                       PasswordEncoder passwordEncoder, TransactionTemplate transaction) {
         this.users = users;
         this.chats = chats;
         this.tokens = tokens;
+        this.settings = settings;
+        this.invites = invites;
+        this.audit = audit;
         this.passwordEncoder = passwordEncoder;
         this.transaction = transaction;
-        this.defaultRole = properties.defaultRole();
-        if (!Roles.MEMBER.equals(defaultRole) && !Roles.GUEST.equals(defaultRole)) {
-            throw new IllegalStateException("Setting joint.default-role must be '" + Roles.MEMBER + "' or '"
-                    + Roles.GUEST + "', but is '" + defaultRole + "'");
-        }
         this.unknownUserHash = passwordEncoder.encode("not-a-real-password");
     }
 
@@ -66,6 +68,14 @@ public class AuthService {
         if (passwordBytes(request.password()) > MAX_PASSWORD_BYTES) {
             throw badRequest("Password must be at most " + MAX_PASSWORD_BYTES + " bytes long");
         }
+        String preMode = settings.registration();
+        if (RegistrationModes.CLOSED.equals(preMode)) {
+            throw registrationClosed("Registration is closed on this server");
+        }
+        boolean hasInvite = request.invite() != null && !request.invite().isBlank();
+        if (RegistrationModes.INVITE.equals(preMode) && !hasInvite) {
+            throw registrationClosed("An invitation code is required to register on this server");
+        }
         if (users.existsByUsername(request.username())) {
             throw usernameTaken();
         }
@@ -73,18 +83,39 @@ public class AuthService {
         // Hashing takes about 0.1 s on purpose; do it before the transaction takes the write lock.
         String passwordHash = passwordEncoder.encode(request.password());
         Instant now = now();
-        // One transaction: the new user exists and is a member of the general chat, or neither.
-        // The name is checked again inside it, because another request may have registered the
-        // same name since the check above (transactions do not overlap, see DatabaseConfig).
+        // One transaction: check registration mode, consume invite, check username, create user
+        // and add to general chat atomically (DB3, DB4, C5, C9.2).
         Long userId = transaction.execute(status -> {
+            String mode = settings.registration();
+            if (RegistrationModes.CLOSED.equals(mode)) {
+                throw registrationClosed("Registration is closed on this server");
+            }
             if (users.existsByUsername(request.username())) {
                 return null;
             }
+            String inviteRole = null;
+            if (hasInvite) {
+                inviteRole = invites.consume(request.invite(), now).orElse(null);
+                if (inviteRole == null) {
+                    if (RegistrationModes.INVITE.equals(mode)) {
+                        throw registrationClosed("Invalid, expired, or already used invitation code");
+                    }
+                    throw badRequest("Invalid, expired, or already used invitation code");
+                }
+            } else if (RegistrationModes.INVITE.equals(mode)) {
+                throw registrationClosed("An invitation code is required to register on this server");
+            }
             // Inside the transaction: of two users who register at the same moment on a new
             // server, exactly one finds it without an owner.
-            String role = users.ownerExists() ? defaultRole : Roles.OWNER;
+            String role = users.ownerExists()
+                    ? (inviteRole != null ? inviteRole : settings.defaultRole())
+                    : Roles.OWNER;
             long id = users.insert(request.username(), passwordHash, role, now);
             chats.addMember(chats.generalChatId(), id, now);
+            if (inviteRole != null) {
+                // Never log the invite code in the audit log (T7).
+                audit.record(now, id, "invite.used", request.username(), "role=" + role);
+            }
             return id;
         });
         if (userId == null) {
@@ -139,5 +170,9 @@ public class AuthService {
 
     private static AuthException usernameTaken() {
         return new AuthException(ErrorCodes.USERNAME_TAKEN, "Username is already taken");
+    }
+
+    private static AuthException registrationClosed(String message) {
+        return new AuthException(ErrorCodes.REGISTRATION_CLOSED, message);
     }
 }

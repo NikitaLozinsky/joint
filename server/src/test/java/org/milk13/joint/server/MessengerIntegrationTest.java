@@ -2,6 +2,7 @@ package org.milk13.joint.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.milk13.joint.server.ChatApiTest.assertCode;
 import static org.milk13.joint.server.ChatApiTest.find;
 
 import java.io.IOException;
@@ -16,13 +17,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.milk13.joint.client.core.ApiException;
+import org.milk13.joint.client.core.AuthClient;
 import org.milk13.joint.client.core.ConnectionProblem;
 import org.milk13.joint.client.core.Disconnect;
+import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
@@ -30,6 +34,7 @@ import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.client.core.transport.WebSocketChannel;
+import org.milk13.joint.client.jvm.ClientTransports;
 import org.milk13.joint.client.jvm.TransportTestSupport;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ErrorCodes;
@@ -83,10 +88,20 @@ class MessengerIntegrationTest extends TransportTestSupport {
     /** The first user of the test server; everyone else here is a plain member. */
     TestUser root;
 
+    private static String ownerToken;
+
+    // One server per class. Repeated logins of the same owner hit the real login limit.
+    @BeforeAll
+    static void registerOwner(@LocalServerPort int port) throws Exception {
+        try (var client = ClientTransports.create()) {
+            ownerToken = TestUser.owner(client, new ServerAddress("test", "localhost", port)).token();
+        }
+    }
+
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         server = new ServerAddress("test", "localhost", port);
-        root = TestUser.owner(transport, server);
+        root = new TestUser(TestUser.OWNER_NAME, ownerToken, new JointApi(transport, server, ownerToken), transport, server);
     }
 
     @AfterEach
@@ -168,6 +183,16 @@ class MessengerIntegrationTest extends TransportTestSupport {
         assertThat(bob.chats().get(0).id()).as("the chat with the newest message is first").isEqualTo(dialog.id());
         assertThat(bob.conversation(dialog.id()).loaded()).isFalse();
 
+        // A second session starts with the same unread message and never opens the dialog.
+        FlakyNetwork network = new FlakyNetwork(newTransport());
+        var login = new AuthClient(network, server).login(bobUser.name(), TestUser.PASSWORD);
+        assertThat(login.token().equals(bobUser.token())).as("distinct sessions").isFalse();
+        Messenger second = new Messenger(network, server, login.username(), login.token(), new Messenger.Listener() { });
+        opened.add(second);
+        second.setAutoReconnect(false);
+        second.start();
+        await("second session sees one unread", () -> second.state() == State.ONLINE && second.unreadTotal() == 1);
+
         // Bob opens it: the history is loaded, the message is read (also on the server).
         bob.openChat(dialog.id());
         await("bob read the message", () -> bob.conversation(dialog.id()).loaded()
@@ -175,16 +200,43 @@ class MessengerIntegrationTest extends TransportTestSupport {
         assertThat(deliveredTexts(bob, dialog.id())).containsExactly("Привет, bob");
         await("read mark stored on the server", () -> find(bobUser.api().chats(), dialog.id()).unreadCount() == 0);
 
+        await("read mark pushed to the other session", () -> second.unreadTotal() == 0
+                && second.chat(dialog.id()).orElseThrow().lastReadMessageId() == line.messageId());
+
+        network.goDown();
+        await("second session disconnected", () -> second.state() == State.OFFLINE);
+
         // While bob is looking at the dialog, new messages are read at once.
         alice.send(dialog.id(), "Ты тут?");
         await("second message shown to bob", () -> deliveredTexts(bob, dialog.id()).size() == 2);
-        await("still nothing unread", () -> find(bobUser.api().chats(), dialog.id()).unreadCount() == 0);
+        long latest = lines(bob, dialog.id()).get(1).messageId();
+        assertThat(latest).isGreaterThan(line.messageId());
+        await("second read mark stored before reconnect", () -> {
+            ChatSummary chat = find(bobUser.api().chats(), dialog.id());
+            return chat.lastReadMessageId() == latest && chat.unreadCount() == 0;
+        });
         assertThat(bob.chat(dialog.id()).orElseThrow().unreadCount()).isZero();
+
+        network.comeBack();
+        second.reconnectNow();
+        await("missed read mark restored", () -> second.state() == State.ONLINE
+                && second.chat(dialog.id()).orElseThrow().lastReadMessageId() == latest);
+        assertThat(second.unreadTotal()).isZero();
+        assertThat(second.conversation(dialog.id()).loaded()).isFalse();
+
+        bobUser.api().markRead(dialog.id(), line.messageId());
+        ChatSummary stored = find(bobUser.api().chats(), dialog.id());
+        assertThat(stored.lastReadMessageId()).isEqualTo(latest);
+        assertThat(stored.unreadCount()).isZero();
 
         // After bob looks away, they count as unread again.
         bob.closeChat();
         alice.send(dialog.id(), "Ладно, позже");
         await("unread after looking away", () -> bob.chat(dialog.id()).orElseThrow().unreadCount() == 1);
+        long third = lines(bob, dialog.id()).get(2).messageId();
+        await("only the new message is unread on the other session", () -> second.unreadTotal() == 1
+                && second.chat(dialog.id()).orElseThrow().lastMessage().messageId() == third);
+        assertThat(second.chat(dialog.id()).orElseThrow().lastReadMessageId()).isEqualTo(latest);
         assertThat(deliveredTexts(bob, dialog.id())).containsExactly("Привет, bob", "Ты тут?", "Ладно, позже");
     }
 
@@ -410,6 +462,63 @@ class MessengerIntegrationTest extends TransportTestSupport {
     }
 
     // --- helpers ---------------------------------------------------------------------------
+
+    @Test
+    void removalRevokesAllSessionsAndBoardAccessUntilReadmitted() throws Exception {
+        var original = register("former-owner");
+        var next = register("next-owner");
+        var first = start(original, transport);
+        var second = start(next, transport);
+        long chat = first.createGroup("Team", List.of(next.name())).get(5, TimeUnit.SECONDS).id();
+        first.openChat(chat);
+        first.send(chat, "before");
+        await("stored", () -> deliveredTexts(first, chat).contains("before"));
+        var board = original.api().createBoard(new CreateBoardRequest(chat, "Group board", "kanban", null));
+        long id = board.boardId();
+        first.boards().openBoard(id).get(5, TimeUnit.SECONDS);
+        var task = new CreateCardRequest(board.columns().getFirst().id(), "Task", "", original.name());
+        original.api().createCard(id, task);
+        assertThat(original.api().assignedCards()).hasSize(1);
+        first.transferOwnership(chat, next.name()).get(5, TimeUnit.SECONDS);
+        await("transfer", () -> second.chat(chat).map(c -> next.name().equals(c.owner())).orElse(false));
+        assertCode(ErrorCodes.FORBIDDEN, () -> original.api().renameGroup(chat, "Forbidden"));
+        assertCode(ErrorCodes.FORBIDDEN, () -> original.api().updateBoard(id, new UpdateBoardRequest("Forbidden")));
+        second.renameGroup(chat, "Renamed").get(5, TimeUnit.SECONDS);
+        await("rename", () -> first.chat(chat).orElseThrow().title().equals("Renamed"));
+
+        var events = new RecordingListener();
+        try (var extra = original.connect(events)) {
+            second.removeMember(chat, original.name()).get(5, TimeUnit.SECONDS);
+            assertThat(events.removed.poll(5, TimeUnit.SECONDS)).isEqualTo(chat);
+            await("evicted", () -> first.chats().stream().noneMatch(c -> c.id() == chat)
+                    && first.conversation(chat).lines().isEmpty() && first.boards().list().isEmpty());
+            await("remaining member", () -> second.chat(chat).orElseThrow().memberCount() == 1);
+            assertThat(first.boards().board(id)).isEmpty();
+            assertThatThrownBy(() -> first.boards().openBoard(id).get(5, TimeUnit.SECONDS))
+                    .hasCauseInstanceOf(ApiException.class);
+            assertCode(ErrorCodes.FORBIDDEN, () -> original.api().messages(chat, null, null, 1));
+            assertCode(ErrorCodes.FORBIDDEN, () -> original.api().markRead(chat, 1));
+            assertCode(ErrorCodes.FORBIDDEN, () -> original.api().boards(chat));
+            assertCode(ErrorCodes.FORBIDDEN, () -> original.api().board(id));
+            assertCode(ErrorCodes.FORBIDDEN, () -> original.api().createCard(id, task));
+            assertThat(original.api().boards(null)).isEmpty();
+            assertThat(original.api().assignedCards()).isEmpty();
+            next.api().updateBoard(id, new UpdateBoardRequest("Private"));
+            second.send(chat, "after");
+            await("new message stored", () -> find(next.api().chats(), chat).lastMessage().text().equals("after"));
+            extra.sendMessage(chat, "refused");
+            assertThat(events.nextError().code()).isEqualTo(ErrorCodes.FORBIDDEN);
+            assertThat(events.messages).isEmpty();
+            assertThat(events.boards).isEmpty();
+            assertThat(events.chats).isEmpty();
+        }
+        second.addMember(chat, original.name()).get(5, TimeUnit.SECONDS);
+        await("readmitted", () -> first.boards().list().size() == 1);
+        assertThat(first.boards().board(id)).isEmpty();
+        first.removeMember(chat, original.name()).get(5, TimeUnit.SECONDS);
+        assertThat(first.chat(chat)).isEmpty();
+        assertThat(first.boards().list()).isEmpty();
+    }
 
     @Test
     void boardsCatchUpAfterNetworkLoss() throws Exception {

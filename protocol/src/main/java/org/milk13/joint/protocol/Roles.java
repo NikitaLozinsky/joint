@@ -63,7 +63,7 @@ public final class Roles {
      * owner and the administrators of the server. A guest may not, even in a group they
      * created before they became a guest.
      *
-     * @param groupOwner whether the user created the group
+     * @param groupOwner whether the user currently owns the group
      */
     public static boolean canManageGroup(String role, boolean groupOwner) {
         return isStaff(role) || (groupOwner && !GUEST.equals(role));

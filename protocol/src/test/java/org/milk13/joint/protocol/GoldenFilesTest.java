@@ -22,8 +22,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.milk13.joint.protocol.api.RenameGroupRequest;
 import org.milk13.joint.protocol.api.AddMemberRequest;
 import org.milk13.joint.protocol.api.ApiError;
+import org.milk13.joint.protocol.api.AuditEntry;
 import org.milk13.joint.protocol.api.AuthRequest;
 import org.milk13.joint.protocol.api.AuthResponse;
 import org.milk13.joint.protocol.api.BoardSummary;
@@ -33,7 +35,12 @@ import org.milk13.joint.protocol.api.Board;
 import org.milk13.joint.protocol.api.BoardPatch;
 import org.milk13.joint.protocol.api.CardRef;
 import org.milk13.joint.protocol.api.CreateBoardRequest;
+import org.milk13.joint.protocol.api.CreateInviteRequest;
+import org.milk13.joint.protocol.api.InviteResponse;
+import org.milk13.joint.protocol.api.ServerSettings;
+import org.milk13.joint.protocol.api.TransferOwnerRequest;
 import org.milk13.joint.protocol.api.UpdateBoardRequest;
+import org.milk13.joint.protocol.api.UpdateServerSettingsRequest;
 import org.milk13.joint.protocol.api.CreateColumnRequest;
 import org.milk13.joint.protocol.api.UpdateColumnRequest;
 import org.milk13.joint.protocol.api.MoveColumnRequest;
@@ -50,6 +57,7 @@ import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
+import org.milk13.joint.protocol.message.ChatRemovedPayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
@@ -72,8 +80,10 @@ class GoldenFilesTest {
 
     /** Every record of the two packages except {@link Envelope}, which has one sample per type. */
     static final List<Class<? extends Record>> RECORDS = List.of(
+            RenameGroupRequest.class,
             AddMemberRequest.class,
             ApiError.class,
+            AuditEntry.class,
             AuthRequest.class,
             AuthResponse.class,
             BoardSummary.class,
@@ -83,7 +93,12 @@ class GoldenFilesTest {
             BoardPatch.class,
             CardRef.class,
             CreateBoardRequest.class,
+            CreateInviteRequest.class,
+            InviteResponse.class,
+            ServerSettings.class,
+            TransferOwnerRequest.class,
             UpdateBoardRequest.class,
+            UpdateServerSettingsRequest.class,
             CreateColumnRequest.class,
             UpdateColumnRequest.class,
             MoveColumnRequest.class,
@@ -100,6 +115,7 @@ class GoldenFilesTest {
             AckPayload.class,
             AuthPayload.class,
             ChatMessagePayload.class,
+            ChatRemovedPayload.class,
             ChatUpdatedPayload.class,
             ErrorPayload.class,
             UserUpdatedPayload.class);

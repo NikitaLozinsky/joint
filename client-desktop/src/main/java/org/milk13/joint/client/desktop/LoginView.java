@@ -1,5 +1,6 @@
 package org.milk13.joint.client.desktop;
 
+import java.io.IOException;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import javafx.application.Platform;
@@ -14,7 +15,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.milk13.joint.client.core.AuthClient;
+import org.milk13.joint.client.core.JointApi;
 import org.milk13.joint.client.core.ServerAddress;
+import org.milk13.joint.protocol.ProtocolConstants.RegistrationModes;
 import org.milk13.joint.protocol.api.AuthResponse;
 
 /** Second screen: log in or register on the chosen server. */
@@ -29,6 +32,9 @@ final class LoginView extends StackPane {
     private final Consumer<AuthResponse> onLoggedIn;
     private final TextField username = new TextField();
     private final PasswordField password = new PasswordField();
+    private final TextField inviteCode = new TextField();
+    private final VBox inviteBox = new VBox(5);
+    private final Label registrationNote = new Label();
     private final Button login = new Button();
     private final Button register = new Button();
     private final Label message = new Label();
@@ -57,8 +63,19 @@ final class LoginView extends StackPane {
         username.setPromptText(ui.t("login.usernameRule"));
         password.setId("password");
         password.setPromptText(ui.t("login.passwordRule"));
+        inviteCode.setId("inviteCode");
+        inviteCode.setPromptText(ui.t("login.invitePrompt"));
         Label usernameLabel = Ui.caption(ui.t("login.username"));
         Label passwordLabel = Ui.caption(ui.t("login.password"));
+        inviteBox.getChildren().setAll(Ui.caption(ui.t("login.inviteCode")), inviteCode);
+        inviteBox.setVisible(false);
+        inviteBox.setManaged(false);
+        registrationNote.setId("registrationNote");
+        registrationNote.setText(ui.t("login.registrationClosed"));
+        registrationNote.getStyleClass().addAll("muted", "small");
+        registrationNote.setWrapText(true);
+        registrationNote.setVisible(false);
+        registrationNote.setManaged(false);
 
         login.setText(ui.t("login.logIn"));
         login.setId("login");
@@ -87,18 +104,22 @@ final class LoginView extends StackPane {
 
         message.setId("loginError");
         message.setWrapText(true);
-        if (notice != null) {
-            message.setText(notice);
-        }
+        message.setMaxWidth(Double.MAX_VALUE);
+        StateView.showInline(message, null, notice);
 
         StartScreen.arrange(this, ui, onLanguageChanged,
                 header,
                 new VBox(5, usernameLabel, username),
                 new VBox(5, passwordLabel, password),
+                inviteBox,
+                registrationNote,
                 new HBox(8, login, register, spacer, back),
                 hint,
                 message,
                 unencrypted);
+        ui.background.run(() -> new JointApi(ui.transport, server, null).serverInfo(),
+                info -> applyRegistrationMode(info.registration()),
+                ignored -> { });
         if (knownUser != null) {
             username.setText(knownUser);
             Platform.runLater(password::requestFocus);
@@ -112,36 +133,46 @@ final class LoginView extends StackPane {
         String secret = password.getText();
         // The same rules as on the server, explained before the request is sent.
         if (isRegistration && !USERNAME.matcher(name).matches()) {
-            showError(ui.t("login.username") + ": " + ui.t("login.usernameRule"));
+            showError(StateView.Kind.ERROR, ui.t("login.username") + ": " + ui.t("login.usernameRule"));
             return;
         }
         if (isRegistration && secret.length() < MIN_PASSWORD_LENGTH) {
-            showError(ui.t("login.password") + ": " + ui.t("login.passwordRule"));
+            showError(StateView.Kind.ERROR, ui.t("login.password") + ": " + ui.t("login.passwordRule"));
             return;
         }
         if (name.isEmpty() || secret.isEmpty()) {
-            showError(ui.t("login.empty"));
+            showError(StateView.Kind.ERROR, ui.t("login.empty"));
             return;
         }
         setBusy(true);
-        message.getStyleClass().remove("error-text");
-        message.setText(ui.t("login.wait"));
-        ui.background.run(() -> isRegistration ? auth.register(name, secret) : auth.login(name, secret),
+        StateView.showInline(message, StateView.Kind.LOADING, ui.t("login.wait"));
+        String invite = inviteCode.getText().strip();
+        ui.background.run(() -> isRegistration ? auth.register(name, secret, invite) : auth.login(name, secret),
                 response -> {
                     setBusy(false);
+                    StateView.showInline(message, null, null);
                     onLoggedIn.accept(response);
                 },
                 failure -> {
                     setBusy(false);
-                    showError(ui.messages().error(failure));
+                    StateView.Kind kind = failure instanceof IOException ? StateView.Kind.OFFLINE : StateView.Kind.ERROR;
+                    showError(kind, ui.messages().error(failure));
                 });
     }
 
-    private void showError(String text) {
-        if (!message.getStyleClass().contains("error-text")) {
-            message.getStyleClass().add("error-text");
-        }
-        message.setText(text);
+    private void applyRegistrationMode(String mode) {
+        boolean closed = RegistrationModes.CLOSED.equals(mode);
+        boolean invite = RegistrationModes.INVITE.equals(mode);
+        register.setVisible(!closed);
+        register.setManaged(!closed);
+        registrationNote.setVisible(closed);
+        registrationNote.setManaged(closed);
+        inviteBox.setVisible(invite);
+        inviteBox.setManaged(invite);
+    }
+
+    private void showError(StateView.Kind kind, String text) {
+        StateView.showInline(message, kind, text);
     }
 
     private void setBusy(boolean busy) {

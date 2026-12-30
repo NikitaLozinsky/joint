@@ -21,16 +21,30 @@
 | 9.1 | [Тема и оформление](design.md), [roadmap](roadmap.md) |
 | 9.2 | [Навигация и пакеты](reports/cards/CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md) |
 | 9.3 | [Переходы и индикатор](design.md), [roadmap](roadmap.md) |
+| 9.4 | [Состояния экранов и аккаунты](reports/cards/CARD9_4_SCREEN_STATES_2026-12-30.md) · пусто, загрузка, ошибка, нет связи на RU/EN, снимки `guiTest` проверены |
 | 9.5 | [Joint MCP](reports/cards/CARD9_5_JOINT_MCP_2026-12-26.md) · Linux Monocle PASS, Windows в 16.4 |
 | 10.1 | [Сервер досок и протокол](reports/cards/CARD10_1_BOARDS_2026-12-26.md) · V5, роли, конкуренция, REST и WebSocket |
 | 10.2 | [Синхронизация досок](reports/cards/CARD10_2_BOARD_STORE_2026-12-26.md) · два Messenger, обрыв, версии и потеря доступа |
+| 10.3 | [Доски в десктопе](reports/cards/CARD10_3_DESKTOP_BOARDS_2026-12-30.md) · JavaFX раздел досок, колонки, редактор, drag-and-drop и меню, роли, RU/EN, светлая/тёмная темы и 420 px |
+| 10.5 | [Сводка задач](reports/cards/CARD10_5_TASK_SUMMARY_2026-12-30.md) · `BoardSummaryView`, `GET /api/cards?assignee=me`, прогресс по доскам, смена исполнителя и исключение из группы, RU/EN и 420 px |
 | 11.1 | [Сертификат сервера](reports/cards/CARD11_1_SERVER_TLS_2026-12-27.md) · HTTPS/WSS, повторный запуск и внешний PKCS12 |
 | 11.2 | [Проверка сертификата клиентом](reports/cards/CARD11_2_CLIENT_TRUST_2026-12-27.md) · проба, HTTPS/WSS, смена адреса, отказ до отправки токена |
-| 11.5 | **Только локально** · [Лимиты входа и размера JSON](reports/cards/CARD11_5_LIMITS_2026-12-17.md) · MockMvc и модульные тесты без сети |
-| 12.7 | **Только локально** · [Синхронизация чтения](reports/cards/CARD12_7_READ_STATUS_2026-12-17.md) · SQLite, два сеанса и имитация reconnect |
+| 11.3 | [Интерфейс доверия](reports/cards/CARD11_3_TRUST_UI_2026-12-30.md) · JavaFX (`TrustSheet`, `#settingsFingerprint`, `#unencryptedBadge`) и оба режима TUI (`TrustDialog`, `PlainClient`), C9.1, смена/истечение/downgrade/HTTP; `guiTest` 17/17, `tui` 13/13, MCP PASS |
+| 11.4 | [Опыт «подмена сертификата»](reports/cards/CARD11_4_CERT_SPOOFING_2026-12-30.md) · `CertificateSpoofingExperimentTest` (S1–S5, записывающий HTTPS B и сырой TCP HTTP-перехватчик): 0 авториз. запросов и 0 байт токена/пароля, `pinA` сохранён, CSV-таблица; `server:integrationTest` 82/82 PASS |
+| 11.5 | [Приёмка на dev](reports/cards/CARD11_5_HTTP_2026-12-27.md) · HTTP 429, повторный вход и граница 64 КиБ без Content-Length · [первичная проверка](reports/cards/CARD11_5_LIMITS_2026-12-17.md) |
+| 11.8 | [Требования организации к ключам](reports/cards/CARD11_8_ORG_KEY_MANAGEMENT_2026-12-30.md) · D11/PKCS12 vs ГОСТ-TLS/JCP (fat-jar JCE), ФСТЭК № 21, решение для 11.9 |
+| 11.10 | [Корпоративный вход и отзыв](reports/cards/CARD11_10_CORPORATE_AUTH_REVOCATION_2026-12-30.md) · модель LDAP/AD vs локальные аккаунты, `external_id`, fail-closed, отзыв поверх 11.7 |
+| 12.3 | [Управление группой](reports/cards/CARD12_3_GROUPS_2026-12-30.md) · права, два сеанса, запоздалый ответ доски |
+| 12.7 | [Два сеанса на dev](reports/cards/CARD12_7_SESSIONS_2026-12-27.md) · REST, WebSocket, переподключение, TUI · [первая проверка](reports/cards/CARD12_7_READ_STATUS_2026-12-17.md) |
+| 13.1 | [Сессия Android](reports/cards/CARD13_1_ANDROID_SESSION_2026-12-30.md) · `TokenVault` (`AndroidKeyStore` AES-256-GCM, раздельные токены серверов, восстановление после утраты ключа), `JointSession`, темы `design.md`, язык `Messages`, иконки `branding/`; APK PASS, unit 8/8 PASS, эмулятор API 37 4/4 PASS, физический телефон SKIP |
+| 13.2 | [Вход и доверие на Android](reports/cards/CARD13_2_ANDROID_TRUST_2026-12-30.md) · `ServerTrustStore` (C6/C9.1), многоаккаунтный `TokenVault`, `TrustScreen`, `unencryptedBadge`, фикс Conscrypt в `OkHttpTransport`; unit 11/11 PASS, эмулятор API 37 с 3 реальными серверами (TLS A/B, HTTP C) 6/6 PASS, `Logcat` 0 утечек на 17 911 строк, физический телефон SKIP |
+| 14.1 | [Настройки и первый владелец](reports/cards/CARD14_1_SETTINGS_AND_OWNER_2026-12-30.md) · V8 (`server_settings`, `audit_log`, `invites`, `join_requests`), `OwnerBootstrap` до сети, D14 locks, `open`/`invite`/`closed`, передача владения, JavaFX `AdminSheet`; `server:integrationTest` 87/87, `guiTest` 18/18, MCP PASS |
+| 16.7 | [Материалы ВКР](reports/cards/CARD16_7_THESIS_MATERIALS_2026-12-30.md) · [аналоги и методика](thesis/analogs-and-methodology.md), [модули и протокол](thesis/architecture-and-protocol.md), [матрица P0](thesis/p0-matrix.md) |
 | 17.1 | [Маяк и поиск](reports/cards/CARD17_1_BEACON_2026-11-30.md) |
 | 17.2 | [Интерфейс поиска](reports/cards/CARD17_2_DISCOVERY_UI_2026-12-01.md) |
+| 17.3 | [Смена адреса сервера](reports/cards/CARD17_3_SERVER_MOVE_2026-12-30.md) · TLS, подмена и HTTP на loopback |
 | 17.6 | [60 измерений](reports/stages/STAGE17_NETWORK_EXPERIMENT_2026-12-02.md); приглашения SKIP до 17.4 |
+| 18.1 | [Границы личной ленты](reports/cards/CARD18_1_PERSONAL_BUFFER_BOUNDARIES_2026-12-30.md) · опыт SQLite, матрица разрешений, выбор отдельной ленты с `buffer_targets`; реализация ждёт `11.7` и `17.4b` |
 
 В 17.6 проверены доступные методы, приглашения SKIP до 17.4.
 Внешний TLS и физический Windows-прогон не закрывают 11.6 и 16.4.

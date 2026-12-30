@@ -20,17 +20,22 @@ public record ServerInfo(
         @JsonProperty("protocolVersion") int protocolVersion,
         @JsonProperty("version") String version,
         @JsonProperty("features") List<String> features,
-        @JsonProperty("serverId") String serverId) {
+        @JsonProperty("serverId") String serverId,
+        @JsonProperty("registration") String registration) {
 
     public ServerInfo {
         features = features == null ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(features));
     }
 
+    public ServerInfo(String name, int protocolVersion, String version, List<String> features, String serverId) {
+        this(name, protocolVersion, version, features, serverId, null);
+    }
+
     public ServerInfo(String name, int protocolVersion, String version, List<String> features) {
-        this(name, protocolVersion, version, features, null);
+        this(name, protocolVersion, version, features, null, null);
     }
 
     public ServerInfo(String name, int protocolVersion, String version) {
-        this(name, protocolVersion, version, null, null);
+        this(name, protocolVersion, version, null, null, null);
     }
 }

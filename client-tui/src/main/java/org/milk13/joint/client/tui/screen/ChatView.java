@@ -17,10 +17,14 @@ import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
 import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.Messenger;
+import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.jvm.ServerTrustCheck;
 import org.milk13.joint.client.texts.Messages;
+import org.milk13.joint.client.tui.GroupCommands;
 import org.milk13.joint.client.tui.Words;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ChatKinds;
+import org.milk13.joint.protocol.Fingerprints;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.ChatSummary;
@@ -122,8 +126,12 @@ final class ChatView extends View {
                 open(first.id(), false);
             }
         }
+        drafts.keySet().removeIf(id -> messenger.chat(id).isEmpty());
         if (activeChat != null && messenger.chat(activeChat).isEmpty()) {
             activeChat = null;
+            editor.clear();
+            app.closeDialogs(UserPicker.class);
+            app.info(m().get("group.removed"));
         }
         if (selectedChat == null || messenger.chat(selectedChat).isEmpty()) {
             selectedChat = activeChat;
@@ -223,14 +231,19 @@ final class ChatView extends View {
         }
         c.text(after, 2, Cells.fit(stateText(state), left + room - after), statePaint(state));
         c.text(left + 2, 3, Cells.fit(Cells.oneLine(messenger.server().toString()), room - 2), Paint.MUTED);
+        boolean unencrypted = !messenger.server().secure();
+        int dividerRow = unencrypted ? 5 : 4;
+        if (unencrypted) {
+            c.text(left + 2, 4, Cells.fit(m().get("trust.badge.http"), room - 2), Paint.WARNING.bold());
+        }
 
-        c.divider(x, 4, w, border);
+        c.divider(x, dividerRow, w, border);
         int unread = messenger.unreadTotal();
-        c.label(x, 4, w, m().get("screen.chats") + (unread > 0 ? " · +" + unread : ""), unread > 0 ? Paint.BADGE : border);
+        c.label(x, dividerRow, w, m().get("screen.chats") + (unread > 0 ? " · +" + unread : ""), unread > 0 ? Paint.BADGE : border);
 
         List<ChatSummary> chats = messenger.chats();
-        int top = 5;
-        int listRows = h - 6;
+        int top = dividerRow + 1;
+        int listRows = Math.max(0, h - top - 1);
         if (chats.isEmpty()) {
             String note = state == State.ONLINE ? m().get("chat.none") : m().get("chat.loadingList");
             c.text(left, top, Cells.fit(note, room), Paint.MUTED);
@@ -312,6 +325,8 @@ final class ChatView extends View {
         String banner = connectionBanner();
         if (banner != null) {
             c.label(x, 2, w, banner, messenger.state() == State.CONNECTING ? Paint.WARNING : Paint.ERROR);
+        } else if (!messenger.server().secure()) {
+            c.label(x, 2, w, m().get("trust.badge.http"), Paint.WARNING);
         }
         int top = 3;
         int viewRows = h - 4;
@@ -664,6 +679,9 @@ final class ChatView extends View {
                             failure -> app.error(m().error(failure)));
                 }
             }
+            case "/rename", "/remove", "/owner", "/leave" ->
+                    app.when(GroupCommands.run(messenger, activeSummary(), name, args, m()),
+                            app::info, failure -> app.error(m().error(failure)));
             case "/add" -> {
                 ChatSummary chat = activeSummary();
                 if (args.size() != 1 || chat == null) {
@@ -675,8 +693,14 @@ final class ChatView extends View {
             }
             case "/users", "/u", "/people" -> people();
             case "/role" -> changeRole(args);
-            case "/whoami" -> app.info(m().get("tui.whoami", messenger.username(), messenger.server(),
-                    roleName(m(), messenger.role())));
+            case "/whoami" -> {
+                String fp = messenger.server().secure()
+                        ? ServerTrustCheck.savedFingerprint(app.store(), messenger.server())
+                        : null;
+                String trustNote = fp != null ? Fingerprints.display(fp) : m().get("trust.settings.none");
+                app.info(m().get("tui.whoami", messenger.username(), messenger.server(),
+                        roleName(m(), messenger.role())) + " · " + m().get("trust.settings.title") + ": " + trustNote);
+            }
             case "/lang" -> {
                 if (args.size() == 1 && (args.get(0).equals("en") || args.get(0).equals("ru"))) {
                     app.setLanguage(args.get(0));

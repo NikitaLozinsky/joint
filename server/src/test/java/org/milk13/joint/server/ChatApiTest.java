@@ -69,7 +69,8 @@ class ChatApiTest extends TransportTestSupport {
 
         assertThat(info.name()).isEqualTo("Test Lab");
         assertThat(info.protocolVersion()).isEqualTo(ProtocolConstants.PROTOCOL_VERSION);
-        assertThat(info.features()).containsExactly("boards");
+        assertThat(info.features()).containsExactly("boards", "group-management", "admin");
+        assertThat(info.registration()).isEqualTo(ProtocolConstants.RegistrationModes.OPEN);
         assertThat(info.version()).isEqualTo(BuildInfo.current().known() ? BuildInfo.current().full() : null);
     }
 

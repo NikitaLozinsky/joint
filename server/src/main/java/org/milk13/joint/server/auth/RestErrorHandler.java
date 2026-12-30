@@ -71,7 +71,7 @@ public class RestErrorHandler {
         return switch (code) {
             case ErrorCodes.BAD_REQUEST -> HttpStatus.BAD_REQUEST;
             case ErrorCodes.UNAUTHORIZED -> HttpStatus.UNAUTHORIZED;
-            case ErrorCodes.FORBIDDEN -> HttpStatus.FORBIDDEN;
+            case ErrorCodes.FORBIDDEN, ErrorCodes.REGISTRATION_CLOSED -> HttpStatus.FORBIDDEN;
             case ErrorCodes.NOT_FOUND -> HttpStatus.NOT_FOUND;
             case ErrorCodes.USERNAME_TAKEN, ErrorCodes.LIMIT_REACHED, ErrorCodes.CONFLICT -> HttpStatus.CONFLICT;
             case ErrorCodes.TOO_LARGE -> HttpStatus.CONTENT_TOO_LARGE;

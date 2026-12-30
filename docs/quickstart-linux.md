@@ -108,7 +108,10 @@ sections become available.
 
 If login is temporarily limited, wait up to one minute before trying again.
 The server allows 10 attempts per name and 60 per source address in a one-minute window.
-Clients sharing an address also share its allowance.
+Successful logins count too. Clients sharing an address also share its allowance.
+API clients should wait for the number of seconds in `Retry-After` after HTTP 429.
+For HTTP 413, reduce the JSON body to at most 65,536 UTF-8 bytes before retrying.
+See [server limit checks](testing.md#server-limits-115).
 
 Choose **Joint** in the application menu (or run `joint`).
 
@@ -125,8 +128,8 @@ Choose **Joint** in the application menu (or run `joint`).
 The desktop navigation rail contains **Chats**, **People and roles**, and **Settings**.
 Below 640 px it moves to the bottom. **Chats** returns to the list in a narrow window;
 selecting the same chat keeps its draft. A guest has no **People and roles** button.
-The server already supports boards and the shared client can synchronize them. The desktop
-button is hidden without the server's `boards` capability and disabled until [10.3](../tasks/10/10.3.md).
+When the server advertises `boards`, select **Boards** to create a board for a group or
+the general chat. Select a template, add a card and assign it to a chat member.
 
 Desktop and TUI use one Russian/English dictionary. The default follows your system; the button next to your name opens the
 settings: language, dark theme, **Switch account**, **Log out**. Closing the window keeps the
@@ -162,9 +165,12 @@ list and `/switch 2` changes to the second account.
 
 ## 4. Open the terminal client as a second user
 
-To check read status across devices, sign in to the same account in two clients.
-Leave a chat closed in both and have another user send a message. Open it in one client.
-The unread count clears in both. A disconnected client catches up when it reconnects.
+To check [read marks across devices](testing.md#read-marks-across-sessions-127), sign in as
+`alice` in two clients and keep the general chat open in both. Have `bob` send a direct
+message. Run `/chats` in the terminal to see one unread message next to `@bob`.
+Open the direct chat on the other client and run `/chats` again. The badge disappears.
+Close the terminal with `/quit`, read another message on the other client, then restart
+the terminal. The new list includes the latest read mark. Only Alice's sessions receive it.
 
 The terminal client would continue the account you have just saved (as `alice`). To be a
 second user at the same time on the same computer, give it its own settings directory:
@@ -237,6 +243,40 @@ The commands of the line mode also work in the input field: `/dm alice`,
 In the desktop client, **New chat** and **New group** do the same; in a group you own, the
 **Add member** button is next to its name.
 
+### Manage a group
+
+Open the group and use **Group settings** next to its title. You can rename it, select a
+member to remove or transfer ownership to, or leave. Check the name in the confirmation
+before accepting. To leave as owner, first transfer ownership to a non-guest member.
+
+For a two-account demo on one computer, run the desktop and terminal in separate shells.
+Sign in or register as `alice` in the desktop and `bob` in the terminal. The terminal uses
+a separate profile so it will not automatically sign in as Alice.
+
+```bash
+joint-server start
+joint
+```
+
+```bash
+JOINT_CONFIG_DIR="$HOME/.config/joint-bob" joint-tui --plain localhost:27346
+```
+
+Create a group with Bob and a board in the desktop. In **Group settings**, rename it to
+**Planning** and transfer it to Bob. In either terminal mode Bob can now type these commands
+one at a time. Skip the first line in full-screen mode and select Planning with the keyboard.
+
+```text
+/open Planning
+/rename Planning team
+/remove alice
+```
+
+The group and its board disappear for Alice. Bob can invite Alice back with `/add alice`.
+Use `/owner alice` to transfer ownership back and `/leave` to leave. Type `/help` for the
+commands. Removing someone revokes access on the server. It cannot erase copies they
+already saved or text already printed in a terminal.
+
 Try a connection loss: `joint-server stop` shows "no connection" in the desktop client and a
 red line "no connection · next attempt in N s · Ctrl+R now" in the terminal; a message typed
 meanwhile stays in the input field. `joint-server start`, and both reconnect by themselves
@@ -270,11 +310,12 @@ only hide what would be refused.
 | Role | May |
 |------|-----|
 | owner (the first user, exactly one) | everything an administrator may; gives and takes the roles administrator, member, guest |
-| administrator | everything a member may; makes members guests and guests members; adds people to the groups they are a member of |
+| administrator | everything a member may; makes members guests and guests members; renames groups they belong to and manages their members |
 | member (every new user) | reads and writes their chats, sees the users, opens direct chats, creates groups |
 | guest | reads `#general` without writing; reads and writes the direct chats and groups others bring them into; sees no user list, starts no chats |
 
-A role opens no chat: the owner cannot read a direct chat or group they are not a member of.
+Even the server owner needs membership to read a direct chat or group. See the
+[group permissions](protocol.md#group-management-and-chatremoved) for transfers and removal.
 
 Try it with the two users from above (alice is the owner in the window, bob in the terminal):
 
@@ -365,7 +406,20 @@ boards, TLS trust, notifications and saved sessions remain future work.
 | Server does not start | `joint-server log`; port 27346 busy? `joint-server start --server.port=9000` and connect to `localhost:9000` |
 | Desktop client does not open from the menu | run `joint` in a terminal to see the error; the commands use the JDK recorded at install time (set `JOINT_JAVA_HOME` to override) |
 
-## Discovery after cards 17.1–17.2
+## When a trusted server moves
+
+Keep the desktop or TUI open. If the server restarts on another LAN address or port with
+the same data directory and TLS certificate, the client retries twice, then looks for its
+saved server ID. It checks the full certificate fingerprint and the ID over HTTPS before
+saving the new address. The chat reconnects with the existing session. In plain TUI,
+use `/whoami` to see the current address. The subnet scan preference still applies.
+
+This requires a saved certificate pin and a previous successful connection with this build.
+The first-trust dialog is pending in 11.3. For HTTP, missing pins or disabled discovery,
+enter the new address manually and verify it independently. A mismatched discovery reply
+is ignored. For a reproducible local demonstration see [the relocation test](testing.md#server-relocation).
+
+## Discovery after cards 17.1–17.3
 
 The new default is TCP **27346**, with the UDP beacon on the same number. Saved addresses with
 an explicit old port remain valid; when updating an existing server, either keep its port with

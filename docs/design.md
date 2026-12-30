@@ -82,6 +82,21 @@
 `settings/SettingsSheet`. Общие визуальные утилиты остаются в корневом пакете десктопа.
 [Приёмка и границы](reports/cards/CARD9_2_DESKTOP_NAVIGATION_2026-12-03.md).
 
+## Состояния экранов и экран аккаунтов (9.4)
+
+Единый компонент `StateView` (`joint-state`, `joint-state-badge`, `joint-state-empty`,
+`joint-state-loading`, `joint-state-offline`, `joint-state-error`) оформляет четыре состояния
+на всех экранах десктопа (`ServerView`, `LoginView`, `AccountsView`, `MainView`, `ChatView`,
+`PeopleSheet`, `UserSheet`) с текстами на русском и английском. Пустой список чатов и листы
+людей/пользователей при потере соединения явно показывают состояние `OFFLINE` и кнопку
+повтора/переподключения вместо «загрузка» или «пусто». В баннере разрыва связи
+(`joint-banner-offline`) добавлена иконка и защищена ширина кнопки «Подключиться сейчас».
+Экран сохранённых аккаунтов (`AccountsView`) обновлён в новом стиле: подпись раздела,
+оформленные карточки строк и пилюли статуса (`joint-pill-ready` «Сохранён» / «Saved» и
+`joint-pill-warn` «нужен пароль» / «password needed»), помещающиеся при ширине 420 px.
+Все новые цвета используют только именованные токены `-joint-*` (`-joint-good-soft`, `-joint-bad-soft`).
+[Отчёт и снимки](reports/cards/CARD9_4_SCREEN_STATES_2026-12-30.md).
+
 ## Редизайн на JavaFX
 
 Решение от 27.12.2026. Десктопный клиент Joint остаётся на **JavaFX**. Переработаем

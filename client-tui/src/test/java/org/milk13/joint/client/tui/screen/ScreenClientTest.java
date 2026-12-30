@@ -136,6 +136,9 @@ class ScreenClientTest extends TransportTestSupport {
         Messenger bob = null;
         try {
             try (VirtualScreen alice = VirtualScreen.start(aliceConfig, "en", address)) {
+                // C6: HTTP test mode requires explicit confirmation before login.
+                alice.waitFor("Unencrypted test mode");
+                alice.press(KeyType.Enter);
                 // Login screen: register with the keyboard only.
                 alice.waitFor("User name:");
                 // The running build at the bottom right, below the card.
@@ -226,6 +229,13 @@ class ScreenClientTest extends TransportTestSupport {
                 alice.press(KeyType.Enter);
                 alice.waitFor("◆ Team  2 members: alice, bob");
 
+                alice.type("/rename Team B");
+                alice.press(KeyType.Enter);
+                alice.waitFor("◆ Team B  2 members");
+                alice.type("/rename Team");
+                alice.press(KeyType.Enter);
+                alice.waitFor("◆ Team  2 members");
+
                 // Ctrl+N lists the users for a new direct chat; Esc closes the dialog.
                 alice.ctrl('n');
                 alice.waitFor("─ New chat ─");
@@ -297,6 +307,8 @@ class ScreenClientTest extends TransportTestSupport {
                 carol.waitFor("Версия " + BuildInfo.current().version());
                 carol.save("06-server-choice-ru");
                 carol.press(KeyType.ArrowDown);
+                carol.press(KeyType.Enter);
+                carol.waitFor("Тестовый режим без шифрования");
                 carol.press(KeyType.Enter);
                 carol.waitFor("Имя пользователя:");
                 carol.type("carol");
@@ -463,6 +475,152 @@ class ScreenClientTest extends TransportTestSupport {
             }
         } finally {
             server.stop();
+        }
+    }
+
+    @Test
+    void trustDialogConfirmsTlsWarnsOnChangeBlocksDowngradeWarnsOnExpiryAndMarksHttp(
+            @TempDir Path dataA, @TempDir Path dataB, @TempDir Path dataHttp,
+            @TempDir Path tlsConfig, @TempDir Path httpConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        ServerAddress given = ServerAddress.parse("localhost:" + port);
+        ServerProcess serverA = ServerProcess.startTls(port, dataA);
+        ServerProcess serverB = null;
+        ServerProcess serverHttp = null;
+        try {
+            // 1. First TLS connection shows short fingerprint; confirm, register, verify /whoami shows fingerprint.
+            try (VirtualScreen screen = VirtualScreen.start(tlsConfig, "en", given)) {
+                screen.waitFor("Verify server certificate");
+                screen.waitFor("Presented fingerprint:");
+                screen.save("11-3-tui-first-tls");
+                screen.press(KeyType.Enter);
+                screen.waitFor("User name:");
+                screen.type("alice");
+                screen.press(KeyType.Tab);
+                screen.type("password-1");
+                screen.press(KeyType.Tab, 2);
+                screen.press(KeyType.Enter);
+                screen.waitFor("owner · online");
+                assertThat(screen.text()).doesNotContain("No encryption (test mode)");
+
+                String pinA = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(new ClientStore(tlsConfig),
+                        new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS));
+                assertThat(pinA).isNotNull();
+                String shortA = org.milk13.joint.protocol.Fingerprints.display(pinA);
+
+                screen.type("/whoami");
+                screen.press(KeyType.Enter);
+                screen.waitFor(shortA);
+                screen.press(KeyType.Escape);
+                assertThat(screen.ended(Duration.ofSeconds(10))).isTrue();
+            }
+
+            ClientStore tlsStore = new ClientStore(tlsConfig);
+            String pinA = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                    tlsStore, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS));
+            String shortA = org.milk13.joint.protocol.Fingerprints.display(pinA);
+
+            // 2. Certificate change: cancel keeps old pin and alice's profile untouched; confirm updates pin.
+            serverA.stop();
+            serverA = null;
+            serverB = ServerProcess.startTls(port, dataB);
+            try (VirtualScreen screen = VirtualScreen.start(tlsConfig, "en", null)) {
+                // Single account opens ChatView (offline due to pin mismatch); F3 -> Other server.
+                screen.waitFor("● alice");
+                screen.press(KeyType.F3);
+                screen.waitFor("─ Saved accounts ─");
+                screen.press(KeyType.ReverseTab);
+                screen.press(KeyType.Enter);
+                screen.waitFor("─ Find a space ─");
+                screen.type("localhost:" + port);
+                screen.press(KeyType.Enter);
+                screen.waitFor("Server certificate changed");
+                screen.waitFor("Previously trusted:");
+                screen.waitFor(shortA);
+                screen.save("11-3-tui-cert-changed");
+
+                // Esc cancels without touching saved pin or profile.
+                screen.press(KeyType.Escape);
+                screen.waitUntilGone("Server certificate changed");
+                assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                        tlsStore, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS)))
+                        .isEqualTo(pinA);
+                assertThat(tlsStore.accounts()).extracting(ClientStore.Profile::username).containsExactly("alice");
+
+                // Confirming replaces the pin and proceeds to LoginView.
+                screen.press(KeyType.Enter);
+                screen.waitFor("Server certificate changed");
+                screen.press(KeyType.Enter);
+                screen.waitFor("User name:");
+                String pinB = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                        tlsStore, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS));
+                assertThat(pinB).isNotNull().isNotEqualTo(pinA);
+
+                // Go back to ServerView via F3 -> Other server and test downgrade block + expired dialog.
+                screen.press(KeyType.F3);
+                screen.waitFor("─ Saved accounts ─");
+                screen.press(KeyType.ReverseTab);
+                screen.press(KeyType.Enter);
+                screen.waitFor("─ Find a space ─");
+
+                // 3. TLS downgrade blocked: Enter cannot dismiss/bypass, Esc closes, pinB stays intact.
+                serverB.stop();
+                serverB = null;
+                serverHttp = ServerProcess.start(port, dataHttp);
+                screen.type("localhost:" + port);
+                screen.press(KeyType.Enter);
+                screen.waitFor("Encryption removed — blocked");
+                screen.save("11-3-tui-downgrade");
+                screen.press(KeyType.Enter);
+                assertThat(screen.text()).contains("Encryption removed — blocked");
+                screen.press(KeyType.Escape);
+                screen.waitUntilGone("Encryption removed — blocked");
+                assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(
+                        tlsStore, new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS)))
+                        .isEqualTo(pinB);
+
+                // 4. Expired certificate dialog shows expiry date even on 44x12 terminal.
+                var expiredProbe = new org.milk13.joint.client.core.ProbeResult(
+                        true, ServerAddress.HTTPS, pinB,
+                        java.time.Instant.parse("2025-01-15T00:00:00Z"),
+                        new org.milk13.joint.protocol.api.ServerInfo("Joint Server",
+                                org.milk13.joint.protocol.ProtocolConstants.PROTOCOL_VERSION, "open", List.of()),
+                        null);
+                var expiredEval = new org.milk13.joint.client.jvm.ServerTrustCheck.Evaluation(
+                        new ServerAddress("Joint Server", "localhost", port, ServerAddress.HTTPS),
+                        expiredProbe,
+                        org.milk13.joint.client.core.ProbeResult.Decision.TRUSTED,
+                        pinB, true, false);
+                screen.client().post(() -> screen.client().open(new TrustDialog(screen.client(), expiredEval, () -> { })));
+                screen.waitFor("2025-01-15");
+                screen.resize(44, 12);
+                screen.waitFor("2025-01-15");
+                screen.save("11-3-tui-expired-44x12");
+                screen.press(KeyType.Escape);
+                screen.press(KeyType.Escape);
+                assertThat(screen.ended(Duration.ofSeconds(10))).isTrue();
+            }
+
+            // 5. Explicit HTTP test mode displays permanent badge in ChatView.
+            try (VirtualScreen httpScreen = VirtualScreen.start(httpConfig, "en", given)) {
+                httpScreen.waitFor("Unencrypted test mode");
+                httpScreen.press(KeyType.Enter);
+                httpScreen.waitFor("User name:");
+                httpScreen.type("http-user");
+                httpScreen.press(KeyType.Tab);
+                httpScreen.type("password-1");
+                httpScreen.press(KeyType.Tab, 2);
+                httpScreen.press(KeyType.Enter);
+                httpScreen.waitFor("owner · online");
+                httpScreen.waitFor("No encryption (test mode)");
+                httpScreen.save("11-3-tui-http-badge");
+                httpScreen.press(KeyType.Escape);
+                assertThat(httpScreen.ended(Duration.ofSeconds(10))).isTrue();
+            }
+        } finally {
+            if (serverHttp != null) serverHttp.stop();
+            if (serverB != null) serverB.stop();
+            if (serverA != null) serverA.stop();
         }
     }
 

@@ -15,6 +15,7 @@ import org.milk13.joint.client.core.transport.WebSocketChannel;
 import org.milk13.joint.protocol.JsonCodec;
 import org.milk13.joint.protocol.api.*;
 import org.milk13.joint.protocol.message.BoardChangedPayload;
+import org.milk13.joint.protocol.message.ChatRemovedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 
 class BoardStoreTest {
@@ -164,6 +165,29 @@ class BoardStoreTest {
         send(patch(2, true));
         assertThat(session.state()).isEqualTo(Messenger.State.SIGNED_OUT);
         assertThat(store.list()).isEmpty();
+        assertThat(store.board(2)).isEmpty();
+    }
+
+    @Test
+    void removalDuringGetRejectsTheReplyAndLatePatches() throws Exception {
+        open();
+        server.block = true;
+        var pending = store.openBoard(2);
+        try {
+            assertThat(server.started.await(5, TimeUnit.SECONDS)).isTrue();
+            server.socket.onText(codec.encode(Envelope.of(new ChatRemovedPayload(1))));
+            assertThat(store.list()).isEmpty();
+            assertThat(session.chats()).isEmpty();
+            assertThat(store.board(2)).isEmpty();
+        } finally {
+            server.release.countDown();
+        }
+        assertThatThrownBy(() -> pending.get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
+        send(patch(5, false));
+        assertThat(session.chat(1)).isEmpty();
+        assertThat(store.list()).isEmpty();
+        assertThat(store.board(2)).isEmpty();
+        assertThatThrownBy(() -> store.openBoard(2).get(5, TimeUnit.SECONDS)).hasCauseInstanceOf(ApiException.class);
         assertThat(store.board(2)).isEmpty();
     }
 

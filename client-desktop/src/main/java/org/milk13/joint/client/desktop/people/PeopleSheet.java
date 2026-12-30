@@ -1,7 +1,9 @@
 package org.milk13.joint.client.desktop.people;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletionException;
 import javafx.application.Platform;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
@@ -16,6 +18,8 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
+import org.milk13.joint.client.core.Messenger;
+import org.milk13.joint.client.desktop.StateView;
 import org.milk13.joint.client.desktop.Ui;
 import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.protocol.Roles;
@@ -33,14 +37,16 @@ public final class PeopleSheet extends VBox {
     private final Label ownRole = new Label();
     private final TextField search = new TextField();
     private final ListView<UserSummary> people = new ListView<>();
-    private final Label placeholder = new Label();
+    private final StateView placeholder;
     private final Label error = new Label();
     private List<UserSummary> all = List.of();
     private boolean loaded;
+    private Throwable loadFailure;
 
     public PeopleSheet(MainView main) {
         this.main = main;
         this.ui = main.ui();
+        this.placeholder = new StateView(ui, "peoplePlaceholder", "retryPeople");
         setId("peopleSheet");
         getStyleClass().add("overlay-sheet");
         setSpacing(12);
@@ -69,9 +75,7 @@ public final class PeopleSheet extends VBox {
         people.getStyleClass().add("rows");
         people.setPrefHeight(230);
         people.setFocusTraversable(false);
-        placeholder.getStyleClass().add("muted");
-        placeholder.setWrapText(true);
-        placeholder.setText(ui.t("users.loading"));
+        placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
         people.setPlaceholder(placeholder);
         people.setCellFactory(list -> new PersonCell());
         VBox.setVgrow(people, Priority.ALWAYS);
@@ -86,8 +90,9 @@ public final class PeopleSheet extends VBox {
         }
 
         error.setId("peopleError");
-        error.getStyleClass().add("error-text");
         error.setWrapText(true);
+        error.setMaxWidth(Double.MAX_VALUE);
+        StateView.showInline(error, null, null);
 
         Button close = new Button(ui.t("settings.close"));
         close.setId("closePeople");
@@ -105,15 +110,22 @@ public final class PeopleSheet extends VBox {
     public void reload() {
         String role = main.messenger().role();
         ownRole.setText(role == null ? "" : ui.t("role." + role));
+        loaded = false;
+        loadFailure = null;
+        StateView.showInline(error, null, null);
+        placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
         main.messenger().users("").whenComplete((list, failure) -> Platform.runLater(() -> {
             loaded = true;
             if (failure != null) {
+                Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
                 all = List.of();
-                error.setText(ui.messages().error(failure));
-                placeholder.setText("");
+                loadFailure = cause;
+                StateView.showInline(error, null, null);
             } else {
                 all = list;
-                error.setText("");
+                loadFailure = null;
+                StateView.showInline(error, null, null);
             }
             show();
         }));
@@ -130,19 +142,30 @@ public final class PeopleSheet extends VBox {
         people.getItems().setAll(shown);
         // Also rows whose user has not changed: what may be offered depends on this user's own role.
         people.refresh();
-        if (loaded && error.getText().isEmpty()) {
-            placeholder.setText(ui.t(all.isEmpty() ? "people.none" : "users.noMatch"));
+        if (!loaded) {
+            placeholder.show(StateView.Kind.LOADING, ui.t("users.loading"));
+        } else if (loadFailure != null) {
+            boolean offline = loadFailure instanceof IOException || main.messenger().state() == Messenger.State.OFFLINE;
+            placeholder.show(offline ? StateView.Kind.OFFLINE : StateView.Kind.ERROR,
+                    ui.t(offline ? "state.title.offline" : "state.title.error"),
+                    offline ? ui.t("people.offline") : ui.messages().error(loadFailure),
+                    ui.t("state.action.retry"), this::reload);
+        } else {
+            placeholder.show(StateView.Kind.EMPTY, ui.t(all.isEmpty() ? "people.none" : "users.noMatch"));
         }
     }
 
     /** Asks the server to give a user a role; shows the new role, or why it was refused. */
     private void setRole(UserSummary user, String role) {
-        error.setText("");
+        StateView.showInline(error, null, null);
         setDisable(true);
         main.messenger().setRole(user.username(), role).whenComplete((changed, failure) -> Platform.runLater(() -> {
             setDisable(false);
             if (failure != null) {
-                error.setText(ui.messages().error(failure));
+                Throwable cause = failure instanceof CompletionException && failure.getCause() != null
+                        ? failure.getCause() : failure;
+                StateView.showInline(error, cause instanceof IOException ? StateView.Kind.OFFLINE : StateView.Kind.ERROR,
+                        ui.messages().error(cause));
                 show(); // the row goes back to the role the user really has
                 return;
             }

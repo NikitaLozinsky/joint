@@ -32,11 +32,15 @@ public final class BoardStore {
     }
 
     public List<BoardSummary> list() {
-        return session.ended() ? List.of() : summaries;
+        if (session.ended()) return List.of();
+        if (!session.removalPending()) return summaries;
+        var visible = new ArrayList<>(summaries);
+        visible.removeIf(summary -> session.removing(summary.chatId()));
+        return List.copyOf(visible);
     }
 
     public Optional<Board> board(long id) {
-        return session.ended() ? Optional.empty() : Optional.ofNullable(open.get(id));
+        return Optional.ofNullable(open.get(id)).filter(board -> visible(board.summary().chatId()));
     }
 
     public CompletableFuture<Board> openBoard(long id) {
@@ -55,6 +59,7 @@ public final class BoardStore {
             requireOnline();
             List<CardRef> cards = api.assignedCards();
             requireOnline();
+            if (session.removalPending()) throw new ApiException(ErrorCodes.FORBIDDEN, "Membership changed");
             return List.copyOf(cards);
         });
     }
@@ -133,6 +138,13 @@ public final class BoardStore {
 
     private boolean visible(long chat) {
         return !session.ended() && session.supports(Features.BOARDS) && session.chat(chat).isPresent();
+    }
+
+    void removeChat(long chat) {
+        deniedChats.remove(chat);
+        for (BoardSummary summary : summaries) {
+            if (summary.chatId() == chat) remove(summary.id());
+        }
     }
 
     void clear() {

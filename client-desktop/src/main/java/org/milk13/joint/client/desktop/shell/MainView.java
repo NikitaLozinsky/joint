@@ -35,11 +35,17 @@ import org.milk13.joint.client.core.Messenger;
 import org.milk13.joint.client.core.ServerAddress;
 import org.milk13.joint.client.desktop.Branding;
 import org.milk13.joint.client.desktop.Motion;
+import org.milk13.joint.client.desktop.StateView;
 import org.milk13.joint.client.desktop.Ui;
+import org.milk13.joint.client.desktop.admin.AdminSheet;
+import org.milk13.joint.client.desktop.boards.BoardsView;
 import org.milk13.joint.client.desktop.chat.ChatView;
 import org.milk13.joint.client.desktop.chat.UserSheet;
 import org.milk13.joint.client.desktop.people.PeopleSheet;
 import org.milk13.joint.client.desktop.settings.SettingsSheet;
+import org.milk13.joint.client.jvm.ClientStore;
+import org.milk13.joint.client.jvm.ServerFollower;
+import org.milk13.joint.client.jvm.ServerTrustCheck;
 import org.milk13.joint.protocol.ChatKinds;
 import org.milk13.joint.protocol.ProtocolConstants.Features;
 import org.milk13.joint.protocol.Roles;
@@ -75,16 +81,22 @@ public final class MainView extends StackPane {
     /** Below this width the chat list and the conversation take turns. */
     private static final double NARROW = 640;
     private static final double SIDEBAR_WIDTH = 360; // room for the monospaced status line
+    private enum Section { CHATS, BOARDS }
+
     private final Ui ui;
+    private final ClientStore store;
     private final Stage stage;
-    private final ServerAddress server;
+    private final Tooltip serverTip = new Tooltip();
     private final String username;
     private final Exit exit;
     private final Messenger messenger;
     private final Timeline ticker;
     private final ChangeListener<Boolean> focusListener;
 
+    private Section section = Section.CHATS;
     private Long selectedChat;
+    private Long selectedBoardId;
+    private boolean showingBoardSummary;
     /** In a narrow window: whether the chat list (not the conversation) is shown. */
     private boolean showingList = true;
     /** Set while the chat list is refilled, so that restoring the selection is not taken for a click. */
@@ -97,29 +109,34 @@ public final class MainView extends StackPane {
     private VBox sidebar;
     private BorderPane frame;
     private FlowPane navigation;
+    private Button navChats;
     private Button boards;
+    private BoardsView boardsView;
     private ChatView conversation;
     private final Runnable afterLayout = () -> conversation.scrollAfterLayout();
     private StackPane nothingSelected;
     private Animation statePulse;
     private ListView<ChatSummary> chatList;
     private TextField chatFilter;
-    private Label chatListPlaceholder;
+    private StateView chatListPlaceholder;
     private Region stateDot;
     private Label stateLabel;
     private Label roleLabel;
+    private Label unencryptedBadge;
     private Button people;
+    private Button admin;
     private HBox startActions;
     private StackPane overlay;
+    private Node sheetOwner;
     private Label toast;
 
-    public MainView(Ui ui, Stage stage, ServerAddress server, String username, String token, Exit exit) {
+    public MainView(Ui ui, Stage stage, ClientStore store, ClientStore.Profile profile, Exit exit) {
         this.ui = ui;
+        this.store = store;
         this.stage = stage;
-        this.server = server;
-        this.username = username;
+        this.username = profile.username();
         this.exit = exit;
-        this.messenger = new Messenger(ui.transport, server, username, token, new Messenger.Listener() {
+        this.messenger = ServerFollower.messenger(store, ui.transport, profile, new Messenger.Listener() {
             @Override
             public void onStateChanged(State state, Disconnect problem) {
                 Platform.runLater(MainView.this::showState);
@@ -128,6 +145,24 @@ public final class MainView extends StackPane {
             @Override
             public void onChatsChanged() {
                 Platform.runLater(MainView.this::showChats);
+            }
+
+            @Override
+            public void onBoardsChanged() {
+                Platform.runLater(() -> {
+                    if (boardsView != null) {
+                        boardsView.refresh();
+                    }
+                });
+            }
+
+            @Override
+            public void onBoardChanged(long boardId) {
+                Platform.runLater(() -> {
+                    if (boardsView != null) {
+                        boardsView.onBoardChanged(boardId);
+                    }
+                });
             }
 
             @Override
@@ -146,7 +181,11 @@ public final class MainView extends StackPane {
 
             @Override
             public void onProblem(String code, String message) {
-                Platform.runLater(() -> showToast(ui.messages().error(code, message)));
+                Platform.runLater(() -> {
+                    String text = ui.messages().error(code, message);
+                    conversation.showLoadProblem(code, text);
+                    showToast(text);
+                });
             }
         });
         // The "next attempt in N s" text of the banner counts down.
@@ -190,6 +229,15 @@ public final class MainView extends StackPane {
             getScene().removePostLayoutPulseListener(afterLayout);
         }
         stage.setTitle(Ui.TITLE);
+        if (chatListPlaceholder != null) {
+            chatListPlaceholder.stop();
+        }
+        if (conversation != null) {
+            conversation.stop();
+        }
+        if (boardsView != null) {
+            boardsView.stop();
+        }
         messenger.closeAndWait(3_000);
     }
 
@@ -205,13 +253,20 @@ public final class MainView extends StackPane {
 
     /** Creates all controls with texts in the current language and fills them from the messenger. */
     private void build() {
+        if (boardsView != null) {
+            selectedBoardId = boardsView.selectedBoardId();
+            showingBoardSummary = boardsView.showingSummary();
+            boardsView.stop();
+        }
         navigation = buildNavigation();
         sidebar = buildSidebar();
         conversation = new ChatView(this, selectedChat);
         nothingSelected = buildNothingSelected();
+        boardsView = new BoardsView(this, selectedBoardId, showingBoardSummary);
         HBox.setHgrow(conversation, Priority.ALWAYS);
         HBox.setHgrow(nothingSelected, Priority.ALWAYS);
-        HBox content = new HBox(sidebar, conversation, nothingSelected);
+        HBox.setHgrow(boardsView, Priority.ALWAYS);
+        HBox content = new HBox(sidebar, conversation, nothingSelected, boardsView);
         frame = new BorderPane(content);
 
         overlay = new StackPane();
@@ -234,21 +289,33 @@ public final class MainView extends StackPane {
     }
 
     private FlowPane buildNavigation() {
-        Button chats = iconButton("navChats", Ui.ICON_CHAT, ui.t("nav.chats"));
-        chats.setOnAction(event -> {
+        navChats = iconButton("navChats", Ui.ICON_CHAT, ui.t("nav.chats"));
+        navChats.setOnAction(event -> {
             if (overlay.isVisible()) {
                 closeSheet();
             }
+            section = Section.CHATS;
             showChatList();
         });
-        boards = iconButton("navBoards", Ui.ICON_BOARDS, ui.t("nav.boardsUnavailable"));
+        boards = iconButton("navBoards", Ui.ICON_BOARDS, ui.t("nav.boards"));
         boards.setAccessibleText(ui.t("nav.boards"));
-        boards.setDisable(true); // Enabled with the board UI in card 10.3.
+        boards.setOnAction(event -> {
+            if (overlay.isVisible()) {
+                closeSheet();
+            }
+            section = Section.BOARDS;
+            if (boardsView != null) {
+                boardsView.refresh();
+            }
+            arrange();
+        });
         people = iconButton("people", Ui.ICON_GROUP, ui.t("people.open"));
         people.setOnAction(event -> showSheet(new PeopleSheet(this)));
+        admin = iconButton("admin", Ui.ICON_ADMIN, ui.t("admin.open"));
+        admin.setOnAction(event -> showSheet(new AdminSheet(this)));
         Button settings = iconButton("settings", Ui.ICON_SETTINGS, ui.t("settings.title"));
         settings.setOnAction(event -> showSheet(new SettingsSheet(this)));
-        FlowPane bar = new FlowPane(Orientation.VERTICAL, 8, 8, chats, boards, people, settings);
+        FlowPane bar = new FlowPane(Orientation.VERTICAL, 8, 8, navChats, boards, people, admin, settings);
         bar.setId("navigation");
         bar.getStyleClass().add("navigation");
         bar.setPrefWrapLength(10_000);
@@ -273,7 +340,7 @@ public final class MainView extends StackPane {
         roleLabel.getStyleClass().addAll("muted", "small");
         HBox stateRow = new HBox(6, stateDot, stateLabel, roleLabel);
         stateRow.setAlignment(Pos.CENTER_LEFT);
-        Tooltip.install(stateRow, new Tooltip(server.toString()));
+        Tooltip.install(stateRow, serverTip);
         VBox who = new VBox(2, name, stateRow);
         HBox.setHgrow(who, Priority.ALWAYS);
         HBox header = new HBox(4, Ui.avatar(username, false, 40), who);
@@ -303,8 +370,7 @@ public final class MainView extends StackPane {
         chatList = new ListView<>();
         chatList.setId("chatList");
         chatList.getStyleClass().add("rows");
-        chatListPlaceholder = new Label();
-        chatListPlaceholder.getStyleClass().add("muted");
+        chatListPlaceholder = new StateView(ui, "chatListPlaceholder", "retryChatList");
         chatList.setPlaceholder(chatListPlaceholder);
         chatList.setCellFactory(list -> new ChatCell());
         chatList.getSelectionModel().selectedItemProperty().addListener((observable, before, chat) -> {
@@ -321,7 +387,14 @@ public final class MainView extends StackPane {
         });
         VBox.setVgrow(chatList, Priority.ALWAYS);
 
-        VBox box = new VBox(header, startActions, chatFilter, chatList);
+        unencryptedBadge = new Label(ui.t("trust.badge.http"));
+        unencryptedBadge.setId("unencryptedBadge");
+        unencryptedBadge.getStyleClass().addAll("joint-pill", "joint-pill-warn");
+        unencryptedBadge.setWrapText(true);
+        unencryptedBadge.setMaxWidth(Double.MAX_VALUE);
+        VBox.setMargin(unencryptedBadge, new Insets(0, 12, 8, 12));
+
+        VBox box = new VBox(header, unencryptedBadge, startActions, chatFilter, chatList);
         box.getStyleClass().add("sidebar");
         return box;
     }
@@ -360,6 +433,22 @@ public final class MainView extends StackPane {
         } else {
             frame.setLeft(navigation);
         }
+        if (!messenger.supports(Features.BOARDS) && section == Section.BOARDS) {
+            section = Section.CHATS;
+        }
+        navChats.getStyleClass().remove("joint-nav-active");
+        boards.getStyleClass().remove("joint-nav-active");
+        (section == Section.BOARDS ? boards : navChats).getStyleClass().add("joint-nav-active");
+
+        if (section == Section.BOARDS) {
+            setShown(sidebar, false);
+            setShown(conversation, false);
+            setShown(nothingSelected, false);
+            setShown(boardsView, true);
+            boardsView.setNarrow(narrow);
+            return;
+        }
+        setShown(boardsView, false);
         boolean chatOpen = selectedChat != null;
         boolean listVisible = !narrow || showingList || !chatOpen;
         boolean rightVisible = !narrow || !listVisible;
@@ -381,11 +470,14 @@ public final class MainView extends StackPane {
     // --- showing the messenger's state ---------------------------------------------------------
 
     private void showState() {
+        serverTip.setText(messenger.server().toString());
         if (ended) {
             return;
         }
         State state = messenger.state();
         setShown(boards, messenger.supports(Features.BOARDS));
+        setShown(admin, messenger.supports(Features.ADMIN) && Roles.isStaff(messenger.role()));
+        setShown(unencryptedBadge, !messenger.server().secure());
         if (state == State.SIGNED_OUT) {
             ended = true;
             exit.sessionEnded();
@@ -397,9 +489,14 @@ public final class MainView extends StackPane {
         Motion.stop(statePulse, stateDot);
         statePulse = online || state == State.OFFLINE ? null : Motion.pulse(stateDot, ui.lessMotion());
         stateLabel.setText(ui.t(online ? "state.online" : state == State.OFFLINE ? "state.offline" : "state.connecting"));
+        updateChatListPlaceholder();
         conversation.showComposer();
         conversation.showBanner();
         conversation.showMessagesPlaceholder();
+        if (boardsView != null) {
+            boardsView.refresh();
+        }
+        arrange();
     }
 
     /** Shows the user's role and offers what it allows. */
@@ -408,9 +505,13 @@ public final class MainView extends StackPane {
         roleLabel.setText(role == null ? "" : "·  " + ui.t("role." + role));
         // Guests cannot see the other users or start chats (the server refuses both).
         setShown(people, Roles.canStartChats(role));
+        setShown(admin, messenger.supports(Features.ADMIN) && Roles.isStaff(role));
         setShown(startActions, Roles.canStartChats(role));
         conversation.showComposer();
         conversation.showHeader();
+        if (boardsView != null) {
+            boardsView.refresh();
+        }
     }
 
     /** The messenger has learned the user's role, or the role has changed on the server. */
@@ -426,8 +527,12 @@ public final class MainView extends StackPane {
             Node sheet = overlay.getChildren().get(overlay.getChildren().size() - 1);
             if (!Roles.canStartChats(role) && (sheet instanceof PeopleSheet || sheet instanceof UserSheet)) {
                 closeSheet(); // a list of users that a guest may not see
+            } else if (!Roles.isStaff(role) && sheet instanceof AdminSheet) {
+                closeSheet();
             } else if (sheet instanceof PeopleSheet) {
                 ((PeopleSheet) sheet).reload();
+            } else if (sheet instanceof AdminSheet) {
+                ((AdminSheet) sheet).reload();
             }
         }
         if (announce) {
@@ -440,6 +545,13 @@ public final class MainView extends StackPane {
             return;
         }
         List<ChatSummary> all = messenger.chats();
+        if (selectedChat != null && messenger.chat(selectedChat).isEmpty()) {
+            selectedChat = null;
+            conversation.clearSelection();
+            closeSheetFor(conversation);
+            showChatList();
+            showToast(ui.t("group.removed"));
+        }
         String filter = chatFilter.getText().strip().toLowerCase();
         List<ChatSummary> shown = new ArrayList<>();
         for (ChatSummary chat : all) {
@@ -456,11 +568,33 @@ public final class MainView extends StackPane {
             }
         }
         refilling = false;
-        chatListPlaceholder.setText(ui.t(!filter.isEmpty() ? "chat.noMatch"
-                : messenger.state() == State.ONLINE ? "chat.none" : "chat.loadingList"));
+        updateChatListPlaceholder();
         int unread = messenger.unreadTotal();
         stage.setTitle(unread > 0 ? Ui.TITLE + " (" + unread + ")" : Ui.TITLE);
         conversation.showHeader();
+        if (boardsView != null) {
+            boardsView.refresh();
+        }
+    }
+
+    private void updateChatListPlaceholder() {
+        String filter = chatFilter.getText().strip();
+        if (!filter.isEmpty()) {
+            chatListPlaceholder.show(StateView.Kind.EMPTY, ui.t("chat.noMatch"));
+            return;
+        }
+        State state = messenger.state();
+        if (state == State.ONLINE) {
+            chatListPlaceholder.show(StateView.Kind.EMPTY, ui.t("chat.none"));
+        } else if (state == State.OFFLINE) {
+            Disconnect problem = messenger.problem();
+            String detail = problem == null ? ui.t("chat.offlineList")
+                    : ui.messages().problem(problem.problem()) + " — " + ui.t("chat.offlineList");
+            chatListPlaceholder.show(StateView.Kind.OFFLINE, ui.t("state.title.offline"), detail,
+                    ui.t("state.reconnect"), messenger::reconnectNow);
+        } else {
+            chatListPlaceholder.show(StateView.Kind.LOADING, ui.t("chat.loadingList"));
+        }
     }
 
     // --- what the user does ----------------------------------------------------------------------
@@ -497,10 +631,24 @@ public final class MainView extends StackPane {
     }
 
     public ServerAddress server() {
-        return server;
+        return messenger.server();
+    }
+
+    /** Saved SHA-256 certificate fingerprint for the current server, or {@code null} in HTTP test mode. */
+    public String serverFingerprint() {
+        return messenger.server().secure() ? ServerTrustCheck.savedFingerprint(store, messenger.server()) : null;
     }
 
     public void showSheet(Node sheet) {
+        showSheet(sheet, null);
+    }
+
+    public void closeSheetFor(Node owner) {
+        if (sheetOwner == owner) closeSheet();
+    }
+
+    public void showSheet(Node sheet, Node owner) {
+        sheetOwner = owner;
         Region shade = new Region();
         shade.getStyleClass().add("shade");
         shade.setOnMouseClicked(event -> closeSheet());
@@ -511,6 +659,7 @@ public final class MainView extends StackPane {
     }
 
     public void closeSheet() {
+        sheetOwner = null;
         List<Node> closing = List.copyOf(overlay.getChildren());
         overlay.setMouseTransparent(true);
         Motion.fadeOut(overlay, ui.lessMotion(), () -> {

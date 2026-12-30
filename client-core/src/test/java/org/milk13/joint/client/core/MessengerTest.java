@@ -95,6 +95,12 @@ class MessengerTest {
             assertThat(messenger.state()).isEqualTo(Messenger.State.ONLINE);
             assertThat(messenger.unreadTotal()).isZero();
             assertThat(messenger.chat(1).orElseThrow().lastReadMessageId()).isEqualTo(2);
+
+            // A delayed snapshot on the new socket must not undo the read mark loaded over REST.
+            transport.listener.onText(transport.codec.encode(Envelope.of(new ChatUpdatedPayload(summary(1, 1)))));
+            messenger.users("").get(5, TimeUnit.SECONDS);
+            assertThat(messenger.chat(1).orElseThrow().lastReadMessageId()).isEqualTo(2);
+            assertThat(messenger.unreadTotal()).isZero();
         } finally {
             messenger.closeAndWait(5_000);
         }

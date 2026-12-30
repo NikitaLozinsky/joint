@@ -51,10 +51,10 @@ class TuiProcessTest {
         TuiProcess alice = TuiProcess.startEnglish(aliceConfig, address);
         TuiProcess bob = TuiProcess.startEnglish(bobConfig, address);
         try {
-            alice.type("r", "alice", "password-1");
+            alice.type("yes", "r", "alice", "password-1");
             alice.waitFor("[connected]");
             alice.waitFor("--- #general");
-            bob.type("r", "bob", "password-1");
+            bob.type("yes", "r", "bob", "password-1");
             bob.waitFor("[connected]");
             bob.waitFor("--- #general");
 
@@ -111,10 +111,10 @@ class TuiProcessTest {
         TuiProcess aliceAgain = null;
         try {
             // Alice registers first and with that owns the server; bob and carol are members.
-            alice.type("r", "alice", "password-1");
+            alice.type("yes", "r", "alice", "password-1");
             alice.waitFor("--- #general");
-            bob.type("r", "bob", "password-1");
-            carol.type("r", "carol", "password-1");
+            bob.type("yes", "r", "bob", "password-1");
+            carol.type("yes", "r", "carol", "password-1");
             for (TuiProcess client : new TuiProcess[] {bob, carol}) {
                 client.waitFor("--- #general");
             }
@@ -154,6 +154,14 @@ class TuiProcessTest {
             carol.waitFor("Your chats");
             assertThat(carol.output()).doesNotContain("just between us").doesNotContain("got it");
 
+            alice.type("/rename Project A", "/owner bob");
+            alice.waitFor("Group renamed to Project A.");
+            alice.waitFor("Group owner: bob");
+            bob.type("/remove carol");
+            bob.waitFor("carol is no longer in Project A.");
+            alice.type("/leave");
+            alice.waitFor("alice is no longer in Project A.");
+
             // Unknown input is explained, not sent.
             alice.type("/nonsense", "/open 99", "/dm nobody-here");
             alice.waitFor("Unknown command /nonsense");
@@ -182,7 +190,9 @@ class TuiProcessTest {
             aliceAgain.waitFor("Switching to alice");
             aliceAgain.waitFor("[connected] You are alice");
             aliceAgain.type("/chats");
-            aliceAgain.waitFor("Team A");
+            aliceAgain.waitFor("Your chats");
+            aliceAgain.type("/open Project A");
+            aliceAgain.waitFor("No chat \"Project A\"");
             assertThat(aliceAgain.output()).doesNotContain("(l)og in or (r)egister?");
 
             // ... and logging out ends it, here and on the server; bob's account stays.
@@ -213,10 +223,10 @@ class TuiProcessTest {
         TuiProcess bobAgain = null;
         try {
             // The first user of a server is its owner, the next one a member.
-            alice.type("r", "alice", "password-1");
+            alice.type("yes", "r", "alice", "password-1");
             alice.waitFor("[connected] You are alice (owner) on");
             alice.waitFor("--- #general");
-            bob.type("r", "bob", "password-1");
+            bob.type("yes", "r", "bob", "password-1");
             bob.waitFor("[connected] You are bob (member) on");
             bob.waitFor("--- #general");
             alice.type("/users");
@@ -287,6 +297,8 @@ class TuiProcessTest {
         TuiProcess first = TuiProcess.start(aliceConfig, "--lang", "ru", "localhost:" + port);
         TuiProcess second = null;
         try {
+            first.waitFor("Тестовый режим без шифрования");
+            first.type("да");
             first.waitFor("(l) войти или (r) зарегистрироваться?");
             first.type("r", "alice", "short");
             first.waitFor("Запрос отклонён");
@@ -313,6 +325,98 @@ class TuiProcessTest {
                 second.kill();
             }
             server.stop();
+        }
+    }
+
+    @Test
+    void lineModeConfirmsHttpAndTlsBlocksDowngradeAndRejectsUnconfirmedHttp(
+            @TempDir Path httpData, @TempDir Path tlsDataA, @TempDir Path tlsDataB,
+            @TempDir Path httpRejectConfig, @TempDir Path tlsConfig) throws Exception {
+        int port = ServerProcess.freePort();
+        String address = "localhost:" + port;
+        ServerProcess httpServer = ServerProcess.start(port, httpData);
+        ServerProcess tlsA = null;
+        ServerProcess tlsB = null;
+        TuiProcess rejectHttp = null;
+        TuiProcess firstTls = null;
+        TuiProcess changedReject = null;
+        TuiProcess changedAccept = null;
+        TuiProcess downgrade = null;
+        try {
+            // 1. Declining HTTP test mode does NOT advance to login.
+            rejectHttp = TuiProcess.startEnglish(httpRejectConfig, address);
+            rejectHttp.waitFor("Unencrypted test mode");
+            rejectHttp.type("no");
+            rejectHttp.waitFor("Connection cancelled; saved trust settings were not changed.");
+            rejectHttp.waitFor("m) enter the address manually");
+            assertThat(rejectHttp.output()).doesNotContain("(l)og in or (r)egister?");
+            rejectHttp.kill();
+            rejectHttp = null;
+            httpServer.stop();
+            httpServer = null;
+
+            // 2. First TLS connection shows short fingerprint, requires yes, /whoami prints fingerprint.
+            tlsA = ServerProcess.startTls(port, tlsDataA);
+            firstTls = TuiProcess.startEnglish(tlsConfig, address);
+            firstTls.waitFor("Verify server certificate");
+            firstTls.waitFor("Presented fingerprint:");
+            firstTls.type("yes", "r", "alice", "password-1");
+            firstTls.waitFor("[connected] You are alice (owner) on");
+            firstTls.type("/whoami");
+            ClientStore store = new ClientStore(tlsConfig);
+            String pinA = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(store,
+                    new org.milk13.joint.client.core.ServerAddress(
+                            "Joint Server", "localhost", port, org.milk13.joint.client.core.ServerAddress.HTTPS));
+            assertThat(pinA).isNotNull();
+            String shortA = org.milk13.joint.protocol.Fingerprints.display(pinA);
+            firstTls.waitFor("Server certificate: " + shortA);
+            firstTls.type("/quit");
+            assertThat(firstTls.waitForExit(Duration.ofSeconds(15))).isZero();
+            firstTls = null;
+
+            // Remove only the account token so line mode re-checks the server against pinA.
+            ClientStore.Profile aliceProfile = store.lastAccount().orElseThrow();
+            store.forgetToken(aliceProfile);
+
+            // 3. Certificate change rejects plain "yes" (keeping pinA) and accepts explicit "trust".
+            tlsA.stop();
+            tlsA = null;
+            tlsB = ServerProcess.startTls(port, tlsDataB);
+
+            changedReject = TuiProcess.startEnglish(tlsConfig, address);
+            changedReject.waitFor("Server certificate changed");
+            changedReject.waitFor("Previously trusted: " + shortA);
+            changedReject.type("yes");
+            changedReject.waitFor("Connection cancelled; saved trust settings were not changed.");
+            assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(store, aliceProfile.address())).isEqualTo(pinA);
+            changedReject.kill();
+            changedReject = null;
+
+            changedAccept = TuiProcess.startEnglish(tlsConfig, address);
+            changedAccept.waitFor("Server certificate changed");
+            changedAccept.type("trust");
+            changedAccept.waitFor("(l)og in or (r)egister?");
+            String pinB = org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(store, aliceProfile.address());
+            assertThat(pinB).isNotNull().isNotEqualTo(pinA);
+            changedAccept.kill();
+            changedAccept = null;
+
+            // 4. Plain HTTP on previously TLS-pinned host:port is blocked with no prompt.
+            tlsB.stop();
+            tlsB = null;
+            httpServer = ServerProcess.start(port, httpData);
+            downgrade = TuiProcess.startEnglish(tlsConfig, address);
+            downgrade.waitFor("Encryption removed — blocked");
+            downgrade.waitFor("m) enter the address manually");
+            assertThat(downgrade.output()).doesNotContain("(l)og in or (r)egister?");
+            assertThat(org.milk13.joint.client.jvm.ServerTrustCheck.savedFingerprint(store, aliceProfile.address())).isEqualTo(pinB);
+        } finally {
+            for (TuiProcess proc : new TuiProcess[] {rejectHttp, firstTls, changedReject, changedAccept, downgrade}) {
+                if (proc != null) proc.kill();
+            }
+            if (httpServer != null) httpServer.stop();
+            if (tlsB != null) tlsB.stop();
+            if (tlsA != null) tlsA.stop();
         }
     }
 

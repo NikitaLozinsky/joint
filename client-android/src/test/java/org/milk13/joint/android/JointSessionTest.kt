@@ -20,7 +20,7 @@ class JointSessionTest {
     @Test
     fun staleListenerCallbacksAfterSessionReplacementOrLogoutAreIgnored() {
         val transport = NoNetworkTransport()
-        val session = JointSession("en", transport) {}
+        val session = JointSession(initialLanguage = "en", transport = transport, saveLanguage = {})
         try {
             val address = ServerAddress.parse("127.0.0.1:27346")
             val (_, oldListener) = session.attachSessionForTest(address, "alice", "token-1")
@@ -54,7 +54,7 @@ class JointSessionTest {
 
     @Test
     fun staleAsyncServerAndAuthCompletionsAfterNavigationAreIgnored() {
-        val session = JointSession("en", NoNetworkTransport()) {}
+        val session = JointSession(initialLanguage = "en", transport = NoNetworkTransport(), saveLanguage = {})
         try {
             val address = ServerAddress.parse("127.0.0.1:27346")
             val info = ServerInfo("Test", ProtocolConstants.PROTOCOL_VERSION, "0.17.6")
@@ -79,6 +79,107 @@ class JointSessionTest {
             assertNull(session.uiState.value.authError)
         } finally {
             session.shutdown()
+        }
+    }
+
+    @Test
+    fun processRestartRestoresSessionAndPrefsWhileLogoutAndKeyLossPreventAutoLogin() {
+        val storage = TokenVaultTest.InMemoryStorage()
+        val cipher = TokenVaultTest.JvmAesGcmCipher()
+        val vault = TokenVault(storage, cipher)
+        var savedLang = "en"
+        var savedTheme = ThemeModes.SYSTEM
+
+        val serverA = ServerAddress("Alpha", "10.0.2.2", 27346, ServerAddress.HTTP)
+        val serverB = ServerAddress("Beta", "10.0.2.2", 27347, ServerAddress.HTTP)
+
+        // 1. Login on serverA and serverB, change language & theme, navigate to Settings and back.
+        val first = JointSession(
+            initialLanguage = savedLang,
+            initialTheme = savedTheme,
+            transport = NoNetworkTransport(),
+            vault = vault,
+            autoStartRestored = false,
+            saveLanguage = { savedLang = it },
+            saveTheme = { savedTheme = it },
+        )
+        try {
+            first.setLanguage("ru")
+            first.setTheme(ThemeModes.DARK)
+            first.attachSessionForTest(serverA, "alice", "token-alpha")
+            first.attachSessionForTest(serverB, "bob", "token-beta")
+            first.openSettings()
+            assertEquals(Screen.SETTINGS, first.uiState.value.screen)
+            first.closeSettings()
+            assertEquals(Screen.CHAT, first.uiState.value.screen)
+        } finally {
+            first.shutdown()
+        }
+
+        // 2. Simulated process restart restores active session (bob on serverB), language, and theme.
+        val restarted = JointSession(
+            initialLanguage = savedLang,
+            initialTheme = savedTheme,
+            transport = NoNetworkTransport(),
+            vault = vault,
+            autoStartRestored = false,
+            saveLanguage = { savedLang = it },
+            saveTheme = { savedTheme = it },
+        )
+        try {
+            assertEquals(Screen.CHAT, restarted.uiState.value.screen)
+            assertEquals("bob", restarted.uiState.value.username)
+            assertEquals(serverB.authority(), restarted.uiState.value.serverAddress?.authority())
+            assertEquals("ru", restarted.uiState.value.languageChoice)
+            assertEquals(ThemeModes.DARK, restarted.uiState.value.themeChoice)
+
+            // Switch to saved serverA -> restores alice without leaking bob's token.
+            restarted.resumeSavedSession(TokenVault.serverKey(serverA))
+            assertEquals("alice", restarted.uiState.value.username)
+            assertEquals(serverA.authority(), restarted.uiState.value.serverAddress?.authority())
+
+            // Logout clears serverA session -> next process start must NOT auto-login.
+            restarted.logout()
+            assertEquals(Screen.AUTH, restarted.uiState.value.screen)
+        } finally {
+            restarted.shutdown()
+        }
+
+        val afterLogout = JointSession(
+            initialLanguage = savedLang,
+            initialTheme = savedTheme,
+            transport = NoNetworkTransport(),
+            vault = vault,
+            autoStartRestored = false,
+            saveLanguage = { savedLang = it },
+            saveTheme = { savedTheme = it },
+        )
+        try {
+            assertEquals(Screen.SERVER, afterLogout.uiState.value.screen)
+            assertTrue("serverB remains saved separately", afterLogout.uiState.value.savedSessions.any { it.username == "bob" })
+            // Re-activate serverB, then delete the Keystore key.
+            afterLogout.resumeSavedSession(TokenVault.serverKey(serverB))
+            assertEquals("bob", afterLogout.uiState.value.username)
+        } finally {
+            afterLogout.shutdown()
+        }
+
+        cipher.deleteKey()
+        val afterKeyLoss = JointSession(
+            initialLanguage = savedLang,
+            initialTheme = savedTheme,
+            transport = NoNetworkTransport(),
+            vault = vault,
+            autoStartRestored = false,
+            saveLanguage = { savedLang = it },
+            saveTheme = { savedTheme = it },
+        )
+        try {
+            assertEquals(Screen.SERVER, afterKeyLoss.uiState.value.screen)
+            assertTrue("Key loss must surface session-ended notice", afterKeyLoss.uiState.value.serverError != null)
+            assertTrue("No auto-login after key loss", !afterKeyLoss.uiState.value.signedIn)
+        } finally {
+            afterKeyLoss.shutdown()
         }
     }
 

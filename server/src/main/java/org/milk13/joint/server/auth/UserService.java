@@ -1,5 +1,7 @@
 package org.milk13.joint.server.auth;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
@@ -7,6 +9,7 @@ import org.milk13.joint.protocol.Roles;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.UserUpdatedPayload;
+import org.milk13.joint.server.admin.AuditRepository;
 import org.milk13.joint.server.realtime.ConnectionRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,11 +27,14 @@ public class UserService {
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository users;
+    private final AuditRepository audit;
     private final ConnectionRegistry registry;
     private final TransactionTemplate transaction;
 
-    public UserService(UserRepository users, ConnectionRegistry registry, TransactionTemplate transaction) {
+    public UserService(UserRepository users, AuditRepository audit, ConnectionRegistry registry,
+                       TransactionTemplate transaction) {
         this.users = users;
+        this.audit = audit;
         this.registry = registry;
         this.transaction = transaction;
     }
@@ -77,6 +83,10 @@ public class UserService {
                         + "' to '" + newRole + "'");
             }
             users.setRole(target.id(), newRole);
+            if (!newRole.equals(oldRole)) {
+                audit.record(Instant.now().truncatedTo(ChronoUnit.MILLIS), actor.id(),
+                        "role.changed", target.username(), oldRole + " -> " + newRole);
+            }
             return new Object[] {target, oldRole};
         });
         User target = (User) changed[0];

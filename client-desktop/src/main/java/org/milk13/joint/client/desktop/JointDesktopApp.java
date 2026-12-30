@@ -179,13 +179,13 @@ public class JointDesktopApp extends Application {
     private void showMain(Profile profile) {
         closeMain();
         ServerAddress server = profile.address();
-        mainView = new MainView(ui, stage, server, profile.username(), profile.token(), new MainView.Exit() {
+        mainView = new MainView(ui, stage, store, profile, new MainView.Exit() {
             @Override
             public void loggedOut() {
                 // Only this account is removed; with others left, they are offered.
                 store.removeAccount(profile);
                 if (store.accounts().isEmpty()) {
-                    showLogin(server, null, null);
+                    showLogin(mainView.server(), null, null);
                 } else {
                     showAccounts(ui.t("accounts.loggedOut", ui.t("accounts.row", server.name(), profile.username())));
                 }
@@ -194,7 +194,7 @@ public class JointDesktopApp extends Application {
             @Override
             public void sessionEnded() {
                 store.forgetToken(profile);
-                showLogin(server, profile.username(), ui.t("login.sessionEnded"));
+                showLogin(mainView.server(), profile.username(), ui.t("login.sessionEnded"));
             }
 
             @Override

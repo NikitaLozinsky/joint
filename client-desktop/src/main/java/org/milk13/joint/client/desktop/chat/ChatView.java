@@ -37,6 +37,7 @@ import org.milk13.joint.client.core.Messenger.Delivery;
 import org.milk13.joint.client.core.Messenger.Line;
 import org.milk13.joint.client.core.Messenger.State;
 import org.milk13.joint.client.core.Messenger;
+import org.milk13.joint.client.desktop.StateView;
 import org.milk13.joint.client.desktop.Ui;
 import org.milk13.joint.client.desktop.shell.MainView;
 import org.milk13.joint.protocol.ChatKinds;
@@ -77,12 +78,16 @@ public final class ChatView extends BorderPane {
     private StackPane headerAvatar;
     private Label headerTitle;
     private Label headerSubtitle;
+    private final Button manageGroup;
     private Button addMember;
     private ListView<Row> messages;
-    private Label messagesPlaceholder;
+    private StateView messagesPlaceholder;
     private HBox banner;
+    private StackPane bannerIcon;
     private Label bannerText;
     private Button reconnect;
+    private String lastProblemCode;
+    private String lastProblemText;
     private TextArea input;
     private Button send;
     private Label counter;
@@ -102,11 +107,15 @@ public final class ChatView extends BorderPane {
         headerSubtitle.setId("chatSubtitle");
         headerSubtitle.getStyleClass().addAll("muted", "small");
         VBox titles = new VBox(1, headerTitle, headerSubtitle);
+        titles.setMinWidth(0);
         HBox.setHgrow(titles, Priority.ALWAYS);
         addMember = new Button(ui.t("chat.addMember"), Ui.icon(Ui.ICON_PLUS, 16));
         addMember.setId("addMember");
-        addMember.setOnAction(event -> selected().ifPresent(chat -> main.showSheet(UserSheet.addMember(main, chat))));
-        HBox header = new HBox(10, back, headerAvatar, titles, addMember);
+        addMember.setOnAction(event -> selected().ifPresent(chat -> main.showSheet(UserSheet.addMember(main, chat), this)));
+        manageGroup = iconButton("manageGroup", Ui.ICON_SETTINGS, ui.t("group.manage"));
+        manageGroup.setAccessibleText(ui.t("group.manage"));
+        manageGroup.setOnAction(event -> selected().ifPresent(chat -> main.showSheet(new GroupSheet(main, chat), this)));
+        HBox header = new HBox(10, back, headerAvatar, titles, addMember, manageGroup);
         header.getStyleClass().add("conversation-header");
         header.setAlignment(Pos.CENTER_LEFT);
 
@@ -114,13 +123,11 @@ public final class ChatView extends BorderPane {
         messages.setId("messages");
         messages.getStyleClass().add("messages");
         messages.setFocusTraversable(false);
-        messagesPlaceholder = new Label();
-        messagesPlaceholder.setId("messagesPlaceholder");
-        messagesPlaceholder.getStyleClass().add("muted");
-        messagesPlaceholder.setWrapText(true);
+        messagesPlaceholder = new StateView(ui, "messagesPlaceholder", "retryMessages");
         messages.setPlaceholder(messagesPlaceholder);
         messages.setCellFactory(list -> new MessageCell());
 
+        bannerIcon = new StackPane();
         bannerText = new Label();
         bannerText.setId("banner");
         bannerText.setWrapText(true);
@@ -128,8 +135,9 @@ public final class ChatView extends BorderPane {
         bannerText.setMaxWidth(Double.MAX_VALUE);
         reconnect = new Button(ui.t("state.reconnect"));
         reconnect.setId("reconnect");
+        reconnect.setMinWidth(Region.USE_PREF_SIZE);
         reconnect.setOnAction(event -> messenger.reconnectNow());
-        banner = new HBox(10, bannerText, reconnect);
+        banner = new HBox(10, bannerIcon, bannerText, reconnect);
         banner.getStyleClass().add("banner");
         banner.setAlignment(Pos.CENTER_LEFT);
 
@@ -201,7 +209,10 @@ public final class ChatView extends BorderPane {
         boolean offline = state == State.OFFLINE;
         setShown(banner, offline || (state == State.CONNECTING && !messenger.chats().isEmpty()));
         setShown(reconnect, offline);
+        banner.getStyleClass().removeAll("joint-banner-offline", "joint-banner-connecting");
         if (offline) {
+            banner.getStyleClass().add("joint-banner-offline");
+            bannerIcon.getChildren().setAll(Ui.icon(Ui.ICON_OFFLINE, 16));
             // What happened, in the user's language; the technical detail is in the tooltip.
             Disconnect problem = messenger.problem();
             String text = problem == null ? ui.t("problem.none") : ui.messages().problem(problem.problem());
@@ -212,6 +223,8 @@ public final class ChatView extends BorderPane {
             }
             bannerText.setText(text);
         } else {
+            banner.getStyleClass().add("joint-banner-connecting");
+            bannerIcon.getChildren().setAll(Ui.icon(Ui.ICON_LOADING, 16));
             bannerText.setText(ui.t("state.connecting"));
         }
     }
@@ -239,6 +252,8 @@ public final class ChatView extends BorderPane {
         }
         headerSubtitle.setText(subtitle);
         boolean groupOwner = username.equalsIgnoreCase(current.owner());
+        setShown(manageGroup, ChatKinds.GROUP.equals(current.kind())
+                && messenger.supports(ProtocolConstants.Features.GROUP_MANAGEMENT));
         setShown(addMember, ChatKinds.GROUP.equals(current.kind())
                 && Roles.canManageGroup(messenger.role(), groupOwner));
     }
@@ -412,13 +427,48 @@ public final class ChatView extends BorderPane {
         pendingAnchor = null;
     }
 
+    public void showLoadProblem(String code, String text) {
+        this.lastProblemCode = code;
+        this.lastProblemText = text;
+        showMessagesPlaceholder();
+    }
+
+    public void stop() {
+        messagesPlaceholder.stop();
+    }
+
     public void showMessagesPlaceholder() {
         if (selectedChat == null) {
             return;
         }
         Conversation current = messenger.conversation(selectedChat);
-        messagesPlaceholder.setText(ui.t(current.loaded() ? "chat.empty"
-                : messenger.state() == State.OFFLINE ? "chat.waitingForConnection" : "chat.loading"));
+        if (current.loaded()) {
+            lastProblemCode = null;
+            lastProblemText = null;
+            messagesPlaceholder.show(StateView.Kind.EMPTY, ui.t("chat.empty"));
+            return;
+        }
+        State state = messenger.state();
+        if (state == State.OFFLINE) {
+            Disconnect problem = messenger.problem();
+            String detail = problem == null ? ui.t("chat.waitingForConnection")
+                    : ui.messages().problem(problem.problem()) + " — " + ui.t("chat.waitingForConnection");
+            messagesPlaceholder.show(StateView.Kind.OFFLINE, ui.t("state.title.offline"), detail,
+                    ui.t("state.reconnect"), messenger::reconnectNow);
+        } else if (lastProblemText != null) {
+            boolean offlineErr = Messenger.FAILURE_OFFLINE.equals(lastProblemCode);
+            messagesPlaceholder.show(offlineErr ? StateView.Kind.OFFLINE : StateView.Kind.ERROR,
+                    ui.t(offlineErr ? "state.title.offline" : "state.title.error"),
+                    ui.t("chat.errorMessages", lastProblemText),
+                    ui.t("state.action.retry"), () -> {
+                        lastProblemCode = null;
+                        lastProblemText = null;
+                        showMessagesPlaceholder();
+                        messenger.openChat(selectedChat);
+                    });
+        } else {
+            messagesPlaceholder.show(StateView.Kind.LOADING, ui.t("chat.loading"));
+        }
     }
 
     private static String key(Line line) {
@@ -455,12 +505,22 @@ public final class ChatView extends BorderPane {
         }
     }
 
+    public void clearSelection() {
+        selectedChat = null;
+        messages.getItems().clear();
+        input.clear();
+        headerTitle.setText("");
+        headerSubtitle.setText("");
+    }
+
     public void select(long chatId) {
         boolean changed = selectedChat == null || selectedChat != chatId;
         boolean wasHidden = !isVisible();
         selectedChat = chatId;
         if (changed) {
             newestShown = null;
+            lastProblemCode = null;
+            lastProblemText = null;
             messages.getItems().clear();
             messenger.openChat(chatId);
             input.clear();

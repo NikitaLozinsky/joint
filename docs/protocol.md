@@ -106,6 +106,9 @@ Authorization: Bearer q3Vh...43 characters...
 | `POST /api/chats`                 | yes   | open a direct chat or create a group (not for guests) |
 | `GET /api/chats/{id}/messages`    | yes   | messages of a chat (members only)                   |
 | `POST /api/chats/{id}/read`       | yes   | mark messages as read (members only)                |
+| `PATCH /api/chats/{id}` | yes | rename a group using `{"title":"Planning"}` |
+| `PUT /api/chats/{id}/owner` | yes | transfer ownership using `{"username":"carol"}` |
+| `DELETE /api/chats/{id}/members/{username}` | yes | leave a group or remove a member |
 | `POST /api/chats/{id}/members`    | yes   | add a user to a group (its owner, or a member of it who is owner or administrator of the server) |
 | `GET /api/boards?chatId=7` | yes | summaries of accessible boards, optional chat filter |
 | `GET /api/boards/{id}` | yes | board snapshot |
@@ -121,6 +124,11 @@ Authorization: Bearer q3Vh...43 characters...
 | `POST /api/cards/{id}/move` | yes | move a card within this board |
 | `DELETE /api/cards/{id}` | yes | remove a card |
 | `GET /api/cards?assignee=me` | yes | accessible assignments, unfinished first |
+| `GET /api/admin/settings` | yes | effective server settings and config-locked keys (owner and administrators) |
+| `PUT /api/admin/settings` | yes | update unlocked server settings, writes audit log (owner only) |
+| `POST /api/admin/invites` | yes | create a one-time or limited-use invitation code (owner and administrators) |
+| `GET /api/admin/audit?before=&limit=` | yes | audit log entries, newest first (owner only) |
+| `PUT /api/server/owner` | yes | transfer server ownership with current password confirmation (owner only) |
 
 ### 2.1 Errors
 
@@ -132,6 +140,7 @@ show their own text in the user's language; `message` is English, for logs and a
 | 400         | `bad_request`     | missing or malformed body or parameter, a value breaks the rules  |
 | 401         | `unauthorized`    | no token, invalid, expired or revoked token; wrong name or password at login |
 | 403         | `forbidden`       | not a member of the chat; the user's role does not allow it (see 2.4); a path outside the API |
+| 403         | `registration_closed` | registration is closed or requires an active invitation code (C5, C9.2) |
 | 404         | `not_found`       | the chat or user does not exist                                   |
 | 405         | `bad_request`     | wrong HTTP method                                                 |
 | 409 | `limit_reached` | board, column or card count exceeded |
@@ -223,7 +232,7 @@ Who may do what; "no" is answered with `forbidden` and changes nothing:
 | `GET /api/users`                           | yes   | yes   | yes    | no    |
 | `POST /api/chats` for a new direct chat or a group | yes | yes | yes | no  |
 | `POST /api/chats` for a direct chat that exists already (returns it) | yes | yes | yes | yes |
-| `POST /api/chats/{id}/members` in a group they created | yes | yes | yes | no |
+| `POST /api/chats/{id}/members` in a group they own | yes | yes | yes | no |
 | `POST /api/chats/{id}/members` in a group they are only a member of | yes | yes | no | no |
 | `PUT /api/users/{name}/role`               | see below | see below | no | no |
 
@@ -262,7 +271,7 @@ There are three kinds of chats:
 |-----------|---------------------------------------------------------------|----------------------------|
 | `general` | every user of the server; exactly one such chat exists        | the server                 |
 | `direct`  | exactly two users; at most one direct chat per pair           | `POST /api/chats`          |
-| `group`   | its creator (the owner) and the users the owner adds          | `POST /api/chats`          |
+| `group`   | the current owner and the other group members          | `POST /api/chats`          |
 
 A chat as one of its members sees it (`ChatSummary`):
 
@@ -276,7 +285,7 @@ A chat as one of its members sees it (`ChatSummary`):
 | `kind`              | `general`, `direct` or `group`                                                  |
 | `title`             | name to show: `general`, the group title, or for a direct chat the other user   |
 | `peer`              | direct chats only: the other user                                               |
-| `owner`             | groups only: the user who created the group (owning a group is not a role on the server) |
+| `owner`             | groups only: the current group owner (independent of server role) |
 | `members`           | user names in alphabetical order; empty for the general chat                    |
 | `memberCount`       | number of members                                                               |
 | `lastMessage`       | the newest message (see 3.2), missing if the chat is empty                      |
@@ -298,7 +307,7 @@ A chat as one of its members sees it (`ChatSummary`):
   ask at the same moment). A chat with oneself is `bad_request`, an unknown user `not_found`.
   A guest cannot start a direct chat (`forbidden`), but gets the one someone started with them.
 * `group`: the title has 1 to 64 characters (surrounding spaces are removed) and need not be
-  unique. `members` may be empty or missing; the creator is always a member and the owner. If
+  unique. `members` may be empty or missing; the creator is initially a member and the owner. If
   one of the names does not exist, the answer is `not_found` and no group is created. A guest
   cannot create a group (`forbidden`).
 
@@ -362,6 +371,7 @@ is rejected with an `error` message (`bad_request`).
 |----------------|------------------|--------------------------------------------------------|
 | `auth`         | client → server  | `token`                                                |
 | `chat.message` | both             | `chatId`, `text` (client); plus `messageId`, `author`, `sentAt` (server) |
+| `chat.removed` | server → client | `chatId` of a group this user has left or been removed from |
 | `chat.updated` | server → client  | `chat` (a `ChatSummary`, see 2.5)                      |
 | `board.changed` | server → client | `patch` (see Task boards below) |
 | `user.updated` | server → client  | `user` (the user of the connection with their role, see 2.4) |
@@ -403,6 +413,25 @@ Server to client (all fields, assigned by the server when the message is stored)
 * `author`, `messageId` and `sentAt` sent by a client are ignored: the server sets them.
 * The stored message goes to every connection of every member of the chat, including the
   sender's own connections (other devices of the same user see it too).
+
+#### Group management and `chat.removed`
+
+The server advertises `group-management`. All actions require current group membership.
+The owner below is the current group owner. Server staff means a server owner or administrator.
+
+| Action | Group owner (non-guest) | Other staff | Other member | Guest |
+|---|---|---|---|---|
+| Rename, add or remove another member except the owner | yes | yes | no | no |
+| Transfer to another existing non-guest member | yes | no | no | no |
+| Leave | transfer first | yes | yes | yes |
+
+A demoted group owner needs a non-guest role again before transferring. No one can remove
+the current owner. Rename uses the creation title limits. Remaining members receive
+`chat.updated`. The caller receives their updated ChatSummary, except on leaving.
+On leaving, the response and the `chat.removed` payload sent to all departing sessions
+are `{"chatId":7}`. Clients discard cached conversations, pending messages and boards.
+Rejoining requires a new invitation by a manager. Board assignments stay on the cards
+but are excluded from the departing user's assigned cards while access is revoked.
 
 #### `chat.updated`
 

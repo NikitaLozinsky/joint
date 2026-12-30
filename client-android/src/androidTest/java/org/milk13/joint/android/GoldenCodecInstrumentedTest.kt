@@ -12,8 +12,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.milk13.joint.protocol.JsonCodec
+import org.milk13.joint.protocol.api.RenameGroupRequest
 import org.milk13.joint.protocol.api.AddMemberRequest
 import org.milk13.joint.protocol.api.ApiError
+import org.milk13.joint.protocol.api.AuditEntry
 import org.milk13.joint.protocol.api.AuthRequest
 import org.milk13.joint.protocol.api.AuthResponse
 import org.milk13.joint.protocol.api.BoardSummary
@@ -23,7 +25,12 @@ import org.milk13.joint.protocol.api.Board
 import org.milk13.joint.protocol.api.BoardPatch
 import org.milk13.joint.protocol.api.CardRef
 import org.milk13.joint.protocol.api.CreateBoardRequest
+import org.milk13.joint.protocol.api.CreateInviteRequest
+import org.milk13.joint.protocol.api.InviteResponse
+import org.milk13.joint.protocol.api.ServerSettings
+import org.milk13.joint.protocol.api.TransferOwnerRequest
 import org.milk13.joint.protocol.api.UpdateBoardRequest
+import org.milk13.joint.protocol.api.UpdateServerSettingsRequest
 import org.milk13.joint.protocol.api.CreateColumnRequest
 import org.milk13.joint.protocol.api.UpdateColumnRequest
 import org.milk13.joint.protocol.api.MoveColumnRequest
@@ -40,6 +47,7 @@ import org.milk13.joint.protocol.api.UserSummary
 import org.milk13.joint.protocol.message.AckPayload
 import org.milk13.joint.protocol.message.AuthPayload
 import org.milk13.joint.protocol.message.ChatMessagePayload
+import org.milk13.joint.protocol.message.ChatRemovedPayload
 import org.milk13.joint.protocol.message.ChatUpdatedPayload
 import org.milk13.joint.protocol.message.ErrorPayload
 import org.milk13.joint.protocol.message.MessageType
@@ -58,8 +66,10 @@ class GoldenCodecInstrumentedTest {
 
     private val dtoTypes: Map<String, Class<*>> = mapOf(
         "AckPayload" to AckPayload::class.java,
+        "RenameGroupRequest" to RenameGroupRequest::class.java,
         "AddMemberRequest" to AddMemberRequest::class.java,
         "ApiError" to ApiError::class.java,
+        "AuditEntry" to AuditEntry::class.java,
         "AuthPayload" to AuthPayload::class.java,
         "AuthRequest" to AuthRequest::class.java,
         "AuthResponse" to AuthResponse::class.java,
@@ -71,7 +81,12 @@ class GoldenCodecInstrumentedTest {
         "BoardPatch" to BoardPatch::class.java,
         "CardRef" to CardRef::class.java,
         "CreateBoardRequest" to CreateBoardRequest::class.java,
+        "CreateInviteRequest" to CreateInviteRequest::class.java,
+        "InviteResponse" to InviteResponse::class.java,
+        "ServerSettings" to ServerSettings::class.java,
+        "TransferOwnerRequest" to TransferOwnerRequest::class.java,
         "UpdateBoardRequest" to UpdateBoardRequest::class.java,
+        "UpdateServerSettingsRequest" to UpdateServerSettingsRequest::class.java,
         "CreateColumnRequest" to CreateColumnRequest::class.java,
         "UpdateColumnRequest" to UpdateColumnRequest::class.java,
         "MoveColumnRequest" to MoveColumnRequest::class.java,
@@ -80,6 +95,7 @@ class GoldenCodecInstrumentedTest {
         "MoveCardRequest" to MoveCardRequest::class.java,
         "BoardChangedPayload" to BoardChangedPayload::class.java,
         "ChatSummary" to ChatSummary::class.java,
+        "ChatRemovedPayload" to ChatRemovedPayload::class.java,
         "ChatUpdatedPayload" to ChatUpdatedPayload::class.java,
         "CreateChatRequest" to CreateChatRequest::class.java,
         "ErrorPayload" to ErrorPayload::class.java,

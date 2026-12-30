@@ -23,8 +23,13 @@ import org.milk13.joint.client.core.transport.Transport;
 import org.milk13.joint.protocol.ErrorCodes;
 import org.milk13.joint.protocol.ProtocolConstants;
 import org.milk13.joint.protocol.api.BoardPatch;
+import org.milk13.joint.protocol.api.AuditEntry;
 import org.milk13.joint.protocol.api.ChatSummary;
+import org.milk13.joint.protocol.api.CreateInviteRequest;
+import org.milk13.joint.protocol.api.InviteResponse;
 import org.milk13.joint.protocol.api.ServerInfo;
+import org.milk13.joint.protocol.api.ServerSettings;
+import org.milk13.joint.protocol.api.UpdateServerSettingsRequest;
 import org.milk13.joint.protocol.api.UserSummary;
 import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
@@ -46,7 +51,7 @@ import org.slf4j.LoggerFactory;
  *
  * <p><b>Connection.</b> After {@link #start()} the messenger connects, and reconnects on its own
  * after a lost connection (after 1, 2, 5, 10, then every 30 seconds; {@link #reconnectNow()}
- * skips the wait). It always connects to the one address it was created with. On every
+ * skips the wait). Pinned sessions can rediscover a moved server. On every
  * (re)connect it opens the WebSocket first and then reads the chat list and the messages it has
  * missed over REST, so nothing is lost and nothing is shown twice. When the server rejects the
  * session token, the state becomes {@link State#SIGNED_OUT} and it stops: the user must log in again.
@@ -148,7 +153,17 @@ public final class Messenger implements AutoCloseable {
     private static final Conversation NOT_LOADED = new Conversation(Collections.<Line>emptyList(), false, false);
 
     private final Transport transport;
-    private final ServerAddress server;
+    /** Only find runs outside the messenger worker. It must never change the saved address. */
+    public interface Relocation {
+        void connected(String serverId);
+        ServerAddress find() throws IOException, InterruptedException;
+        ServerAddress accept(ServerAddress verified);
+        void close();
+    }
+
+    private Relocation relocation;
+    private Thread search;
+    private int failedConnections;
     private final String username;
     private final String token;
     private final JointApi api;
@@ -161,6 +176,7 @@ public final class Messenger implements AutoCloseable {
 
     // --- used only on the worker thread ------------------------------------------------------
     private ChatConnection connection;
+    private volatile Events events;
     /** Counts connections; events of an older connection are ignored. */
     private int generation;
     private final Map<Long, ChatSummary> chats = new HashMap<>();
@@ -226,7 +242,6 @@ public final class Messenger implements AutoCloseable {
 
     Messenger(Transport transport, ServerAddress server, String username, String token, Listener listener, Clock clock) {
         this.transport = transport;
-        this.server = server;
         this.username = username;
         this.token = token;
         this.listener = listener;
@@ -238,6 +253,11 @@ public final class Messenger implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
+    }
+
+    /** Call before start for a pinned profile. */
+    public void setRelocation(Relocation relocation) {
+        this.relocation = relocation;
     }
 
     /** Call before {@link #start()}: {@code false} leaves reconnecting to {@link #reconnectNow()}. */
@@ -264,7 +284,7 @@ public final class Messenger implements AutoCloseable {
     }
 
     public ServerAddress server() {
-        return server;
+        return api.server();
     }
 
     public String username() {
@@ -305,10 +325,24 @@ public final class Messenger implements AutoCloseable {
 
     /** The chats of the user, most recently active first. */
     public List<ChatSummary> chats() {
-        return chatsSnapshot;
+        if (!removalPending()) return chatsSnapshot;
+        var visible = new ArrayList<>(chatsSnapshot);
+        visible.removeIf(chat -> removing(chat.id()));
+        return Collections.unmodifiableList(visible);
+    }
+
+    boolean removalPending() {
+        Events current = events;
+        return current != null && !current.removals.isEmpty();
+    }
+
+    boolean removing(long id) {
+        Events current = events;
+        return current != null && current.removals.containsKey(id);
     }
 
     public Optional<ChatSummary> chat(long chatId) {
+        if (removing(chatId)) return Optional.empty();
         for (ChatSummary chat : chatsSnapshot) {
             if (chat.id() == chatId) {
                 return Optional.of(chat);
@@ -321,13 +355,14 @@ public final class Messenger implements AutoCloseable {
     public int unreadTotal() {
         int total = 0;
         for (ChatSummary chat : chatsSnapshot) {
-            total += chat.unreadCount();
+            if (!removing(chat.id())) total += chat.unreadCount();
         }
         return total;
     }
 
     /** The messages of a chat that have been loaded so far; see {@link #openChat}. */
     public Conversation conversation(long chatId) {
+        if (removing(chatId)) return NOT_LOADED;
         Conversation conversation = conversations.get(chatId);
         return conversation == null ? NOT_LOADED : conversation;
     }
@@ -433,9 +468,45 @@ public final class Messenger implements AutoCloseable {
         return async(() -> api.setRole(user, newRole));
     }
 
+    public CompletableFuture<ServerSettings> serverSettings() {
+        return async(api::serverSettings);
+    }
+
+    public CompletableFuture<ServerSettings> updateServerSettings(UpdateServerSettingsRequest request) {
+        return async(() -> api.updateServerSettings(request));
+    }
+
+    public CompletableFuture<InviteResponse> createInvite(CreateInviteRequest request) {
+        return async(() -> api.createInvite(request));
+    }
+
+    public CompletableFuture<List<AuditEntry>> auditLog(Long before, int limit) {
+        return async(() -> api.auditLog(before, limit));
+    }
+
+    public CompletableFuture<UserSummary> transferServerOwnership(String targetUsername, String password) {
+        return async(() -> api.transferServerOwnership(targetUsername, password));
+    }
+
     /** Adds a user to a group, see {@link org.milk13.joint.protocol.Roles#canManageGroup}. */
     public CompletableFuture<ChatSummary> addMember(long chatId, String member) {
         return async(() -> remember(api.addMember(chatId, member)));
+    }
+
+    public CompletableFuture<ChatSummary> renameGroup(long chatId, String title) {
+        return async(() -> remember(api.renameGroup(chatId, title)));
+    }
+
+    public CompletableFuture<ChatSummary> transferOwnership(long chatId, String member) {
+        return async(() -> remember(api.transferOwnership(chatId, member)));
+    }
+
+    public CompletableFuture<Void> removeMember(long chatId, String member) {
+        return async(() -> {
+            api.removeMember(chatId, member);
+            if (username.equalsIgnoreCase(member)) forgetChat(chatId);
+            return null;
+        });
     }
 
     /**
@@ -499,7 +570,8 @@ public final class Messenger implements AutoCloseable {
         try {
             // Live channel first, then the stored state: what is written in between arrives
             // over the channel, what was written before is in the answers below.
-            connection = ChatConnection.open(transport, server, token, new Events(attempt));
+            events = new Events(attempt);
+            connection = ChatConnection.open(transport, server(), token, events);
             // The role may have changed while this client was not connected.
             roleIs(api.me().role());
             ServerInfo serverInfo = api.serverInfo();
@@ -511,6 +583,9 @@ public final class Messenger implements AutoCloseable {
                     catchUp(entry.getKey(), entry.getValue());
                 }
             }
+            cancelSearch();
+            failedConnections = 0;
+            if (relocation != null) relocation.connected(serverInfo.serverId());
             retryIndex = 0;
             setState(State.ONLINE, null);
             if (activeChatId != null) {
@@ -532,9 +607,59 @@ public final class Messenger implements AutoCloseable {
         } catch (IOException e) {
             dropConnection();
             offline(new Disconnect(ConnectionProblem.UNREACHABLE, describe(e)));
+            if (!closed && autoReconnect && relocation != null && ++failedConnections >= 2 && search == null) {
+                startSearch();
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private void startSearch() {
+        search = new Thread(() -> {
+            ServerAddress candidate = null;
+            try {
+                candidate = relocation.find();
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+            } catch (IOException | RuntimeException failure) {
+                log.debug("Server discovery failed", failure);
+            }
+            Thread owner = Thread.currentThread();
+            ServerAddress result = candidate;
+            submit(() -> {
+                if (search != owner || ended()) return;
+                search = null;
+                if (result == null || state != State.OFFLINE) return;
+                ServerAddress address = relocation.accept(result);
+                if (address != null) {
+                    api.relocate(address);
+                    failedConnections = 0;
+                    connect();
+                }
+            });
+        }, "joint-rediscovery");
+        search.setDaemon(true);
+        search.start();
+    }
+
+    private void cancelSearch() {
+        if (search != null) {
+            search.interrupt();
+            search = null;
+        }
+    }
+
+    private void forgetChat(long id) {
+        if (chats.remove(id) == null) return;
+        activity.remove(id);
+        histories.remove(id);
+        conversations.remove(id);
+        awaitingAck.values().removeIf(pending -> pending.chatId == id);
+        if (activeChatId != null && activeChatId == id) activeChatId = null;
+        publishChats();
+        boards.removeChat(id);
+        listener.onMessagesChanged(id);
     }
 
     private void loadChats() throws ApiException, IOException, InterruptedException {
@@ -546,6 +671,8 @@ public final class Messenger implements AutoCloseable {
             chats.put(list.get(i).id(), list.get(i));
             activity.put(list.get(i).id(), ++activityCounter);
         }
+        if (activeChatId != null && !chats.containsKey(activeChatId)) activeChatId = null;
+        awaitingAck.values().removeIf(pending -> !chats.containsKey(pending.chatId));
         histories.keySet().retainAll(chats.keySet());
         conversations.keySet().retainAll(chats.keySet());
         publishChats();
@@ -587,6 +714,7 @@ public final class Messenger implements AutoCloseable {
     }
 
     private void signedOut() {
+        cancelSearch();
         cancelRetry();
         dropConnection();
         failPending();
@@ -595,9 +723,11 @@ public final class Messenger implements AutoCloseable {
     }
 
     private void shutDown() {
+        cancelSearch();
         cancelRetry();
         dropConnection();
         boards.clear();
+        if (relocation != null) relocation.close();
         setState(State.CLOSED, null);
     }
 
@@ -633,6 +763,8 @@ public final class Messenger implements AutoCloseable {
     /** Hands the events of one connection to the worker thread. */
     private final class Events implements ChatListener {
 
+        // A REST request can be blocking the worker when the socket revokes access.
+        private final Map<Long, Object> removals = new ConcurrentHashMap<>();
         private final int attempt;
 
         Events(int attempt) {
@@ -652,6 +784,16 @@ public final class Messenger implements AutoCloseable {
         public void onBoardChanged(BoardPatch patch) {
             submit(() -> {
                 if (attempt == generation) boards.receive(patch);
+            });
+        }
+
+        @Override
+        public void onChatRemoved(long id) {
+            Object marker = new Object();
+            removals.put(id, marker);
+            submit(() -> {
+                if (attempt == generation) forgetChat(id);
+                removals.remove(id, marker);
             });
         }
 
@@ -755,6 +897,7 @@ public final class Messenger implements AutoCloseable {
 
     /** Adds a chat to the list or replaces its entry; returns the entry that is now in the list. */
     private ChatSummary remember(ChatSummary chat) {
+        if (removing(chat.id())) return chat;
         ChatSummary known = chats.get(chat.id());
         ChatSummary merged = chat;
         if (known == null) {

@@ -87,7 +87,7 @@ class BeaconSearchTest {
             throw new java.io.IOException("simulated send failure");
         });
         java.util.List<String> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
-        search.search(local, Duration.ofMillis(900), true, true, Set.of(local.address(), InetAddress.getByName("10.1.1.2")),
+        search.search(local, Duration.ofMillis(900), true, true, null, Set.of(local.address(), InetAddress.getByName("10.1.1.2")),
                 () -> false, server -> { }, reports::add);
         assertThat(destinations).containsExactly("255.255.255.255", "255.255.255.255", "255.255.255.255",
                 "10.1.1.3", "10.1.1.4", "10.1.1.5", "10.1.1.6", "10.1.1.3", "10.1.1.4", "10.1.1.5", "10.1.1.6");
@@ -101,9 +101,14 @@ class BeaconSearchTest {
         var search = new BeaconSearch(12345, socket -> {
             try { socket.bind(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), 0)); }
             catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
-        }, (socket, packet) -> destinations.add(packet.getAddress().getHostAddress()));
+        }, (socket, packet) -> {
+            assertThat(BeaconCodec.readProbe(packet.getData(), packet.getLength()).serverId())
+                    .isEqualTo("05b1bfb8-1e99-43ba-84d3-38222b5e0ca1");
+            destinations.add(packet.getAddress().getHostAddress());
+        });
         java.util.List<String> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
-        search.search(local, Duration.ofMillis(900), false, true, Set.of(local.address()), () -> false, server -> { }, reports::add);
+        search.search(local, Duration.ofMillis(900), false, true, "05b1bfb8-1e99-43ba-84d3-38222b5e0ca1",
+                Set.of(local.address()), () -> false, server -> { }, reports::add);
         assertThat(destinations).containsExactly("255.255.255.255", "255.255.255.255", "255.255.255.255");
         assertThat(reports).contains("sweep: disabled");
     }

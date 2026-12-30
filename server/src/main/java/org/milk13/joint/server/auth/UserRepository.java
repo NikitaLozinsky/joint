@@ -12,8 +12,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserRepository {
 
-    /** A user row including the password hash; only used inside the auth package. */
-    record StoredUser(long id, String username, String passwordHash) {
+    /** A user row including the password hash. */
+    public record StoredUser(long id, String username, String passwordHash) {
     }
 
     private final JdbcClient jdbc;
@@ -23,9 +23,18 @@ public class UserRepository {
     }
 
     /** Finds a user by name, ignoring case. */
-    Optional<StoredUser> findByUsername(String username) {
+    public Optional<StoredUser> findByUsername(String username) {
         return jdbc.sql("SELECT id, username, password_hash FROM users WHERE username = ?")
                 .param(username)
+                .query((rs, rowNum) -> new StoredUser(rs.getLong("id"), rs.getString("username"),
+                        rs.getString("password_hash")))
+                .optional();
+    }
+
+    /** Finds a user by id including password hash (for ownership transfer verification). */
+    public Optional<StoredUser> findStoredById(long userId) {
+        return jdbc.sql("SELECT id, username, password_hash FROM users WHERE id = ?")
+                .param(userId)
                 .query((rs, rowNum) -> new StoredUser(rs.getLong("id"), rs.getString("username"),
                         rs.getString("password_hash")))
                 .optional();
@@ -55,12 +64,17 @@ public class UserRepository {
         return jdbc.sql("SELECT role FROM users WHERE id = ?").param(userId).query(String.class).single();
     }
 
+    /** Whether the server has any registered user at all. */
+    public boolean anyUserExists() {
+        return jdbc.sql("SELECT COUNT(*) FROM users").query(Integer.class).single() > 0;
+    }
+
     /** Whether the server has its owner already; if not, the next user to register becomes the owner. */
-    boolean ownerExists() {
+    public boolean ownerExists() {
         return jdbc.sql("SELECT COUNT(*) FROM users WHERE role = ?").param(Roles.OWNER).query(Integer.class).single() > 0;
     }
 
-    void setRole(long userId, String role) {
+    public void setRole(long userId, String role) {
         jdbc.sql("UPDATE users SET role = ? WHERE id = ?").params(role, userId).update();
     }
 
@@ -83,7 +97,7 @@ public class UserRepository {
     }
 
     /** Inserts a user and returns the new id. The caller makes sure the name is free. */
-    long insert(String username, String passwordHash, String role, Instant createdAt) {
+    public long insert(String username, String passwordHash, String role, Instant createdAt) {
         return jdbc.sql("INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?) RETURNING id")
                 .params(username, passwordHash, role, createdAt.toEpochMilli())
                 .query(Long.class)

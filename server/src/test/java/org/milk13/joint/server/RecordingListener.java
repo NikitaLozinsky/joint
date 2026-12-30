@@ -19,6 +19,13 @@ class RecordingListener implements ChatListener {
 
     private static final long TIMEOUT_SECONDS = 10;
 
+    final BlockingQueue<Long> removed = new LinkedBlockingQueue<>();
+
+    @Override
+    public void onChatRemoved(long id) {
+        removed.add(id);
+    }
+
     final BlockingQueue<BoardPatch> boards = new LinkedBlockingQueue<>();
 
     @Override
