@@ -5,37 +5,59 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import org.milk13.joint.android.ThemeModes
 
 private val DarkColorScheme = darkColorScheme(
-    primary = AccentBlue,
-    secondary = AccentTeal,
-    background = GraphiteBg,
-    surface = GraphiteSurface,
-    surfaceVariant = GraphiteSurfaceVariant,
-    onBackground = TextPrimaryDark,
-    onSurface = TextPrimaryDark,
-    onSurfaceVariant = TextMutedDark
+    primary = DarkAccent,
+    onPrimary = DarkOnAccent,
+    primaryContainer = DarkOwnBubble,
+    onPrimaryContainer = DarkText,
+    secondary = DarkAccent2,
+    onSecondary = DarkOnAccent,
+    background = DarkBg,
+    onBackground = DarkText,
+    surface = DarkSurface,
+    onSurface = DarkText,
+    surfaceVariant = DarkSurfaceAlt,
+    onSurfaceVariant = DarkMuted,
+    outline = DarkBorder,
+    error = DarkError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer,
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = AccentBlueLight,
-    secondary = AccentTeal,
+    primary = LightAccent,
+    onPrimary = LightOnAccent,
+    primaryContainer = LightOwnBubble,
+    onPrimaryContainer = LightText,
+    secondary = LightAccent2,
+    onSecondary = LightOnAccent,
     background = LightBg,
+    onBackground = LightText,
     surface = LightSurface,
-    surfaceVariant = LightSurfaceVariant,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F)
+    onSurface = LightText,
+    surfaceVariant = LightSurfaceAlt,
+    onSurfaceVariant = LightMuted,
+    outline = LightBorder,
+    error = LightError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer,
 )
 
 @Composable
 fun JointTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit
+    themeChoice: String = ThemeModes.SYSTEM,
+    content: @Composable () -> Unit,
 ) {
+    val darkTheme = when (themeChoice) {
+        ThemeModes.DARK -> true
+        ThemeModes.LIGHT -> false
+        else -> isSystemInDarkTheme()
+    }
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
         typography = Typography,
-        content = content
+        content = content,
     )
 }

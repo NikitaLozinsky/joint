@@ -19,6 +19,8 @@
     -joint-other: #FFFFFF;
     -joint-good: #15803D;
     -joint-bad: #DC2626;
+    -joint-good-soft: rgba(21, 128, 61, 0.10);
+    -joint-bad-soft: rgba(220, 38, 38, 0.10);
     -joint-notice: #F3EFFE;
     -joint-shade: rgba(23, 20, 41, 0.45);
     -joint-accent-2: #DB2777;
@@ -59,6 +61,8 @@
     -joint-other: #1C1A29;
     -joint-good: #50FA7B;
     -joint-bad: #FF5555;
+    -joint-good-soft: rgba(80, 250, 123, 0.14);
+    -joint-bad-soft: rgba(255, 85, 85, 0.14);
     -joint-notice: #1A162B;
     -joint-shade: rgba(0, 0, 0, 0.6);
     -joint-accent-2: #FF79C6;
@@ -494,4 +498,281 @@
 
 .aurora-2 {
     -fx-fill: radial-gradient(center 50% 50%, radius 50%, -joint-aurora-2 0%, transparent 100%);
+}
+
+/* --- screen states (card 9.4): empty, loading, offline, error & account pills ---------------- */
+
+.joint-state {
+    -fx-padding: 18 20 18 20;
+    -fx-alignment: center;
+}
+
+.joint-state-badge {
+    -fx-background-radius: 100;
+    -fx-min-width: 40;
+    -fx-min-height: 40;
+    -fx-max-width: 40;
+    -fx-max-height: 40;
+    -fx-alignment: center;
+    -fx-background-color: -joint-border, -joint-surface-alt;
+    -fx-background-insets: 0, 1;
+}
+
+.joint-state-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -joint-text;
+}
+
+.joint-state-body {
+    -fx-font-size: 12px;
+    -fx-text-fill: -joint-muted;
+}
+
+.joint-state.joint-state-empty .joint-state-badge {
+    -fx-background-color: -joint-border, -joint-surface-alt;
+}
+
+.joint-state.joint-state-empty .icon {
+    -fx-fill: -joint-muted;
+}
+
+.joint-state.joint-state-loading .joint-state-badge {
+    -fx-background-color: -joint-glow, -joint-surface, -joint-accent-soft;
+    -fx-background-insets: 0, 1, 1;
+}
+
+.joint-state.joint-state-loading .icon {
+    -fx-fill: -joint-accent;
+}
+
+.joint-state.joint-state-loading .joint-state-title {
+    -fx-text-fill: -joint-accent;
+}
+
+.joint-state.joint-state-offline .joint-state-badge,
+.joint-state.joint-state-error .joint-state-badge {
+    -fx-background-color: -joint-bad, -joint-surface, -joint-bad-soft;
+    -fx-background-insets: 0, 1, 1;
+}
+
+.joint-state.joint-state-offline .icon,
+.joint-state.joint-state-error .icon {
+    -fx-fill: -joint-bad;
+}
+
+.joint-state.joint-state-offline .joint-state-title,
+.joint-state.joint-state-error .joint-state-title {
+    -fx-text-fill: -joint-bad;
+}
+
+.banner.joint-banner-offline {
+    -fx-background-color: -joint-bad-soft;
+    -fx-border-color: transparent transparent -joint-bad transparent;
+}
+
+.banner.joint-banner-offline .label {
+    -fx-text-fill: -joint-text;
+    -fx-font-weight: bold;
+}
+
+.banner.joint-banner-offline .icon {
+    -fx-fill: -joint-bad;
+}
+
+.banner.joint-banner-connecting .icon {
+    -fx-fill: -joint-accent-2;
+}
+
+.joint-inline-state {
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-padding: 8 12 8 12;
+}
+
+.joint-inline-state.joint-state-loading {
+    -fx-background-color: -joint-accent-soft;
+    -fx-border-color: -joint-glow;
+    -fx-text-fill: -joint-text;
+}
+
+.joint-inline-state.joint-state-offline,
+.joint-inline-state.joint-state-error {
+    -fx-background-color: -joint-bad-soft;
+    -fx-border-color: -joint-bad;
+    -fx-text-fill: -joint-bad;
+}
+
+.joint-pill {
+    -fx-background-radius: 100;
+    -fx-background-insets: 0, 1, 1;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 2 9 2 9;
+}
+
+.joint-pill-ready {
+    -fx-background-color: -joint-good, -joint-surface, -joint-good-soft;
+    -fx-text-fill: -joint-good;
+}
+
+.joint-pill-warn {
+    -fx-background-color: -joint-bad, -joint-surface, -joint-bad-soft;
+    -fx-text-fill: -joint-bad;
+}
+
+.joint-account-row {
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 12;
+}
+
+/* --- task boards (card 10.3) ------------------------------------------------------------------- */
+
+.button.ghost.joint-nav-active {
+    -fx-background-color: -joint-accent-soft;
+    -fx-border-color: -joint-glow;
+    -fx-border-radius: 10;
+}
+
+.button.ghost.joint-nav-active .icon {
+    -fx-fill: -joint-accent;
+}
+
+.joint-boards-scroll,
+.joint-boards-scroll > .viewport {
+    -fx-background-color: transparent;
+}
+
+.joint-board-column {
+    -fx-background-color: -joint-surface;
+    -fx-background-radius: 14;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 14;
+    -fx-padding: 12;
+}
+
+.joint-board-column.joint-drop-target {
+    -fx-border-color: -joint-accent;
+    -fx-background-color: -joint-surface, -joint-accent-soft;
+}
+
+.joint-board-card {
+    -fx-background-color: -joint-bg;
+    -fx-background-radius: 11;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 11;
+    -fx-padding: 9 10 9 10;
+    -fx-cursor: hand;
+}
+
+.joint-board-card:hover {
+    -fx-border-color: -joint-glow;
+    -fx-background-color: -joint-surface-alt;
+}
+
+.joint-board-card.joint-drop-target {
+    -fx-border-color: -joint-accent;
+}
+
+.joint-board-card-title {
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-text-fill: -joint-text;
+}
+
+.joint-card-menu {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 2 6 2 6;
+    -fx-cursor: hand;
+}
+
+.joint-card-menu:hover {
+    -fx-background-color: -joint-accent-soft;
+    -fx-background-radius: 8;
+}
+
+.joint-card-menu > .arrow-button {
+    -fx-padding: 0;
+}
+
+.joint-card-menu > .arrow-button > .arrow {
+    -fx-padding: 0;
+    -fx-shape: "";
+}
+
+.joint-card-menu .label {
+    -fx-text-fill: -joint-muted;
+    -fx-font-weight: bold;
+}
+
+/* --- task summary (card 10.5) ------------------------------------------------------------------ */
+
+.joint-summary-btn {
+    -fx-alignment: center-left;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+}
+
+.joint-summary-btn.joint-nav-active {
+    -fx-background-color: -joint-accent-soft;
+    -fx-border-color: -joint-glow;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-text-fill: -joint-accent;
+    -fx-font-weight: bold;
+}
+
+.joint-summary-section {
+    -fx-background-color: -joint-surface;
+    -fx-background-radius: 14;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 14;
+    -fx-padding: 14;
+}
+
+.joint-summary-row {
+    -fx-background-color: -joint-bg;
+    -fx-background-radius: 10;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 10;
+    -fx-padding: 9 12 9 12;
+    -fx-cursor: hand;
+}
+
+.joint-summary-row:hover {
+    -fx-border-color: -joint-glow;
+    -fx-background-color: -joint-surface-alt;
+}
+
+.joint-progress-bar {
+    -fx-pref-height: 8;
+    -fx-min-height: 8;
+    -fx-max-height: 8;
+}
+
+.joint-progress-bar > .track {
+    -fx-background-color: -joint-surface-alt;
+    -fx-background-radius: 100;
+    -fx-background-insets: 0;
+}
+
+.joint-progress-bar > .bar {
+    -fx-background-color: -joint-accent;
+    -fx-background-radius: 100;
+    -fx-background-insets: 0;
+}
+
+/* --- TLS trust UI (card 11.3) ------------------------------------------------------------------ */
+
+.joint-fingerprint {
+    -fx-font-family: "JetBrains Mono", monospace;
+    -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-text-fill: -joint-accent;
+    -fx-background-color: -joint-surface-alt;
+    -fx-background-radius: 8;
+    -fx-border-color: -joint-border;
+    -fx-border-radius: 8;
+    -fx-padding: 6 10 6 10;
 }

@@ -59,9 +59,9 @@ final class AccountsView extends StackPane {
 
         accounts.setId("accounts");
         accounts.getStyleClass().add("rows");
-        accounts.setPrefHeight(200);
-        Label empty = new Label(ui.t("accounts.none"));
-        empty.getStyleClass().add("muted");
+        accounts.setPrefHeight(220);
+        StateView empty = new StateView(ui, "accountsPlaceholder", null);
+        empty.show(StateView.Kind.EMPTY, ui.t("accounts.none"));
         accounts.setPlaceholder(empty);
         accounts.setCellFactory(list -> new ListCell<>() {
             {
@@ -76,19 +76,22 @@ final class AccountsView extends StackPane {
                     setGraphic(null);
                     return;
                 }
-                // The user name first (it tells the accounts apart), then server and address.
+                // The user name first (it tells the accounts apart), then server and address,
+                // with a status pill in the new style on the right.
                 Label name = new Label(profile.username());
                 name.getStyleClass().add("heading");
                 name.setMinWidth(0);
-                String where = profile.server().name() + "  ·  " + profile.address().typed();
-                Label details = new Label(profile.usable() ? where : where + "  ·  " + ui.t("accounts.needsPassword"));
+                Label details = new Label(profile.server().name() + "  ·  " + profile.address().typed());
                 details.getStyleClass().addAll("muted", "small");
                 details.setMinWidth(0);
-                VBox text = new VBox(1, name, details);
+                VBox text = new VBox(2, name, details);
                 text.setMinWidth(0);
                 HBox.setHgrow(text, Priority.ALWAYS);
-                HBox row = new HBox(10, Ui.avatar(profile.username(), false, 34), text);
-                row.getStyleClass().add("row");
+                Label pill = new Label(ui.t(profile.usable() ? "accounts.ready" : "accounts.needsPassword"));
+                pill.getStyleClass().addAll("joint-pill", profile.usable() ? "joint-pill-ready" : "joint-pill-warn");
+                pill.setMinWidth(Region.USE_PREF_SIZE);
+                HBox row = new HBox(10, Ui.avatar(profile.username(), false, 36), text, pill);
+                row.getStyleClass().addAll("row", "joint-account-row");
                 row.setAlignment(Pos.CENTER_LEFT);
                 row.setMinWidth(0);
                 setGraphic(row);
@@ -130,13 +133,12 @@ final class AccountsView extends StackPane {
 
         message.setId("accountsMessage");
         message.setWrapText(true);
-        if (notice != null) {
-            message.setText(notice);
-        }
+        message.setMaxWidth(Double.MAX_VALUE);
+        StateView.showInline(message, null, notice);
 
         StartScreen.arrange(this, ui, onLanguageChanged,
                 header,
-                accounts,
+                new VBox(6, Ui.caption(ui.t("accounts.list")), accounts),
                 chosenActions,
                 otherActions,
                 message);
@@ -177,7 +179,8 @@ final class AccountsView extends StackPane {
                 return null;
             }, done -> { }, failure -> { });
         }
-        message.setText(ui.t("accounts.removed", ui.t("accounts.row", selected.server().name(), selected.username())));
+        StateView.showInline(message, null,
+                ui.t("accounts.removed", ui.t("accounts.row", selected.server().name(), selected.username())));
         // Nothing is chosen afterwards: a second press of "Remove" must not remove the next account.
         refresh(false);
         if (accounts.getItems().isEmpty()) {

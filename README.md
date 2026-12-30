@@ -35,18 +35,19 @@
 One computer runs Joint. Everyone else connects to it over the LAN. The server keeps accounts, chat history and tasks in a local SQLite database. Once built, it can run without internet access or a cloud account. Clients still need a route to the server.
 
 > [!WARNING]
-> Default HTTP/WS sends credentials and messages in clear text. Use test accounts on an isolated network. For sensitive data, configure an external PKCS12 certificate and client trust first. The server can [generate its own certificate](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate). The client trust prompt is pending.
+> Default HTTP/WS still sends credentials and messages in clear text until TLS becomes the default (`11.6`). Use test accounts on an isolated network. The server can [generate its own certificate](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate) or load an external PKCS12 store, and desktop, terminal and Android clients verify certificate fingerprints before sending passwords or tokens.
 
 ### Features
 
 | Area | What you can do |
 |---|---|
-| Desktop and terminal | Switch accounts, read history, open direct chats, create groups and switch between English and Russian. |
-| Discovery | Find servers via mDNS, UDP broadcast or a bounded subnet scan. Enter an address manually if discovery is blocked. |
-| Access | The first account owns the server. Owners and administrators manage roles. Even the owner needs membership to read a group. |
-| Reconnection | Catch up on missed messages. A running client retries offline sends younger than ten minutes. Closing it discards pending sends. |
-| Task boards | Create Kanban, Scrum, Waterfall or empty boards via the API. Assign and move cards. The shared client syncs changes. The visual editor is pending. |
-| Android preview | Enter an address, register or sign in and use general chat. Sessions last until the process exits. |
+| Desktop and terminal | Switch accounts, read history, open direct chats, create and manage groups (rename, remove members, leave, transfer ownership), and switch between English and Russian. |
+| TLS and trust | Verify short certificate fingerprints before signing in across JavaFX, TUI and Android; block HTTPS → HTTP downgrades; warn on certificate changes or expiry without leaking tokens; show a permanent unencrypted badge in HTTP test mode. |
+| Discovery | Find servers via mDNS, UDP broadcast or a bounded subnet scan, follow server address moves verified by server UUID and TLS fingerprint, or enter an address manually. |
+| Access and admin | Bootstrap the first owner before network access, manage server settings and roles (with CLI/env lock precedence), switch registration modes (`open`, `invite`, `closed`), issue one-time invite codes, transfer ownership, and inspect the audit log. |
+| Task boards | Create Kanban, Scrum, Waterfall or empty boards, edit columns and cards in the JavaFX desktop client, track personal tasks in the task summary view, and synchronize changes across clients. |
+| Reconnection | Catch up on missed messages and board versions. A running client retries offline sends younger than ten minutes. Closing it discards pending sends. |
+| Android preview | Verify TLS certificate fingerprints, keep per-account session tokens encrypted in Android Keystore (AES-256-GCM), switch accounts and servers, pick light/dark theme and language, and use general chat. |
 
 <details>
 <summary>Screenshots · group chat in dark mode, roles and narrow layout</summary>
@@ -157,7 +158,7 @@ Launch `joint` or `joint-tui`. To build the Android preview, set `ANDROID_HOME` 
 adb install -r client-android/build/outputs/apk/debug/client-android-debug.apk
 ```
 
-Phone-to-PC messaging was tested over USB forwarding. Direct Wi-Fi remains unverified.
+Android session storage, themes, multi-account switching and TLS trust checks are verified on a headless API 37 emulator against live TLS/HTTP servers. Phone-to-PC messaging was tested over USB forwarding; direct Wi-Fi and physical-device TLS checks remain unverified.
 
 </details>
 
@@ -170,18 +171,19 @@ Phone-to-PC messaging was tested over USB forwarding. Direct Wi-Fi remains unver
 Один компьютер запускает Joint, остальные подключаются к нему по локальной сети. Сервер хранит учётные записи, историю и задачи в локальной базе SQLite. После сборки ему не нужны интернет и облачный аккаунт. Клиентам нужна связь с сервером.
 
 > [!WARNING]
-> По умолчанию HTTP/WS передаёт учётные данные и сообщения без шифрования. Используйте тестовые аккаунты в изолированной сети. Для личных данных сначала настройте внешний сертификат PKCS12 и доверие на клиентах. Сервер умеет [выпускать сертификат](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate). Подтверждение доверия в интерфейсе ещё в плане.
+> По умолчанию HTTP/WS всё ещё передаёт учётные данные и сообщения без шифрования до включения TLS по умолчанию (`11.6`). Используйте тестовые аккаунты в изолированной сети. Сервер умеет [выпускать собственный сертификат](https://github.com/NikitaLozinsky/joint/blob/dev/docs/quickstart-linux.md#server-certificate) или загружать внешний PKCS12, а клиенты для рабочего стола, терминала и Android проверяют отпечаток сертификата до передачи пароля и токена.
 
 ### Возможности
 
 | Раздел | Что можно делать |
 |---|---|
-| Рабочий стол и терминал | Переключать аккаунты, читать историю, писать лично, создавать группы и выбирать русский или английский язык. |
-| Поиск | Найти сервер через mDNS, UDP broadcast или ограниченный опрос подсети. Если поиск заблокирован, ввести адрес вручную. |
-| Права | Первый аккаунт становится владельцем сервера. Владелец и администраторы управляют ролями. Даже владельцу нужно членство для чтения группы. |
-| Восстановление связи | Получать пропущенные сообщения. Клиент повторяет отправку сообщений, не доставленных из-за обрыва менее десяти минут назад. При закрытии очередь теряется. |
-| Доски задач | Через API можно создать пустую доску или выбрать Kanban, Scrum, Waterfall, назначать и перемещать карточки. Общий клиент синхронизирует изменения. Редактор ещё в разработке. |
-| Android, ранняя версия | Ввести адрес, зарегистрироваться или войти и открыть общий чат. Сессия хранится до завершения процесса. |
+| Рабочий стол и терминал | Переключать аккаунты, читать историю, писать лично, создавать группы и управлять ими (переименование, исключение, выход, передача владения), выбирать русский или английский язык. |
+| TLS и доверие | Проверять краткий отпечаток сертификата до входа в JavaFX, TUI и Android; блокировать понижение HTTPS → HTTP; предупреждать о смене или истечении сертификата без отправки токена; показывать постоянную пометку в HTTP-режиме. |
+| Поиск | Находить сервер через mDNS, UDP broadcast или ограниченный опрос подсети, автоматически следовать за сменой адреса по UUID и отпечатку TLS, либо вводить адрес вручную. |
+| Права и администрирование | Создавать первого владельца до открытия сетевого порта, управлять настройками сервера и ролями (с приоритетом CLI/env), переключать режимы регистрации (`open`, `invite`, `closed`), выпускать одноразовые приглашения, передавать владение и просматривать журнал аудита. |
+| Доски задач | Создавать пустые доски или шаблоны Kanban, Scrum, Waterfall, работать с колонками и карточками в клиенте JavaFX, отслеживать свои задачи в сводке и синхронизировать изменения между клиентами. |
+| Восстановление связи | Получать пропущенные сообщения и версии досок. Клиент повторяет отправку сообщений, не доставленных из-за обрыва менее десяти минут назад. При закрытии очередь теряется. |
+| Android, ранняя версия | Проверять отпечаток TLS, хранить токены по аккаунтам в Android Keystore (AES-256-GCM), переключать аккаунты и серверы, выбирать тему и язык, общаться в общем чате. |
 
 <details>
 <summary>Скриншоты · группа в тёмной теме, роли и узкое окно</summary>
@@ -292,7 +294,7 @@ joint-server start
 adb install -r client-android/build/outputs/apk/debug/client-android-debug.apk
 ```
 
-Переписка с ПК проверена через USB-туннель. Прямое подключение телефона по Wi-Fi пока не подтверждено.
+Хранилище сессий, темы, смена аккаунтов и проверки доверия TLS на Android подтверждены на эмуляторе API 37 против реальных TLS/HTTP-серверов. Переписка с ПК проверена через USB-туннель; прямое подключение по Wi-Fi и проверка TLS на физическом телефоне пока не выполнялись.
 
 </details>
 

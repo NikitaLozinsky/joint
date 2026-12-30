@@ -99,9 +99,11 @@ public final class ClientStore {
      * @param scheme     {@code http} or {@code https}
      * @param certSha256 the fingerprint of the server's certificate once it is trusted (TLS,
      *                   stage 11), otherwise {@code null}
+     * @param serverId   remote UUID learned over pinned TLS, absent in older registries
      * @param route      how the server is reached (direct, VPN, proxy: stage 14), {@code null} = direct
      */
-    public record SavedServer(UUID id, String name, String host, int port, String scheme, String certSha256, String route) {
+    public record SavedServer(UUID id, String name, String host, int port, String scheme, String certSha256, String route,
+                              String serverId) {
 
         public SavedServer {
             scheme = scheme == null ? ServerAddress.HTTP : scheme;
@@ -110,7 +112,7 @@ public final class ClientStore {
         /** A new server with a new id. */
         public static SavedServer of(ServerAddress address) {
             return new SavedServer(UUID.randomUUID(), address.name(), address.host(), address.port(), address.scheme(),
-                    null, null);
+                    null, null, null);
         }
 
         public ServerAddress address() {
@@ -364,6 +366,23 @@ public final class ClientStore {
         });
     }
 
+    /** Compare under the file lock so a late search cannot undo removal or a new trust decision. */
+    SavedServer updateIdentity(SavedServer expected, String serverId, ServerAddress address) {
+        return locked(() -> {
+            var servers = new ArrayList<>(trustedServers());
+            var updated = new SavedServer(expected.id(), expected.name(), address.host(), address.port(),
+                    expected.scheme(), expected.certSha256(), expected.route(), serverId);
+            if (servers.contains(updated)) return updated;
+            int index = servers.indexOf(expected);
+            if (index < 0 || !address.secure() || expected.certSha256() == null
+                    || servers.stream().anyMatch(other -> !other.id().equals(expected.id())
+                        && other.port() == address.port() && other.host().equalsIgnoreCase(address.host()))) return null;
+            servers.set(index, updated);
+            write(SERVERS, new ServersFile(FORMAT, servers));
+            return trustedServers().contains(updated) ? updated : null;
+        });
+    }
+
     /** Match both HTTP(S) and WS(S) by authority so cleartext cannot bypass a saved pin. */
     String fingerprintFor(URI uri) {
         boolean tls = "https".equalsIgnoreCase(uri.getScheme()) || "wss".equalsIgnoreCase(uri.getScheme());
@@ -506,7 +525,8 @@ public final class ClientStore {
         SavedServer existing = known.stream().filter(server -> server.sameServer(address)).findFirst()
                 .orElseGet(() -> SavedServer.of(address));
         SavedServer saved = new SavedServer(existing.id(), address.name(), address.host(), address.port(), address.scheme(),
-                confirmedPin == null ? existing.certSha256() : confirmedPin, existing.route());
+                confirmedPin == null ? existing.certSha256() : confirmedPin, existing.route(),
+                confirmedPin == null || confirmedPin.equals(existing.certSha256()) ? existing.serverId() : null);
         List<SavedServer> servers = new ArrayList<>();
         servers.add(saved);
         List<SavedAccount> accounts = readAccounts();

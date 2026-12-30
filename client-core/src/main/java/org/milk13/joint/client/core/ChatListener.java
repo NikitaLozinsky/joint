@@ -28,6 +28,9 @@ public interface ChatListener {
     default void onBoardChanged(BoardPatch patch) {
     }
 
+    default void onChatRemoved(long chatId) {
+    }
+
     /** A chat of the user is new or has changed (see {@code chat.updated} in docs/protocol.md). */
     default void onChatUpdated(ChatSummary chat) {
     }

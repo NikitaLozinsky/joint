@@ -24,6 +24,8 @@ public final class ErrorCodes {
 
     /** Registration with a username that already exists. */
     public static final String USERNAME_TAKEN = "username_taken";
+    /** Registration is closed or requires an active invitation code (C5, C9.2). */
+    public static final String REGISTRATION_CLOSED = "registration_closed";
     public static final String RATE_LIMITED = "rate_limited";
     public static final String TOO_LARGE = "too_large";
 

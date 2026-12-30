@@ -16,7 +16,7 @@ import java.util.Map;
 import org.milk13.joint.protocol.BeaconCodec;
 import org.milk13.joint.protocol.BuildInfo;
 import org.milk13.joint.protocol.ProtocolConstants;
-import org.milk13.joint.server.config.JointProperties;
+import org.milk13.joint.server.admin.ServerSettingsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 public final class BeaconResponder implements ApplicationListener<WebServerInitializedEvent>, DisposableBean {
     private static final Logger log = LoggerFactory.getLogger(BeaconResponder.class);
-    private final JointProperties properties;
+    private final ServerSettingsService settings;
     private final ServerIdentity identity;
     private final boolean enabled;
     private final int port;
@@ -37,10 +37,10 @@ public final class BeaconResponder implements ApplicationListener<WebServerIniti
     private DatagramSocket socket;
     private Thread worker;
 
-    public BeaconResponder(JointProperties properties, ServerIdentity identity, TlsAdvertisement tls,
+    public BeaconResponder(ServerSettingsService settings, ServerIdentity identity, TlsAdvertisement tls,
                            @Value("${joint.beacon.enabled:true}") boolean enabled,
                            @Value("${joint.beacon.port:" + ProtocolConstants.BEACON_PORT + "}") int port) {
-        this.properties = properties;
+        this.settings = settings;
         this.identity = identity;
         this.enabled = enabled;
         this.port = port;
@@ -76,9 +76,10 @@ public final class BeaconResponder implements ApplicationListener<WebServerIniti
                 bound.receive(packet);
                 BeaconCodec.Probe probe = BeaconCodec.readProbe(buffer, packet.getLength());
                 if (!accepts(probe, packet.getAddress(), identity.id(), limit, System.nanoTime())) continue;
+                var current = settings.current();
                 byte[] reply = BeaconCodec.reply(new BeaconCodec.Reply(probe.nonce(), identity.id(),
-                        properties.serverName(), httpPort, tls.enabled(), tls.fingerprint(), ProtocolConstants.PROTOCOL_VERSION,
-                        BuildInfo.current().full(), "open"));
+                        current.serverName(), httpPort, tls.enabled(), tls.fingerprint(), ProtocolConstants.PROTOCOL_VERSION,
+                        BuildInfo.current().full(), current.registration()));
                 bound.send(new DatagramPacket(reply, reply.length, packet.getSocketAddress()));
             } catch (IOException e) {
                 if (!bound.isClosed()) log.debug("UDP beacon I/O failed", e);

@@ -19,6 +19,7 @@ import org.milk13.joint.protocol.message.AckPayload;
 import org.milk13.joint.protocol.message.AuthPayload;
 import org.milk13.joint.protocol.message.ChatMessagePayload;
 import org.milk13.joint.protocol.message.BoardChangedPayload;
+import org.milk13.joint.protocol.message.ChatRemovedPayload;
 import org.milk13.joint.protocol.message.ChatUpdatedPayload;
 import org.milk13.joint.protocol.message.Envelope;
 import org.milk13.joint.protocol.message.ErrorPayload;
@@ -167,6 +168,8 @@ public final class ChatConnection implements AutoCloseable {
                 listener.onMessage((ChatMessagePayload) payload);
             } else if (payload instanceof BoardChangedPayload) {
                 listener.onBoardChanged(((BoardChangedPayload) payload).patch());
+            } else if (payload instanceof ChatRemovedPayload removed) {
+                listener.onChatRemoved(removed.chatId());
             } else if (payload instanceof ChatUpdatedPayload) {
                 listener.onChatUpdated(((ChatUpdatedPayload) payload).chat());
             } else if (payload instanceof UserUpdatedPayload) {

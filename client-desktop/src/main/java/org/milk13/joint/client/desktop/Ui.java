@@ -48,6 +48,14 @@ public final class Ui {
             + "C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 2 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z";
     public static final String ICON_SETTINGS = "M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10z"
             + "m-6-4h2V7h4V5h-4V3h-2v6z";
+    public static final String ICON_ADMIN = "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7"
+            + "c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z";
+    public static final String ICON_LOADING = "M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6"
+            + "c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z";
+    public static final String ICON_OFFLINE = "M23.64 7c-.45-.34-4.93-4-11.64-4-1.5 0-2.89.19-4.15.48L18.18 13.8 23.64 7z"
+            + "M3.27 2L2 3.27l2.06 2.06C1.91 6.76.95 7.59.36 8l11.63 14.49.01.01.01-.01 3.9-4.86 3.32 3.32L20.5 19.7 3.27 2z";
+    public static final String ICON_ERROR = "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"
+            + "m1 15h-2v-2h2v2zm0-4h-2V7h2v6z";
 
     /** Background colours of avatars; a name always gets the same one. */
     private static final String[] AVATAR_COLOURS = {

@@ -15,6 +15,7 @@ public final class ProtocolConstants {
 
     /** Capability names advertised by a server that enables them. */
     public static final class Features {
+        public static final String GROUP_MANAGEMENT = "group-management";
         public static final String BOARDS = "boards";
         public static final String PROFILES = "profiles";
         public static final String TLS = "tls";
@@ -51,6 +52,36 @@ public final class ProtocolConstants {
     public static final String USERS_PATH = "/api/users";
     /** {@code GET}: the chats of the user; {@code POST}: open a direct chat or create a group. */
     public static final String CHATS_PATH = "/api/chats";
+    /** {@code GET}/{@code PUT}: server settings (C5). */
+    public static final String ADMIN_SETTINGS_PATH = "/api/admin/settings";
+    /** {@code POST}: create a one-time or limited-use invitation code (C5). */
+    public static final String ADMIN_INVITES_PATH = "/api/admin/invites";
+    /** {@code GET}: audit log entries, newest first (C5). */
+    public static final String ADMIN_AUDIT_PATH = "/api/admin/audit";
+    /** {@code PUT}: transfer server ownership to another user (C5). */
+    public static final String SERVER_OWNER_PATH = "/api/server/owner";
+
+    /** Registration modes (C5, C9.2, D14). */
+    public static final class RegistrationModes {
+        public static final String OPEN = "open";
+        public static final String APPROVAL = "approval";
+        public static final String INVITE = "invite";
+        public static final String CLOSED = "closed";
+
+        private RegistrationModes() {
+        }
+    }
+
+    /** Server setting keys stored in {@code server_settings} and reported in {@code locked} (C5). */
+    public static final class SettingKeys {
+        public static final String SERVER_NAME = "server-name";
+        public static final String REGISTRATION = "registration";
+        public static final String DEFAULT_ROLE = "default-role";
+        public static final String MAX_UPLOAD_BYTES = "max-upload-bytes";
+
+        private SettingKeys() {
+        }
+    }
 
     /** HTTP header that carries the session token: {@code Authorization: Bearer <token>}. */
     public static final String AUTHORIZATION_HEADER = "Authorization";
@@ -101,6 +132,15 @@ public final class ProtocolConstants {
     public static final int MAX_COLUMNS = 20;
     public static final int MAX_CARDS = 1000;
     public static final int MAX_PATCH_CARDS = 200;
+
+    public static final int MAX_SERVER_NAME_LENGTH = 64;
+    public static final long DEFAULT_MAX_UPLOAD_BYTES = 10L * 1024L * 1024L;
+    public static final long MIN_MAX_UPLOAD_BYTES = 64L * 1024L;
+    public static final long MAX_MAX_UPLOAD_BYTES = 512L * 1024L * 1024L;
+    public static final int DEFAULT_AUDIT_PAGE = 50;
+    public static final int MAX_AUDIT_PAGE = 200;
+    public static final int MAX_INVITE_USES = 1000;
+    public static final int MAX_INVITE_HOURS = 720;
 
     private ProtocolConstants() {
     }

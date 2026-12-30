@@ -49,7 +49,7 @@ public final class BeaconSearch {
         return new ArrayList<>(found);
     }
 
-    void search(LanAddresses.LanAddress local, Duration timeout, boolean sweep, boolean thorough, Set<InetAddress> ownAddresses,
+    void search(LanAddresses.LanAddress local, Duration timeout, boolean sweep, boolean thorough, String expectedId, Set<InetAddress> ownAddresses,
                 BooleanSupplier anyFound, Consumer<DiscoveredServer> found, Consumer<String> report)
             throws IOException, InterruptedException {
         long start = System.nanoTime();
@@ -57,7 +57,7 @@ public final class BeaconSearch {
         Map<String, Request> requests = new java.util.concurrent.ConcurrentHashMap<>();
         try (DatagramSocket socket = socket(local.address())) {
             Thread receiver = new Thread(() -> {
-                try { receiveUntil(socket, requests, end, null, found); }
+                try { receiveUntil(socket, requests, end, expectedId, found); }
                 catch (IOException e) { if (!socket.isClosed()) report.accept("receive: " + e.getMessage()); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
             }, "joint-beacon-receive");
@@ -67,9 +67,9 @@ public final class BeaconSearch {
                 int sent = 0;
                 for (int i = 0; i < 3; i++) {
                     if (local.broadcast() != null) {
-                        if (trySend(socket, requests, local.broadcast(), "probe", true)) sent++;
+                        if (trySend(socket, requests, local.broadcast(), "probe", expectedId, true)) sent++;
                     }
-                    if (trySend(socket, requests, InetAddress.getByName("255.255.255.255"), "probe", true)) sent++;
+                    if (trySend(socket, requests, InetAddress.getByName("255.255.255.255"), "probe", expectedId, true)) sent++;
                     if (i < 2) Thread.sleep(300);
                 }
                 report.accept("probe: " + sent + " broadcasts sent (individual send failures do not stop sweep)");
@@ -83,7 +83,7 @@ public final class BeaconSearch {
                         for (int pass = 0; pass < 2; pass++) {
                             for (int i = 0; i < targets.size(); i++) {
                                 if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-                                if (trySend(socket, requests, targets.get(i), "sweep", false)) sweepSent++;
+                                if (trySend(socket, requests, targets.get(i), "sweep", expectedId, false)) sweepSent++;
                                 if ((i + 1) % 32 == 0) Thread.sleep(50);
                             }
                             if (pass == 0) Thread.sleep(700);
@@ -114,8 +114,8 @@ public final class BeaconSearch {
     }
 
     private boolean trySend(DatagramSocket socket, Map<String, Request> requests, InetAddress target,
-                            String method, boolean broadcast) throws IOException {
-        try { send(socket, requests, target, method, null, broadcast); return true; }
+                            String method, String expectedId, boolean broadcast) throws IOException {
+        try { send(socket, requests, target, method, expectedId, broadcast); return true; }
         catch (IOException e) {
             if (socket.isClosed()) throw e;
             return false;
